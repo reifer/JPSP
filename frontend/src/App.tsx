@@ -22,6 +22,12 @@ import { CalendarioPage } from './features/agenda/CalendarioPage';
 import { EventoDetailPage } from './features/agenda/EventoDetailPage';
 import { EventosHubPage } from './features/agenda/EventosHubPage';
 import { MuraisPage } from './features/agenda/MuraisPage';
+import { AcompanhamentosPage } from './features/ensino/AcompanhamentosPage';
+import { EnsinoLayout } from './features/ensino/EnsinoLayout';
+import { EscolasPage } from './features/ensino/EscolasPage';
+import { EstudosPage } from './features/ensino/EstudosPage';
+import { TurmaDetailPage } from './features/ensino/TurmaDetailPage';
+import { TurmasPage } from './features/ensino/TurmasPage';
 
 function ProtectedRoute({ children }: { children: JSX.Element }) {
   const { isAuthenticated, isLoading } = useAuth();
@@ -101,7 +107,13 @@ export default function App() {
               <Route path="eventos/:id" element={<EventoDetailPage />} />
               <Route path="murais" element={<MuraisPage />} />
             </Route>
-            <Route path="ensino" element={<ModulePlaceholder title="Ensino" />} />
+            <Route path="ensino" element={<EnsinoLayout />}>
+              <Route index element={<EstudosPage />} />
+              <Route path="escolas" element={<EscolasPage />} />
+              <Route path="turmas" element={<TurmasPage />} />
+              <Route path="turmas/:id" element={<TurmaDetailPage />} />
+              <Route path="acompanhamentos" element={<AcompanhamentosPage />} />
+            </Route>
             <Route path="financeiro" element={<ModulePlaceholder title="Financeiro" />} />
           </Route>
         </Routes>

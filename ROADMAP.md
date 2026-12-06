@@ -10,11 +10,11 @@ Este é o **arquivo mestre de acompanhamento** do desenvolvimento do **Sistema J
 
 | **Campo** | **Valor Atual** |
 | :--- | :--- |
-| **Fase Atual** | `Fase 5: Ensino (03-SDD-ENSINO.md)` |
-| **Última Tarefa Concluída** | `F4.1–F4.7 — [DB/BACK/FRONT/TEST] Módulo Agenda & Eventos (Híbrido, RRULE, .ics, Clonagem e Check-in Offline IndexedDB)` |
-| **Próxima Tarefa** | `F5.1 — [DB] Validar tabelas de Ensino e confirmar seed de estudos globais` |
-| **Progresso Geral** | `44 / 69 micro-tarefas concluídas (64%)` |
-| **Referência Ativa** | `docs/03-SDD-ENSINO.md` |
+| **Fase Atual** | `Fase 6: Financeiro (04-SDD-FINANCEIRO.md)` |
+| **Última Tarefa Concluída** | `F5.1–F5.7 — [DB/BACK/FRONT/TEST] Módulo Ensino (Estudos + Push, Escolas/Turmas Híbridas e Acompanhamento Pessoal)` |
+| **Próxima Tarefa** | `F6.1 — [DB] Validar as 8 tabelas financeiras e seed de plano de contas padrão` |
+| **Progresso Geral** | `51 / 69 micro-tarefas concluídas (74%)` |
+| **Referência Ativa** | `docs/04-SDD-FINANCEIRO.md` |
 
 ---
 
@@ -149,19 +149,19 @@ Calendário unificado com recorrência RFC 5545 (`RRULE`), feed `.ics`, motor ú
 Repositório de estudos integrável às células, escolas e turmas com matrículas locais em cursos globais do Presbitério e jornadas de acompanhamento pessoal.
 
 ### `[DB]` Schema e Estudos Iniciais
-- [ ] **F5.1** Validar tabelas `ensino_estudo_categorias`, `ensino_estudos`, `ensino_escolas`, `ensino_turmas`, `ensino_turma_matriculas`, `ensino_acompanhamentos` e `ensino_acompanhamento_participantes`, e confirmar seed de estudos globais (`escopo = 'PRESBITERIO'`).
+- [x] **F5.1** Validar tabelas `ensino_estudo_categorias`, `ensino_estudos`, `ensino_escolas`, `ensino_turmas`, `ensino_turma_matriculas`, `ensino_acompanhamentos` e `ensino_acompanhamento_participantes`, e confirmar seed de estudos globais (`escopo = 'PRESBITERIO'`).
 
 ### `[BACK]` Repositórios, Serviços, Jobs e API de Ensino
-- [ ] **F5.2** Implementar `EstudoRepository`, `EscolaTurmaRepository` (agregação de matrículas por `igreja_id` no modo `PRESBITERIO`) e `AcompanhamentoRepository` (filtro por `allowedCelulaIds` para leitura do `LIDER_CELULA`).
-- [ ] **F5.3** Implementar `EstudoService` (`403` em mutação local de recurso global + disparo de `notificationService.notificarNovoEstudo` para `LIDER_CELULA` da igreja se `LOCAL`, ou das 13 igrejas se `PRESBITERIO`), `EscolaTurmaService` (`409` ao arquivar escola com turmas ativas ou matricular em turma `FINALIZADA`, validação cross-tenant de matrícula) e `AcompanhamentoService` + job diário (`CONCLUIDO` em `100%`, `ATRASADO` após `data_limite`).
-- [ ] **F5.4** Criar `ensino.schemas.ts` (Zod) e expor controllers `/api/v1/ensino/*`.
+- [x] **F5.2** Implementar `EstudoRepository`, `EscolaTurmaRepository` (agregação de matrículas por `igreja_id` no modo `PRESBITERIO`) e `AcompanhamentoRepository` (filtro por `allowedCelulaIds` para leitura do `LIDER_CELULA`).
+- [x] **F5.3** Implementar `EstudoService` (`403` em mutação local de recurso global + disparo de `notificationService.notificarNovoEstudo` para `LIDER_CELULA` da igreja se `LOCAL`, ou das 13 igrejas se `PRESBITERIO`), `EscolaTurmaService` (`409` ao arquivar escola com turmas ativas ou matricular em turma `FINALIZADA`, validação cross-tenant de matrícula) e `AcompanhamentoService` + job diário (`CONCLUIDO` em `100%`, `ATRASADO` após `data_limite`).
+- [x] **F5.4** Criar `ensino.schemas.ts` (Zod) e expor controllers `/api/v1/ensino/*`.
 
 ### `[FRONT/PWA]` Telas do Módulo Ensino
-- [ ] **F5.5** Implementar `EstudosPage` (leitor HTML responsivo + gestão de categorias), `EscolasPage` (badges `Presbitério`/`Local`) e `TurmasPage` + `TurmaDetailPage` (padronizada com paginação/exportação e matrícula de jovens da igreja).
-- [ ] **F5.6** Implementar `AcompanhamentosPage` (botão `+ Novo Acompanhamento`, seleção de `LIDER` e `MEMBRO`, barra de progresso e cards responsivos no mobile).
+- [x] **F5.5** Implementar `EstudosPage` (leitor HTML responsivo + gestão de categorias), `EscolasPage` (badges `Presbitério`/`Local`) e `TurmasPage` + `TurmaDetailPage` (padronizada com paginação/exportação e matrícula de jovens da igreja).
+- [x] **F5.6** Implementar `AcompanhamentosPage` (botão `+ Novo Acompanhamento`, seleção de `LIDER` e `MEMBRO`, barra de progresso e cards responsivos no mobile).
 
 ### `[TEST]` Testes de Segurança e Domínio de Ensino
-- [ ] **F5.7** Testar matrícula de jovem local em turma `PRESBITERIO`, bloqueio de matrícula cross-tenant, preservação de matrículas após transferência de igreja e transição automática de status em acompanhamentos.
+- [x] **F5.7** Testar matrícula de jovem local em turma `PRESBITERIO`, bloqueio de matrícula cross-tenant, preservação de matrículas após transferência de igreja e transição automática de status em acompanhamentos.
 
 ---
 

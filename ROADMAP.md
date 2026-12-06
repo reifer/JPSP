@@ -10,11 +10,11 @@ Este é o **arquivo mestre de acompanhamento** do desenvolvimento do **Sistema J
 
 | **Campo** | **Valor Atual** |
 | :--- | :--- |
-| **Fase Atual** | `Fase 4: Agenda (05-SDD-AGENDA.md)` |
-| **Última Tarefa Concluída** | `F3.1–F3.7 — [DB/BACK/FRONT/TEST] Módulo Grupos / Células (Isolamento, Multiplicação, 30 Dias e Chamada Mobile-First)` |
-| **Próxima Tarefa** | `F4.1 — [DB] Validar tabelas de Agenda e confirmar seed de categorias globais` |
-| **Progresso Geral** | `37 / 69 micro-tarefas concluídas (54%)` |
-| **Referência Ativa** | `docs/05-SDD-AGENDA.md` |
+| **Fase Atual** | `Fase 5: Ensino (03-SDD-ENSINO.md)` |
+| **Última Tarefa Concluída** | `F4.1–F4.7 — [DB/BACK/FRONT/TEST] Módulo Agenda & Eventos (Híbrido, RRULE, .ics, Clonagem e Check-in Offline IndexedDB)` |
+| **Próxima Tarefa** | `F5.1 — [DB] Validar tabelas de Ensino e confirmar seed de estudos globais` |
+| **Progresso Geral** | `44 / 69 micro-tarefas concluídas (64%)` |
+| **Referência Ativa** | `docs/03-SDD-ENSINO.md` |
 
 ---
 
@@ -128,19 +128,19 @@ Gestão das células das 13 igrejas, liderança semântica normalizada, árvore 
 Calendário unificado com recorrência RFC 5545 (`RRULE`), feed `.ics`, motor único de eventos com clonagem, vagas e check-in QR Code offline-first.
 
 ### `[DB]` Schema e Categorias de Agenda
-- [ ] **F4.1** Validar tabelas `agenda_categorias`, `agenda_atividades`, `agenda_atividade_excecoes`, `agenda_eventos`, `agenda_evento_inscricoes` e `agenda_murais`, e confirmar seed de categorias globais (`escopo = 'PRESBITERIO'`).
+- [x] **F4.1** Validar tabelas `agenda_categorias`, `agenda_atividades`, `agenda_atividade_excecoes`, `agenda_eventos`, `agenda_evento_inscricoes` e `agenda_murais`, e confirmar seed de categorias globais (`escopo = 'PRESBITERIO'`).
 
 ### `[BACK]` Repositórios, Serviços e API de Agenda
-- [ ] **F4.2** Implementar repositórios de Agenda aplicando filtro híbrido `(escopo = 'PRESBITERIO') OR (escopo = 'LOCAL' AND igreja_id = :tenantIgrejaId)`, CRUD de exceções pontuais e lock `SELECT ... FOR UPDATE` na verificação de `limite_vagas`.
-- [ ] **F4.3** Implementar `CalendarioService` (expansão `RRULE` RFC 5545 + exceções + fusão com eventos publicados e reuniões de células + gerador de feed `.ics`), `EventoService` (clonagem `evento_origem_id` resetando para `RASCUNHO`, lista de espera, integração financeira em eventos pagos e disparo de `notificationService.notificarNovoEventoGlobal` ao publicar evento `PRESBITERIO` para `ADMIN_LOCAL` e `LIDER_CELULA` das 13 igrejas) e `CheckinService` (`codigo_checkin` único, bloqueio `409` duplicado e `/checkin/sync` idempotente).
-- [ ] **F4.4** Criar `agenda.schemas.ts` (Zod) e expor `/api/v1/agenda/*` e rota pública `GET /api/v1/public/:slug/agenda.ics`.
+- [x] **F4.2** Implementar repositórios de Agenda aplicando filtro híbrido `(escopo = 'PRESBITERIO') OR (escopo = 'LOCAL' AND igreja_id = :tenantIgrejaId)`, CRUD de exceções pontuais e lock `SELECT ... FOR UPDATE` na verificação de `limite_vagas`.
+- [x] **F4.3** Implementar `CalendarioService` (expansão `RRULE` RFC 5545 + exceções + fusão com eventos publicados e reuniões de células + gerador de feed `.ics`), `EventoService` (clonagem `evento_origem_id` resetando para `RASCUNHO`, lista de espera, integração financeira em eventos pagos e disparo de `notificationService.notificarNovoEventoGlobal` ao publicar evento `PRESBITERIO` para `ADMIN_LOCAL` e `LIDER_CELULA` das 13 igrejas) e `CheckinService` (`codigo_checkin` único, bloqueio `409` duplicado e `/checkin/sync` idempotente).
+- [x] **F4.4** Criar `agenda.schemas.ts` (Zod) e expor `/api/v1/agenda/*` e rota pública `GET /api/v1/public/:slug/agenda.ics`.
 
 ### `[FRONT/PWA]` Calendário, Eventos e Check-in Offline
-- [ ] **F4.5** Implementar `CalendarioPage` (`Lista semanal` padrão no mobile, badges `Presbitério`, modal `RRULE`, cópia de link `.ics`) e `MuraisPage` (suporte a `TEXTO`/`IMAGEM` e expiração automática `expira_em`).
-- [ ] **F4.6** Implementar `EventosHubPage` (abas `Publicados`/`Rascunhos`/`Arquivados`, ação `[Duplicar]`), `EventoDetailPage` (inscrição em lote por igreja), cartão QR Code no portal do `MEMBRO` e `CheckinScannerPage` com fila offline em IndexedDB (`offline-checkin-db.ts`).
+- [x] **F4.5** Implementar `CalendarioPage` (`Lista semanal` padrão no mobile, badges `Presbitério`, modal `RRULE`, cópia de link `.ics`) e `MuraisPage` (suporte a `TEXTO`/`IMAGEM` e expiração automática `expira_em`).
+- [x] **F4.6** Implementar `EventosHubPage` (abas `Publicados`/`Rascunhos`/`Arquivados`, ação `[Duplicar]`), `EventoDetailPage` (inscrição em lote por igreja), cartão QR Code no portal do `MEMBRO` e `CheckinScannerPage` com fila offline em IndexedDB (`offline-checkin-db.ts`).
 
 ### `[TEST]` Testes de Segurança e Domínio de Agenda
-- [ ] **F4.7** Testar visibilidade híbrida e bloqueio `403` de mutação local em itens `PRESBITERIO`, expansão `RRULE` com exceções, controle de vagas/lista de espera, clonagem e idempotência do `/checkin/sync`.
+- [x] **F4.7** Testar visibilidade híbrida e bloqueio `403` de mutação local em itens `PRESBITERIO`, expansão `RRULE` com exceções, controle de vagas/lista de espera, clonagem e idempotência do `/checkin/sync`.
 
 ---
 

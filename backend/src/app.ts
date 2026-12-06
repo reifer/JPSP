@@ -10,6 +10,7 @@ import { auditLogsRouter, igrejasRouter, publicCoreRouter } from './modules/core
 import { notificacoesRouter } from './modules/notificacoes/notificacao.routes';
 import { pessoasRouter, publicPessoasRouter } from './modules/pessoas/pessoas.routes';
 import { celulaCategoriasRouter, celulasRouter } from './modules/grupos/grupos.routes';
+import { agendaRouter, publicAgendaRouter } from './modules/agenda/agenda.routes';
 
 export const app = express();
 
@@ -44,6 +45,7 @@ app.get('/api/v1/health', async (_req, res) => {
 
 app.use('/api/v1/public', publicCoreRouter);
 app.use('/api/v1/public', publicPessoasRouter);
+app.use('/api/v1/public', publicAgendaRouter);
 app.use('/api/v1/auth', authRouter);
 app.use('/api/v1/igrejas', igrejasRouter);
 app.use('/api/v1/audit-logs', auditLogsRouter);
@@ -51,5 +53,6 @@ app.use('/api/v1/notificacoes', notificacoesRouter);
 app.use('/api/v1/pessoas', pessoasRouter);
 app.use('/api/v1/celulas', celulasRouter);
 app.use('/api/v1/celula-categorias', celulaCategoriasRouter);
+app.use('/api/v1/agenda', agendaRouter);
 
 app.use(errorHandler);

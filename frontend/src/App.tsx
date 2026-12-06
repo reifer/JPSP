@@ -17,6 +17,11 @@ import { CelulaFormPage } from './features/grupos/CelulaFormPage';
 import { CelulaRelatoriosPage } from './features/grupos/CelulaRelatoriosPage';
 import { CelulasLayout } from './features/grupos/CelulasLayout';
 import { CelulasListPage } from './features/grupos/CelulasListPage';
+import { AgendaLayout } from './features/agenda/AgendaLayout';
+import { CalendarioPage } from './features/agenda/CalendarioPage';
+import { EventoDetailPage } from './features/agenda/EventoDetailPage';
+import { EventosHubPage } from './features/agenda/EventosHubPage';
+import { MuraisPage } from './features/agenda/MuraisPage';
 
 function ProtectedRoute({ children }: { children: JSX.Element }) {
   const { isAuthenticated, isLoading } = useAuth();
@@ -90,7 +95,12 @@ export default function App() {
               <Route path="categorias" element={<CelulaCategoriasPage />} />
               <Route path="relatorios" element={<CelulaRelatoriosPage />} />
             </Route>
-            <Route path="agenda" element={<ModulePlaceholder title="Agenda & Eventos" />} />
+            <Route path="agenda" element={<AgendaLayout />}>
+              <Route index element={<CalendarioPage />} />
+              <Route path="eventos" element={<EventosHubPage />} />
+              <Route path="eventos/:id" element={<EventoDetailPage />} />
+              <Route path="murais" element={<MuraisPage />} />
+            </Route>
             <Route path="ensino" element={<ModulePlaceholder title="Ensino" />} />
             <Route path="financeiro" element={<ModulePlaceholder title="Financeiro" />} />
           </Route>

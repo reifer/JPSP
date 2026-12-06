@@ -1,0 +1,101 @@
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { AppShell } from './components/layout/AppShell';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { TenantThemeProvider } from './contexts/TenantThemeContext';
+import { LoginPage } from './features/auth/LoginPage';
+import { AniversariantesPage } from './features/pessoas/AniversariantesPage';
+import { AutocadastroPublicoPage } from './features/pessoas/AutocadastroPublicoPage';
+import { PessoaFormPage } from './features/pessoas/PessoaFormPage';
+import { PessoaHistoricoPage } from './features/pessoas/PessoaHistoricoPage';
+import { PessoaRelatoriosPage } from './features/pessoas/PessoaRelatoriosPage';
+import { PessoaTaxonomiasPage } from './features/pessoas/PessoaTaxonomiasPage';
+import { PessoasLayout } from './features/pessoas/PessoasLayout';
+import { PessoasListPage } from './features/pessoas/PessoasListPage';
+import { CelulaCategoriasPage } from './features/grupos/CelulaCategoriasPage';
+import { CelulaDetailPage } from './features/grupos/CelulaDetailPage';
+import { CelulaFormPage } from './features/grupos/CelulaFormPage';
+import { CelulaRelatoriosPage } from './features/grupos/CelulaRelatoriosPage';
+import { CelulasLayout } from './features/grupos/CelulasLayout';
+import { CelulasListPage } from './features/grupos/CelulasListPage';
+
+function ProtectedRoute({ children }: { children: JSX.Element }) {
+  const { isAuthenticated, isLoading } = useAuth();
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center text-sm text-slate-600">
+        Carregando sessão...
+      </div>
+    );
+  }
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+  return children;
+}
+
+function DashboardHome() {
+  const { contextoAtivo } = useAuth();
+  return (
+    <div className="rounded-2xl bg-white p-6 border border-slate-200 shadow-sm space-y-2">
+      <h2 className="text-lg font-semibold text-slate-900">
+        {contextoAtivo?.modo === 'PRESBITERIO'
+          ? 'Visão Presbitério (13 Igrejas)'
+          : contextoAtivo?.nome_juventude ?? 'Painel Local'}
+      </h2>
+      <p className="text-sm text-slate-600">
+        Papel ativo: <span className="font-medium">{contextoAtivo?.papel_codigo}</span>
+      </p>
+    </div>
+  );
+}
+
+function ModulePlaceholder({ title }: { title: string }) {
+  return (
+    <div className="rounded-2xl bg-white p-6 border border-slate-200 shadow-sm">
+      <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
+      <p className="text-sm text-slate-600 mt-1">Módulo em construção nas próximas fases.</p>
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <TenantThemeProvider>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/cadastro/:slug" element={<AutocadastroPublicoPage />} />
+          <Route
+            path="/"
+            element={
+              <ProtectedRoute>
+                <AppShell />
+              </ProtectedRoute>
+            }
+          >
+            <Route index element={<DashboardHome />} />
+            <Route path="pessoas" element={<PessoasLayout />}>
+              <Route index element={<PessoasListPage />} />
+              <Route path="novo" element={<PessoaFormPage />} />
+              <Route path=":id/editar" element={<PessoaFormPage />} />
+              <Route path="aniversariantes" element={<AniversariantesPage />} />
+              <Route path="taxonomias" element={<PessoaTaxonomiasPage />} />
+              <Route path="relatorios" element={<PessoaRelatoriosPage />} />
+              <Route path="historico" element={<PessoaHistoricoPage />} />
+            </Route>
+            <Route path="celulas" element={<CelulasLayout />}>
+              <Route index element={<CelulasListPage />} />
+              <Route path="nova" element={<CelulaFormPage />} />
+              <Route path=":id" element={<CelulaDetailPage />} />
+              <Route path="categorias" element={<CelulaCategoriasPage />} />
+              <Route path="relatorios" element={<CelulaRelatoriosPage />} />
+            </Route>
+            <Route path="agenda" element={<ModulePlaceholder title="Agenda & Eventos" />} />
+            <Route path="ensino" element={<ModulePlaceholder title="Ensino" />} />
+            <Route path="financeiro" element={<ModulePlaceholder title="Financeiro" />} />
+          </Route>
+        </Routes>
+      </TenantThemeProvider>
+    </AuthProvider>
+  );
+}

@@ -1,0 +1,177 @@
+import { Request } from 'express';
+import { AppError } from '../../shared/errors/AppError';
+import { recordAuditLog } from '../../shared/middlewares/audit-log.interceptor';
+import * as coreRepo from './core.repository';
+import {
+  AtribuirPapelInput,
+  AuditLogsQuery,
+  CreateIgrejaInput,
+  UpdateIgrejaInput,
+} from './core.schemas';
+
+export async function getManifest(igrejaSlug?: string) {
+  const igreja = igrejaSlug ? await coreRepo.findIgrejaBySlug(igrejaSlug) : null;
+
+  return {
+    name: igreja ? igreja.nome_juventude : 'Sistema Jovens PSP',
+    short_name: igreja ? igreja.nome_juventude.slice(0, 18) : 'Jovens PSP',
+    description: igreja
+      ? `${igreja.nome_igreja} — Juventude do Presbitério`
+      : 'Gestão Integrada da Juventude do Presbitério',
+    theme_color: igreja?.cor_primaria ?? '#1E3A8A',
+    background_color: '#F8FAFC',
+    display: 'standalone',
+    orientation: 'portrait-primary',
+    start_url: igreja ? `/?igreja=${igreja.slug}` : '/',
+    scope: '/',
+    icons: [
+      { src: '/icons/icon-192x192.png', sizes: '192x192', type: 'image/png' },
+      { src: '/icons/icon-512x512.png', sizes: '512x512', type: 'image/png' },
+      {
+        src: '/icons/icon-512x512-maskable.png',
+        sizes: '512x512',
+        type: 'image/png',
+        purpose: 'maskable',
+      },
+    ],
+  };
+}
+
+export async function listIgrejas(req: Request) {
+  const isGlobal =
+    req.activeRoles?.includes('ADMIN_GLOBAL') ||
+    req.activeRoles?.includes('DIRETORIA_PRESBITERIO');
+
+  if (isGlobal) {
+    return coreRepo.listIgrejas();
+  }
+
+  const allowedIds = Array.from(
+    new Set(
+      (req.papeisAtivos ?? [])
+        .map((p) => p.igreja_id)
+        .filter((id): id is string => Boolean(id))
+    )
+  );
+  return coreRepo.listIgrejas(allowedIds);
+}
+
+export async function createIgreja(req: Request, input: CreateIgrejaInput) {
+  const presbiterioId = req.presbiterioId ?? (await coreRepo.getDefaultPresbiterioId());
+  if (!presbiterioId) {
+    throw new AppError(400, 'Presbitério raiz não encontrado.', 'NOT_FOUND');
+  }
+
+  const created = await coreRepo.createIgreja(presbiterioId, input);
+  await recordAuditLog({
+    usuario_id: req.user!.id,
+    presbiterio_id: presbiterioId,
+    igreja_id: created.id,
+    entidade: 'igrejas_locais',
+    entidade_id: created.id,
+    acao: 'CREATE',
+    dados_novos: created,
+    ip_address: req.ip ?? null,
+  });
+
+  return created;
+}
+
+export async function updateIgreja(req: Request, id: string, input: UpdateIgrejaInput) {
+  const isGlobal = req.activeRoles?.includes('ADMIN_GLOBAL');
+  if (!isGlobal && req.tenantIgrejaId !== id) {
+    throw new AppError(403, 'Você só pode editar a sua própria igreja local.', 'FORBIDDEN_TENANT');
+  }
+
+  const before = await coreRepo.findIgrejaById(id);
+  if (!before) {
+    throw new AppError(404, 'Igreja local não encontrada.', 'NOT_FOUND');
+  }
+
+  const updated = await coreRepo.updateIgreja(id, input);
+  await recordAuditLog({
+    usuario_id: req.user!.id,
+    presbiterio_id: before.presbiterio_id,
+    igreja_id: id,
+    entidade: 'igrejas_locais',
+    entidade_id: id,
+    acao: 'UPDATE',
+    dados_anteriores: before,
+    dados_novos: updated,
+    ip_address: req.ip ?? null,
+  });
+
+  return updated;
+}
+
+export async function listPapeisByIgreja(req: Request, igrejaId: string) {
+  const isGlobal = req.activeRoles?.includes('ADMIN_GLOBAL');
+  if (!isGlobal && req.tenantIgrejaId !== igrejaId) {
+    throw new AppError(403, 'Acesso negado aos papéis de outra igreja.', 'FORBIDDEN_TENANT');
+  }
+  return coreRepo.listPapeisByIgreja(igrejaId);
+}
+
+export async function atribuirPapel(
+  req: Request,
+  igrejaId: string,
+  input: AtribuirPapelInput
+) {
+  const isGlobal = req.activeRoles?.includes('ADMIN_GLOBAL');
+  if (!isGlobal && req.tenantIgrejaId !== igrejaId) {
+    throw new AppError(403, 'Acesso negado para atribuir papel em outra igreja.', 'FORBIDDEN_TENANT');
+  }
+
+  const created = await coreRepo.atribuirPapel(igrejaId, req.user!.id, input);
+  if (!created) {
+    throw new AppError(400, 'Papel informado não encontrado.', 'INVALID_ROLE');
+  }
+
+  await recordAuditLog({
+    usuario_id: req.user!.id,
+    presbiterio_id: req.presbiterioId ?? null,
+    igreja_id: igrejaId,
+    entidade: 'usuario_papeis',
+    entidade_id: created.id as string,
+    acao: 'CREATE',
+    dados_novos: created,
+    ip_address: req.ip ?? null,
+  });
+
+  return created;
+}
+
+export async function revogarPapel(
+  req: Request,
+  igrejaId: string,
+  usuarioPapelId: string
+) {
+  const isGlobal = req.activeRoles?.includes('ADMIN_GLOBAL');
+  if (!isGlobal && req.tenantIgrejaId !== igrejaId) {
+    throw new AppError(403, 'Acesso negado para revogar papel em outra igreja.', 'FORBIDDEN_TENANT');
+  }
+
+  const revoked = await coreRepo.revogarPapel(igrejaId, usuarioPapelId);
+  if (!revoked) {
+    throw new AppError(404, 'Vínculo de papel não encontrado ou já inativo.', 'NOT_FOUND');
+  }
+
+  await recordAuditLog({
+    usuario_id: req.user!.id,
+    presbiterio_id: req.presbiterioId ?? null,
+    igreja_id: igrejaId,
+    entidade: 'usuario_papeis',
+    entidade_id: usuarioPapelId,
+    acao: 'DELETE',
+    dados_anteriores: revoked,
+    ip_address: req.ip ?? null,
+  });
+
+  return revoked;
+}
+
+export async function listAuditLogs(req: Request, query: AuditLogsQuery) {
+  const isGlobal = req.activeRoles?.includes('ADMIN_GLOBAL');
+  const forcedIgrejaId = isGlobal ? null : (req.tenantIgrejaId ?? null);
+  return coreRepo.listAuditLogs(query, forcedIgrejaId);
+}

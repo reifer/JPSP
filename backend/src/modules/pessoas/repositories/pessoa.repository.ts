@@ -1,0 +1,547 @@
+import { PoolClient } from 'pg';
+import { pool } from '../../../config/database';
+import { ListPessoasQuery } from '../schemas/pessoa.schemas';
+
+const SORT_WHITELIST: Record<string, string> = {
+  nome_completo: 'p.nome_completo',
+  nome_social: 'p.nome_social',
+  cpf: 'p.cpf',
+  email: 'p.email',
+  telefone: 'p.telefone',
+  telefone_2: 'p.telefone_2',
+  data_nascimento: 'p.data_nascimento',
+  idade: 'EXTRACT(YEAR FROM AGE(p.data_nascimento))',
+  faixa_etaria: 'EXTRACT(YEAR FROM AGE(p.data_nascimento))',
+  genero: 'p.genero',
+  escolaridade: 'p.escolaridade',
+  estado_civil: 'p.estado_civil',
+  data_conversao: 'p.data_conversao',
+  batizado: 'p.batizado',
+  data_batismo: 'p.data_batismo',
+  endereco_bairro: 'p.endereco_bairro',
+  endereco_cidade: 'p.endereco_cidade',
+  endereco_estado: 'p.endereco_estado',
+  status: 'p.status',
+  igreja_nome: 'il.nome_juventude',
+  created_at: 'p.created_at',
+  updated_at: 'p.updated_at',
+};
+
+export interface PessoaRow {
+  id: string;
+  igreja_id: string;
+  igreja_nome?: string;
+  foto_url: string | null;
+  nome_completo: string;
+  nome_social: string | null;
+  cpf: string | null;
+  documento_2: string | null;
+  email: string | null;
+  telefone: string | null;
+  telefone_2: string | null;
+  data_nascimento: string | null;
+  idade: number | null;
+  faixa_etaria: string | null;
+  genero: string;
+  escolaridade: string;
+  estado_civil: string;
+  data_conversao: string | null;
+  batizado: boolean | null;
+  data_batismo: string | null;
+  endereco_logradouro: string | null;
+  endereco_numero: string | null;
+  endereco_bairro: string | null;
+  endereco_cep: string | null;
+  endereco_cidade: string | null;
+  endereco_estado: string | null;
+  endereco_pais: string | null;
+  anotacoes_publicas: string | null;
+  anotacoes_privadas?: string | null;
+  lgpd_consent: boolean;
+  status: string;
+  created_at: Date;
+  updated_at: Date;
+  deleted_at: Date | null;
+}
+
+const FAIXA_ETARIA_SQL = `
+  CASE
+    WHEN p.data_nascimento IS NULL THEN NULL
+    WHEN EXTRACT(YEAR FROM AGE(p.data_nascimento)) < 12 THEN 'CRIANCA'
+    WHEN EXTRACT(YEAR FROM AGE(p.data_nascimento)) < 18 THEN 'ADOLESCENTE'
+    WHEN EXTRACT(YEAR FROM AGE(p.data_nascimento)) < 30 THEN 'JOVEM'
+    WHEN EXTRACT(YEAR FROM AGE(p.data_nascimento)) < 60 THEN 'ADULTO'
+    ELSE 'IDOSO'
+  END
+`;
+
+export async function listPessoas(params: {
+  query: ListPessoasQuery;
+  tenantIgrejaId: string | null;
+  allowedCelulaIds?: string[];
+  isLiderCelulaOnly: boolean;
+}) {
+  const { query, tenantIgrejaId, allowedCelulaIds, isLiderCelulaOnly } = params;
+  const baseConditions: string[] = [];
+  const values: unknown[] = [];
+  let idx = 1;
+
+  if (query.status === 'INATIVO') {
+    baseConditions.push(`p.status = 'INATIVO'`);
+  } else {
+    baseConditions.push(`p.deleted_at IS NULL`);
+    baseConditions.push(`p.status = $${idx++}::status_pessoa_enum`);
+    values.push(query.status);
+  }
+
+  const targetIgrejaId = tenantIgrejaId ?? query.igrejaIdFilter ?? null;
+  if (targetIgrejaId) {
+    baseConditions.push(`p.igreja_id = $${idx++}`);
+    values.push(targetIgrejaId);
+  }
+
+  if (isLiderCelulaOnly) {
+    const celulas = allowedCelulaIds && allowedCelulaIds.length > 0 ? allowedCelulaIds : ['00000000-0000-0000-0000-000000000000'];
+    baseConditions.push(
+      `EXISTS (SELECT 1 FROM celula_membros cm WHERE cm.pessoa_id = p.id AND cm.ativo = TRUE AND cm.celula_id = ANY($${idx++}::uuid[]))`
+    );
+    values.push(celulas);
+  }
+
+  if (query.q) {
+    baseConditions.push(
+      `(p.nome_completo ILIKE $${idx} OR p.email ILIKE $${idx} OR p.telefone ILIKE $${idx} OR p.cpf ILIKE $${idx})`
+    );
+    values.push(`%${query.q}%`);
+    idx++;
+  }
+
+  if (query.genero && query.genero.length > 0) {
+    baseConditions.push(`p.genero::text = ANY($${idx++}::text[])`);
+    values.push(query.genero);
+  }
+
+  if (query.estadoCivil && query.estadoCivil.length > 0) {
+    baseConditions.push(`p.estado_civil::text = ANY($${idx++}::text[])`);
+    values.push(query.estadoCivil);
+  }
+
+  if (query.escolaridade && query.escolaridade.length > 0) {
+    baseConditions.push(`p.escolaridade::text = ANY($${idx++}::text[])`);
+    values.push(query.escolaridade);
+  }
+
+  if (query.batizado !== undefined) {
+    baseConditions.push(`p.batizado = $${idx++}`);
+    values.push(query.batizado);
+  }
+
+  if (query.categoriaIds && query.categoriaIds.length > 0) {
+    baseConditions.push(
+      `EXISTS (SELECT 1 FROM pessoa_categoria_vinculos pcv WHERE pcv.pessoa_id = p.id AND pcv.categoria_id = ANY($${idx++}::uuid[]))`
+    );
+    values.push(query.categoriaIds);
+  }
+
+  if (query.cargoIds && query.cargoIds.length > 0) {
+    baseConditions.push(
+      `EXISTS (SELECT 1 FROM pessoa_cargo_vinculos pcrv WHERE pcrv.pessoa_id = p.id AND pcrv.cargo_id = ANY($${idx++}::uuid[]))`
+    );
+    values.push(query.cargoIds);
+  }
+
+  if (query.faixaEtaria && query.faixaEtaria.length > 0) {
+    baseConditions.push(`(${FAIXA_ETARIA_SQL}) = ANY($${idx++}::text[])`);
+    values.push(query.faixaEtaria);
+  }
+
+  const whereSql = baseConditions.length > 0 ? `WHERE ${baseConditions.join(' AND ')}` : '';
+  const sortCol = SORT_WHITELIST[query.sortBy] ?? 'p.nome_completo';
+  const sortDir = query.sortDir === 'desc' ? 'DESC' : 'ASC';
+  const offset = (query.page - 1) * query.perPage;
+
+  const dataValues = [...values, query.perPage, offset];
+
+  const [rowsRes, countRes, countsStatusRes] = await Promise.all([
+    pool.query<PessoaRow>(
+      `SELECT
+         p.*,
+         il.nome_juventude AS igreja_nome,
+         EXTRACT(YEAR FROM AGE(p.data_nascimento))::int AS idade,
+         ${FAIXA_ETARIA_SQL} AS faixa_etaria
+       FROM pessoas p
+       INNER JOIN igrejas_locais il ON il.id = p.igreja_id
+       ${whereSql}
+       ORDER BY ${sortCol} ${sortDir} NULLS LAST, p.nome_completo ASC
+       LIMIT $${idx} OFFSET $${idx + 1}`,
+      dataValues
+    ),
+    pool.query<{ total: string }>(
+      `SELECT COUNT(*)::text AS total FROM pessoas p ${whereSql}`,
+      values
+    ),
+    pool.query<{ status: string; total: string }>(
+      `SELECT status::text AS status, COUNT(*)::text AS total
+       FROM pessoas p
+       WHERE ($1::uuid IS NULL OR p.igreja_id = $1)
+         AND (p.deleted_at IS NULL OR p.status = 'INATIVO')
+       GROUP BY status`,
+      [targetIgrejaId]
+    ),
+  ]);
+
+  const countsByStatus: Record<string, number> = {
+    ATIVO: 0,
+    INATIVO: 0,
+    VISITANTE: 0,
+    PENDENTE_REVISAO: 0,
+  };
+  for (const r of countsStatusRes.rows) {
+    countsByStatus[r.status] = Number(r.total);
+  }
+
+  const total = Number(countRes.rows[0]?.total ?? '0');
+
+  return {
+    data: rowsRes.rows,
+    meta: {
+      total,
+      page: query.page,
+      perPage: query.perPage,
+      totalPages: Math.max(1, Math.ceil(total / query.perPage)),
+      countsByStatus,
+    },
+  };
+}
+
+export async function findPessoaById(id: string): Promise<PessoaRow | null> {
+  const res = await pool.query<PessoaRow>(
+    `SELECT
+       p.*,
+       il.nome_juventude AS igreja_nome,
+       EXTRACT(YEAR FROM AGE(p.data_nascimento))::int AS idade,
+       ${FAIXA_ETARIA_SQL} AS faixa_etaria
+     FROM pessoas p
+     INNER JOIN igrejas_locais il ON il.id = p.igreja_id
+     WHERE p.id = $1
+     LIMIT 1`,
+    [id]
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function isPessoaInCelulas(pessoaId: string, celulaIds: string[]): Promise<boolean> {
+  if (celulaIds.length === 0) return false;
+  const res = await pool.query(
+    `SELECT 1 FROM celula_membros WHERE pessoa_id = $1 AND celula_id = ANY($2::uuid[]) AND ativo = TRUE LIMIT 1`,
+    [pessoaId, celulaIds]
+  );
+  return (res.rowCount ?? 0) > 0;
+}
+
+export async function findPessoaByCpfGlobal(
+  cpf: string,
+  excludePessoaId?: string
+): Promise<{ id: string; igreja_id: string; igreja_nome: string } | null> {
+  const res = await pool.query<{ id: string; igreja_id: string; igreja_nome: string }>(
+    `SELECT p.id, p.igreja_id, il.nome_juventude AS igreja_nome
+     FROM pessoas p
+     INNER JOIN igrejas_locais il ON il.id = p.igreja_id
+     WHERE p.cpf = $1 AND ($2::uuid IS NULL OR p.id <> $2)
+     LIMIT 1`,
+    [cpf, excludePessoaId ?? null]
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function findPossiveisDuplicatas(params: {
+  igrejaId: string;
+  nomeCompleto: string;
+  email?: string | null;
+  telefone?: string | null;
+}) {
+  const res = await pool.query<{
+    id: string;
+    nome_completo: string;
+    email: string | null;
+    telefone: string | null;
+    status: string;
+  }>(
+    `SELECT id, nome_completo, email, telefone, status::text AS status
+     FROM pessoas
+     WHERE igreja_id = $1 AND deleted_at IS NULL
+       AND (
+         LOWER(nome_completo) = LOWER($2)
+         OR ($3::text IS NOT NULL AND LOWER(email) = LOWER($3))
+         OR ($4::text IS NOT NULL AND telefone = $4)
+       )
+     LIMIT 5`,
+    [params.igrejaId, params.nomeCompleto, params.email ?? null, params.telefone ?? null]
+  );
+  return res.rows;
+}
+
+export async function createPessoaRecord(
+  client: PoolClient,
+  data: Record<string, unknown>
+): Promise<PessoaRow> {
+  const res = await client.query<PessoaRow>(
+    `INSERT INTO pessoas (
+       igreja_id, foto_url, nome_completo, nome_social, cpf, documento_2,
+       email, telefone, telefone_2, data_nascimento, genero, escolaridade,
+       estado_civil, data_conversao, batizado, data_batismo,
+       endereco_logradouro, endereco_numero, endereco_bairro, endereco_cep,
+       endereco_cidade, endereco_estado, endereco_pais,
+       anotacoes_publicas, anotacoes_privadas, lgpd_consent, status
+     ) VALUES (
+       $1, $2, $3, $4, $5, $6,
+       $7, $8, $9, $10, $11::genero_pessoa_enum, $12::escolaridade_enum,
+       $13::estado_civil_enum, $14, $15, $16,
+       $17, $18, $19, $20,
+       $21, $22, $23,
+       $24, $25, $26, $27::status_pessoa_enum
+     )
+     RETURNING *`,
+    [
+      data.igreja_id,
+      data.foto_url ?? null,
+      data.nome_completo,
+      data.nome_social ?? null,
+      data.cpf ?? null,
+      data.documento_2 ?? null,
+      data.email ?? null,
+      data.telefone ?? null,
+      data.telefone_2 ?? null,
+      data.data_nascimento ?? null,
+      data.genero ?? 'NAO_INFORMADO',
+      data.escolaridade ?? 'NENHUM',
+      data.estado_civil ?? 'SOLTEIRO',
+      data.data_conversao ?? null,
+      data.batizado ?? null,
+      data.data_batismo ?? null,
+      data.endereco_logradouro ?? null,
+      data.endereco_numero ?? null,
+      data.endereco_bairro ?? null,
+      data.endereco_cep ?? null,
+      data.endereco_cidade ?? 'São Paulo',
+      data.endereco_estado ?? 'São Paulo',
+      data.endereco_pais ?? 'Brazil',
+      data.anotacoes_publicas ?? null,
+      data.anotacoes_privadas ?? null,
+      data.lgpd_consent ?? true,
+      data.status ?? 'ATIVO',
+    ]
+  );
+  return res.rows[0]!;
+}
+
+export async function updatePessoaRecord(
+  client: PoolClient,
+  id: string,
+  data: Record<string, unknown>
+): Promise<PessoaRow | null> {
+  const allowedCols = [
+    'foto_url', 'nome_completo', 'nome_social', 'cpf', 'documento_2',
+    'email', 'telefone', 'telefone_2', 'data_nascimento', 'genero',
+    'escolaridade', 'estado_civil', 'data_conversao', 'batizado', 'data_batismo',
+    'endereco_logradouro', 'endereco_numero', 'endereco_bairro', 'endereco_cep',
+    'endereco_cidade', 'endereco_estado', 'endereco_pais',
+    'anotacoes_publicas', 'anotacoes_privadas', 'status',
+  ];
+
+  const fields: string[] = [];
+  const values: unknown[] = [];
+  let idx = 1;
+
+  for (const col of allowedCols) {
+    if (data[col] !== undefined) {
+      if (col === 'genero') fields.push(`${col} = $${idx++}::genero_pessoa_enum`);
+      else if (col === 'escolaridade') fields.push(`${col} = $${idx++}::escolaridade_enum`);
+      else if (col === 'estado_civil') fields.push(`${col} = $${idx++}::estado_civil_enum`);
+      else if (col === 'status') fields.push(`${col} = $${idx++}::status_pessoa_enum`);
+      else fields.push(`${col} = $${idx++}`);
+      values.push(data[col]);
+    }
+  }
+
+  if (fields.length === 0) {
+    const existing = await client.query<PessoaRow>(`SELECT * FROM pessoas WHERE id = $1`, [id]);
+    return existing.rows[0] ?? null;
+  }
+
+  fields.push(`updated_at = NOW()`);
+  values.push(id);
+
+  const res = await client.query<PessoaRow>(
+    `UPDATE pessoas SET ${fields.join(', ')} WHERE id = $${idx} RETURNING *`,
+    values
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function archiveOrRestorePessoa(
+  client: PoolClient,
+  id: string,
+  arquivar: boolean
+): Promise<PessoaRow | null> {
+  const res = await client.query<PessoaRow>(
+    `UPDATE pessoas
+     SET deleted_at = $2,
+         status = $3::status_pessoa_enum,
+         updated_at = NOW()
+     WHERE id = $1
+     RETURNING *`,
+    [id, arquivar ? new Date() : null, arquivar ? 'INATIVO' : 'ATIVO']
+  );
+
+  if (arquivar) {
+    await client.query(`UPDATE usuarios SET ativo = FALSE, updated_at = NOW() WHERE pessoa_id = $1`, [id]);
+  } else {
+    await client.query(`UPDATE usuarios SET ativo = TRUE, updated_at = NOW() WHERE pessoa_id = $1`, [id]);
+  }
+
+  return res.rows[0] ?? null;
+}
+
+export async function listAniversariantes(params: {
+  tenantIgrejaId: string | null;
+  allowedCelulaIds?: string[];
+  isLiderCelulaOnly: boolean;
+  mes?: number;
+  page: number;
+  perPage: number;
+}) {
+  const targetMes = params.mes ?? new Date().getMonth() + 1;
+  const offset = (params.page - 1) * params.perPage;
+  const celulaFilter = params.isLiderCelulaOnly
+    ? `AND EXISTS (SELECT 1 FROM celula_membros cm WHERE cm.pessoa_id = p.id AND cm.ativo = TRUE AND cm.celula_id = ANY($3::uuid[]))`
+    : '';
+
+  const baseParams = [
+    params.tenantIgrejaId,
+    targetMes,
+    ...(params.isLiderCelulaOnly ? [params.allowedCelulaIds ?? []] : []),
+  ];
+
+  const [itemsRes, monthsRes] = await Promise.all([
+    pool.query(
+      `SELECT p.id, p.nome_completo, p.foto_url, p.data_nascimento, p.telefone, p.email,
+              il.nome_juventude AS igreja_nome,
+              EXTRACT(DAY FROM p.data_nascimento)::int AS dia
+       FROM pessoas p
+       INNER JOIN igrejas_locais il ON il.id = p.igreja_id
+       WHERE p.deleted_at IS NULL AND p.status = 'ATIVO' AND p.data_nascimento IS NOT NULL
+         AND ($1::uuid IS NULL OR p.igreja_id = $1)
+         AND EXTRACT(MONTH FROM p.data_nascimento) = $2
+         ${celulaFilter}
+       ORDER BY dia ASC, p.nome_completo ASC
+       LIMIT ${params.perPage} OFFSET ${offset}`,
+      baseParams
+    ),
+    pool.query<{ mes: number; total: string }>(
+      `SELECT EXTRACT(MONTH FROM p.data_nascimento)::int AS mes, COUNT(*)::text AS total
+       FROM pessoas p
+       WHERE p.deleted_at IS NULL AND p.status = 'ATIVO' AND p.data_nascimento IS NOT NULL
+         AND ($1::uuid IS NULL OR p.igreja_id = $1)
+       GROUP BY mes
+       ORDER BY mes ASC`,
+      [params.tenantIgrejaId]
+    ),
+  ]);
+
+  return {
+    data: itemsRes.rows,
+    mes: targetMes,
+    contadores_mensais: monthsRes.rows.map((r) => ({ mes: r.mes, total: Number(r.total) })),
+  };
+}
+
+export async function getRelatorioAnalitico(
+  tipo: string,
+  tenantIgrejaId: string | null
+): Promise<Array<{ label: string; total: number }>> {
+  let sql = '';
+  switch (tipo) {
+    case 'cargos':
+      sql = `SELECT COALESCE(pc.nome, 'Sem cargo') AS label, COUNT(*)::int AS total
+             FROM pessoas p
+             LEFT JOIN pessoa_cargo_vinculos pcv ON pcv.pessoa_id = p.id
+             LEFT JOIN pessoa_cargos pc ON pc.id = pcv.cargo_id
+             WHERE p.deleted_at IS NULL AND ($1::uuid IS NULL OR p.igreja_id = $1)
+             GROUP BY label ORDER BY total DESC`;
+      break;
+    case 'campos_adicionais':
+      sql = `SELECT pca.rotulo AS label, COUNT(pv.id)::int AS total
+             FROM pessoa_campos_adicionais pca
+             LEFT JOIN pessoa_valores_campos_adicionais pv ON pv.campo_id = pca.id
+             LEFT JOIN pessoas p ON p.id = pv.pessoa_id AND p.deleted_at IS NULL
+             WHERE pca.deleted_at IS NULL AND ($1::uuid IS NULL OR p.igreja_id = $1 OR p.id IS NULL)
+             GROUP BY pca.rotulo ORDER BY total DESC`;
+      break;
+    case 'faixa_etaria':
+      sql = `SELECT COALESCE(${FAIXA_ETARIA_SQL}, 'NAO_INFORMADA') AS label, COUNT(*)::int AS total
+             FROM pessoas p WHERE p.deleted_at IS NULL AND ($1::uuid IS NULL OR p.igreja_id = $1)
+             GROUP BY label ORDER BY total DESC`;
+      break;
+    case 'aniversarios':
+      sql = `SELECT TO_CHAR(p.data_nascimento, 'MM') AS label, COUNT(*)::int AS total
+             FROM pessoas p WHERE p.deleted_at IS NULL AND p.data_nascimento IS NOT NULL
+               AND ($1::uuid IS NULL OR p.igreja_id = $1)
+             GROUP BY label ORDER BY label ASC`;
+      break;
+    case 'sexo':
+      sql = `SELECT p.genero::text AS label, COUNT(*)::int AS total
+             FROM pessoas p WHERE p.deleted_at IS NULL AND ($1::uuid IS NULL OR p.igreja_id = $1)
+             GROUP BY label ORDER BY total DESC`;
+      break;
+    case 'estado_civil':
+      sql = `SELECT p.estado_civil::text AS label, COUNT(*)::int AS total
+             FROM pessoas p WHERE p.deleted_at IS NULL AND ($1::uuid IS NULL OR p.igreja_id = $1)
+             GROUP BY label ORDER BY total DESC`;
+      break;
+    case 'batismo':
+      sql = `SELECT CASE WHEN p.batizado = TRUE THEN 'Batizado' WHEN p.batizado = FALSE THEN 'Não batizado' ELSE 'Não informado' END AS label,
+                    COUNT(*)::int AS total
+             FROM pessoas p WHERE p.deleted_at IS NULL AND ($1::uuid IS NULL OR p.igreja_id = $1)
+             GROUP BY label ORDER BY total DESC`;
+      break;
+    case 'data_conversao':
+      sql = `SELECT COALESCE(TO_CHAR(p.data_conversao, 'YYYY'), 'Não informado') AS label, COUNT(*)::int AS total
+             FROM pessoas p WHERE p.deleted_at IS NULL AND ($1::uuid IS NULL OR p.igreja_id = $1)
+             GROUP BY label ORDER BY label DESC`;
+      break;
+    case 'bairro':
+      sql = `SELECT COALESCE(NULLIF(TRIM(p.endereco_bairro), ''), 'Não informado') AS label, COUNT(*)::int AS total
+             FROM pessoas p WHERE p.deleted_at IS NULL AND ($1::uuid IS NULL OR p.igreja_id = $1)
+             GROUP BY label ORDER BY total DESC`;
+      break;
+    case 'permissoes':
+    default:
+      sql = `SELECT COALESCE(pa.codigo, 'SEM_ACESSO') AS label, COUNT(DISTINCT p.id)::int AS total
+             FROM pessoas p
+             LEFT JOIN usuarios u ON u.pessoa_id = p.id
+             LEFT JOIN usuario_papeis up ON up.usuario_id = u.id AND up.ativo = TRUE
+             LEFT JOIN papeis pa ON pa.id = up.papel_id
+             WHERE p.deleted_at IS NULL AND ($1::uuid IS NULL OR p.igreja_id = $1)
+             GROUP BY label ORDER BY total DESC`;
+      break;
+  }
+
+  const res = await pool.query<{ label: string; total: number }>(sql, [tenantIgrejaId]);
+  return res.rows;
+}
+
+export async function listHistoricoPessoas(tenantIgrejaId: string | null) {
+  const res = await pool.query(
+    `SELECT al.id, al.usuario_id, u.email_login, al.igreja_id, al.entidade, al.entidade_id,
+            al.acao, al.dados_anteriores, al.dados_novos, al.ip_address, al.created_at
+     FROM audit_logs al
+     LEFT JOIN usuarios u ON u.id = al.usuario_id
+     WHERE al.entidade = 'pessoas'
+       AND ($1::uuid IS NULL OR al.igreja_id = $1)
+     ORDER BY al.created_at DESC
+     LIMIT 100`,
+    [tenantIgrejaId]
+  );
+  return res.rows;
+}

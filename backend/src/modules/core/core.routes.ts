@@ -1,0 +1,72 @@
+import { Router } from 'express';
+import { authMiddleware } from '../../shared/middlewares/auth.middleware';
+import { roleGuard } from '../../shared/middlewares/role-guard.middleware';
+import { tenantGuard } from '../../shared/middlewares/tenant-guard.middleware';
+import { validateDto } from '../../shared/middlewares/validate-dto.middleware';
+import { asyncHandler } from '../../shared/utils/async-handler';
+import {
+  atribuirPapelController,
+  createIgrejaController,
+  getManifestController,
+  listAuditLogsController,
+  listIgrejasController,
+  listPapeisController,
+  revogarPapelController,
+  updateIgrejaController,
+} from './core.controller';
+import {
+  atribuirPapelSchema,
+  auditLogsQuerySchema,
+  createIgrejaSchema,
+  igrejaPapeisParamsSchema,
+  revogarPapelParamsSchema,
+  updateIgrejaSchema,
+  uuidParamSchema,
+} from './core.schemas';
+
+export const publicCoreRouter = Router();
+publicCoreRouter.get('/manifest.webmanifest', asyncHandler(getManifestController));
+
+export const igrejasRouter = Router();
+igrejasRouter.use(authMiddleware, tenantGuard);
+
+igrejasRouter.get('/', asyncHandler(listIgrejasController));
+igrejasRouter.post(
+  '/',
+  roleGuard('ADMIN_GLOBAL'),
+  validateDto({ body: createIgrejaSchema }),
+  asyncHandler(createIgrejaController)
+);
+igrejasRouter.patch(
+  '/:id',
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
+  validateDto({ params: uuidParamSchema, body: updateIgrejaSchema }),
+  asyncHandler(updateIgrejaController)
+);
+igrejasRouter.get(
+  '/:igrejaId/papeis',
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
+  validateDto({ params: igrejaPapeisParamsSchema }),
+  asyncHandler(listPapeisController)
+);
+igrejasRouter.post(
+  '/:igrejaId/papeis',
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
+  validateDto({ params: igrejaPapeisParamsSchema, body: atribuirPapelSchema }),
+  asyncHandler(atribuirPapelController)
+);
+igrejasRouter.delete(
+  '/:igrejaId/papeis/:usuarioPapelId',
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
+  validateDto({ params: revogarPapelParamsSchema }),
+  asyncHandler(revogarPapelController)
+);
+
+export const auditLogsRouter = Router();
+auditLogsRouter.use(authMiddleware, tenantGuard);
+auditLogsRouter.get(
+  '/',
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
+  validateDto({ query: auditLogsQuerySchema }),
+  asyncHandler(listAuditLogsController)
+);

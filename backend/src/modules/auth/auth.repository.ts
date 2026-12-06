@@ -1,0 +1,132 @@
+import { pool } from '../../config/database';
+import { ContextoDisponivel, PapelCodigo } from '../../shared/types/auth.types';
+
+export interface UsuarioAuthRow {
+  usuario_id: string;
+  pessoa_id: string;
+  email_login: string;
+  senha_hash: string;
+  ativo: boolean;
+  precisa_trocar_senha: boolean;
+  nome_completo: string;
+  foto_url: string | null;
+}
+
+export async function findUsuarioByEmail(email: string): Promise<UsuarioAuthRow | null> {
+  const result = await pool.query<UsuarioAuthRow>(
+    `SELECT
+       u.id AS usuario_id,
+       u.pessoa_id,
+       u.email_login,
+       u.senha_hash,
+       u.ativo,
+       u.precisa_trocar_senha,
+       p.nome_completo,
+       p.foto_url
+     FROM usuarios u
+     INNER JOIN pessoas p ON p.id = u.pessoa_id
+     WHERE LOWER(u.email_login) = LOWER($1) AND p.deleted_at IS NULL
+     LIMIT 1`,
+    [email]
+  );
+  return result.rows[0] ?? null;
+}
+
+export async function findUsuarioById(usuarioId: string): Promise<UsuarioAuthRow | null> {
+  const result = await pool.query<UsuarioAuthRow>(
+    `SELECT
+       u.id AS usuario_id,
+       u.pessoa_id,
+       u.email_login,
+       u.senha_hash,
+       u.ativo,
+       u.precisa_trocar_senha,
+       p.nome_completo,
+       p.foto_url
+     FROM usuarios u
+     INNER JOIN pessoas p ON p.id = u.pessoa_id
+     WHERE u.id = $1 AND p.deleted_at IS NULL
+     LIMIT 1`,
+    [usuarioId]
+  );
+  return result.rows[0] ?? null;
+}
+
+export async function updateUltimoAcesso(usuarioId: string): Promise<void> {
+  await pool.query(`UPDATE usuarios SET ultimo_acesso = NOW() WHERE id = $1`, [usuarioId]);
+}
+
+export async function getContextosDisponiveis(usuarioId: string): Promise<ContextoDisponivel[]> {
+  const result = await pool.query<{
+    papel_codigo: PapelCodigo;
+    papel_nome: string;
+    presbiterio_id: string | null;
+    igreja_id: string | null;
+    igreja_slug: string | null;
+    nome_juventude: string | null;
+    logo_url: string | null;
+    cor_primaria: string | null;
+    celula_id: string | null;
+    celula_nome: string | null;
+  }>(
+    `SELECT
+       pa.codigo AS papel_codigo,
+       pa.nome AS papel_nome,
+       up.presbiterio_id,
+       up.igreja_id,
+       il.slug AS igreja_slug,
+       il.nome_juventude,
+       il.logo_url,
+       il.cor_primaria,
+       up.celula_id,
+       c.nome AS celula_nome
+     FROM usuario_papeis up
+     INNER JOIN papeis pa ON pa.id = up.papel_id
+     LEFT JOIN igrejas_locais il ON il.id = up.igreja_id AND il.deleted_at IS NULL
+     LEFT JOIN celulas c ON c.id = up.celula_id AND c.deleted_at IS NULL
+     WHERE up.usuario_id = $1 AND up.ativo = TRUE
+     ORDER BY pa.nivel_escopo, il.nome_juventude NULLS FIRST`,
+    [usuarioId]
+  );
+
+  return result.rows.map((row) => ({
+    modo: row.presbiterio_id ? 'PRESBITERIO' : 'LOCAL',
+    papel_codigo: row.papel_codigo,
+    papel_nome: row.papel_nome,
+    presbiterio_id: row.presbiterio_id,
+    igreja_id: row.igreja_id,
+    igreja_slug: row.igreja_slug,
+    nome_juventude: row.nome_juventude,
+    logo_url: row.logo_url,
+    cor_primaria: row.cor_primaria,
+    celula_id: row.celula_id,
+    celula_nome: row.celula_nome,
+  }));
+}
+
+export async function findIgrejaBrandingById(igrejaId: string): Promise<{
+  id: string;
+  presbiterio_id: string;
+  slug: string;
+  nome_igreja: string;
+  nome_juventude: string;
+  logo_url: string | null;
+  cor_primaria: string;
+} | null> {
+  const result = await pool.query<{
+    id: string;
+    presbiterio_id: string;
+    slug: string;
+    nome_igreja: string;
+    nome_juventude: string;
+    logo_url: string | null;
+    cor_primaria: string;
+  }>(
+    `SELECT id, presbiterio_id, slug, nome_igreja, nome_juventude, logo_url, cor_primaria
+     FROM igrejas_locais
+     WHERE id = $1 AND deleted_at IS NULL
+     LIMIT 1`,
+    [igrejaId]
+  );
+  return result.rows[0] ?? null;
+}

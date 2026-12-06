@@ -1,0 +1,169 @@
+import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { apiFetch, setAuthHeadersState } from '../lib/api-client';
+import { ContextModo, ContextoDisponivel, UsuarioAuth } from '../types/auth';
+
+interface AuthContextValue {
+  usuario: UsuarioAuth | null;
+  contextosDisponiveis: ContextoDisponivel[];
+  contextoAtivo: ContextoDisponivel | null;
+  isLoading: boolean;
+  isAuthenticated: boolean;
+  login: (email_login: string, senha: string) => Promise<void>;
+  logout: () => Promise<void>;
+  switchContext: (params: {
+    modo: ContextModo;
+    igreja_id?: string | null;
+    papel_codigo?: string;
+  }) => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
+  const [usuario, setUsuario] = useState<UsuarioAuth | null>(null);
+  const [contextosDisponiveis, setContextosDisponiveis] = useState<ContextoDisponivel[]>([]);
+  const [contextoAtivo, setContextoAtivo] = useState<ContextoDisponivel | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  const applyInitialContext = useCallback((contextos: ContextoDisponivel[]) => {
+    const first = contextos[0] ?? null;
+    setContextoAtivo(first);
+    if (first) {
+      setAuthHeadersState({
+        modo: first.modo,
+        igrejaId: first.igreja_id,
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    apiFetch<{
+      access_token: string;
+      usuario: UsuarioAuth;
+      contextos_disponiveis: ContextoDisponivel[];
+    }>('/auth/refresh', { method: 'POST' }, false)
+      .then((data) => {
+        if (!active) return;
+        setAuthHeadersState({ accessToken: data.access_token });
+        setUsuario(data.usuario);
+        setContextosDisponiveis(data.contextos_disponiveis);
+        applyInitialContext(data.contextos_disponiveis);
+      })
+      .catch(() => {
+        if (!active) return;
+        setAuthHeadersState({ accessToken: null });
+        setUsuario(null);
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [applyInitialContext]);
+
+  const login = useCallback(
+    async (email_login: string, senha: string) => {
+      const data = await apiFetch<{
+        access_token: string;
+        usuario: UsuarioAuth;
+        contextos_disponiveis: ContextoDisponivel[];
+      }>(
+        '/auth/login',
+        {
+          method: 'POST',
+          body: JSON.stringify({ email_login, senha }),
+        },
+        false
+      );
+
+      setAuthHeadersState({ accessToken: data.access_token });
+      setUsuario(data.usuario);
+      setContextosDisponiveis(data.contextos_disponiveis);
+      applyInitialContext(data.contextos_disponiveis);
+    },
+    [applyInitialContext]
+  );
+
+  const logout = useCallback(async () => {
+    try {
+      await apiFetch('/auth/logout', { method: 'POST' }, false);
+    } finally {
+      setAuthHeadersState({ accessToken: null, modo: 'LOCAL', igrejaId: null });
+      setUsuario(null);
+      setContextosDisponiveis([]);
+      setContextoAtivo(null);
+      queryClient.clear();
+    }
+  }, [queryClient]);
+
+  const switchContext = useCallback(
+    async (params: { modo: ContextModo; igreja_id?: string | null; papel_codigo?: string }) => {
+      const result = await apiFetch<{
+        modo: ContextModo;
+        presbiterio_id: string | null;
+        igreja_id: string | null;
+        papel_codigo: ContextoDisponivel['papel_codigo'];
+        igreja: {
+          id: string;
+          slug: string;
+          nome_juventude: string;
+          logo_url: string | null;
+          cor_primaria: string;
+        } | null;
+      }>('/auth/switch-context', {
+        method: 'POST',
+        body: JSON.stringify(params),
+      });
+
+      setAuthHeadersState({
+        modo: result.modo,
+        igrejaId: result.igreja_id,
+      });
+
+      setContextoAtivo({
+        modo: result.modo,
+        papel_codigo: result.papel_codigo,
+        papel_nome: result.papel_codigo,
+        presbiterio_id: result.presbiterio_id,
+        igreja_id: result.igreja_id,
+        igreja_slug: result.igreja?.slug ?? null,
+        nome_juventude: result.igreja?.nome_juventude ?? 'Visão Presbitério',
+        logo_url: result.igreja?.logo_url ?? null,
+        cor_primaria: result.igreja?.cor_primaria ?? '#1E3A8A',
+        celula_id: null,
+        celula_nome: null,
+      });
+
+      await queryClient.invalidateQueries();
+    },
+    [queryClient]
+  );
+
+  return (
+    <AuthContext.Provider
+      value={{
+        usuario,
+        contextosDisponiveis,
+        contextoAtivo,
+        isLoading,
+        isAuthenticated: Boolean(usuario),
+        login,
+        logout,
+        switchContext,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth deve ser usado dentro de AuthProvider');
+  return ctx;
+}

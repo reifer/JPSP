@@ -1,0 +1,62 @@
+import { Request, Response } from 'express';
+import * as coreService from './core.service';
+import {
+  AtribuirPapelInput,
+  AuditLogsQuery,
+  CreateIgrejaInput,
+  UpdateIgrejaInput,
+} from './core.schemas';
+
+export async function getManifestController(req: Request, res: Response): Promise<void> {
+  const slug = typeof req.query.igreja_slug === 'string' ? req.query.igreja_slug : undefined;
+  const manifest = await coreService.getManifest(slug);
+  res.setHeader('Content-Type', 'application/manifest+json');
+  res.status(200).json(manifest);
+}
+
+export async function listIgrejasController(req: Request, res: Response): Promise<void> {
+  const data = await coreService.listIgrejas(req);
+  res.status(200).json({ data });
+}
+
+export async function createIgrejaController(req: Request, res: Response): Promise<void> {
+  const created = await coreService.createIgreja(req, req.body as CreateIgrejaInput);
+  res.status(201).json({ data: created });
+}
+
+export async function updateIgrejaController(req: Request, res: Response): Promise<void> {
+  const updated = await coreService.updateIgreja(
+    req,
+    String(req.params.id),
+    req.body as UpdateIgrejaInput
+  );
+  res.status(200).json({ data: updated });
+}
+
+export async function listPapeisController(req: Request, res: Response): Promise<void> {
+  const data = await coreService.listPapeisByIgreja(req, String(req.params.igrejaId));
+  res.status(200).json({ data });
+}
+
+export async function atribuirPapelController(req: Request, res: Response): Promise<void> {
+  const created = await coreService.atribuirPapel(
+    req,
+    String(req.params.igrejaId),
+    req.body as AtribuirPapelInput
+  );
+  res.status(201).json({ data: created });
+}
+
+export async function revogarPapelController(req: Request, res: Response): Promise<void> {
+  const revoked = await coreService.revogarPapel(
+    req,
+    String(req.params.igrejaId),
+    String(req.params.usuarioPapelId)
+  );
+  res.status(200).json({ data: revoked });
+}
+
+export async function listAuditLogsController(req: Request, res: Response): Promise<void> {
+  const data = await coreService.listAuditLogs(req, req.query as unknown as AuditLogsQuery);
+  res.status(200).json({ data });
+}

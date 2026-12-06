@@ -1,0 +1,338 @@
+import { pool } from '../../../config/database';
+
+export type TipoNotificacao =
+  | 'NOVO_ESTUDO'
+  | 'ANIVERSARIANTE_DIA'
+  | 'RELATORIO_CELULA'
+  | 'NOVO_EVENTO_GLOBAL'
+  | 'SISTEMA';
+
+export interface PushSubscriptionRow {
+  id: string;
+  usuario_id: string;
+  igreja_id: string | null;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  ativo: boolean;
+}
+
+export interface NotificacaoRow {
+  id: string;
+  presbiterio_id: string | null;
+  igreja_id: string | null;
+  destinatario_usuario_id: string;
+  ator_usuario_id: string | null;
+  tipo: TipoNotificacao;
+  titulo: string;
+  mensagem: string;
+  url_destino: string | null;
+  entidade_origem: string | null;
+  entidade_origem_id: string | null;
+  metadados: Record<string, unknown>;
+  lida: boolean;
+  lida_em: Date | null;
+  push_enviado: boolean;
+  push_enviado_em: Date | null;
+  created_at: Date;
+}
+
+export async function upsertPushSubscription(params: {
+  usuarioId: string;
+  igrejaId: string | null;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  userAgent: string | null;
+  dispositivoNome: string | null;
+}): Promise<PushSubscriptionRow> {
+  const res = await pool.query<PushSubscriptionRow>(
+    `INSERT INTO push_subscriptions (
+       usuario_id, igreja_id, endpoint, p256dh, auth, user_agent, dispositivo_nome,
+       ativo, falhas_consecutivas, ultimo_erro
+     )
+     VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE, 0, NULL)
+     ON CONFLICT (endpoint) DO UPDATE SET
+       usuario_id = EXCLUDED.usuario_id,
+       igreja_id = EXCLUDED.igreja_id,
+       p256dh = EXCLUDED.p256dh,
+       auth = EXCLUDED.auth,
+       user_agent = EXCLUDED.user_agent,
+       dispositivo_nome = EXCLUDED.dispositivo_nome,
+       ativo = TRUE,
+       falhas_consecutivas = 0,
+       ultimo_erro = NULL,
+       updated_at = NOW()
+     RETURNING id, usuario_id, igreja_id, endpoint, p256dh, auth, ativo`,
+    [
+      params.usuarioId,
+      params.igrejaId,
+      params.endpoint,
+      params.p256dh,
+      params.auth,
+      params.userAgent,
+      params.dispositivoNome,
+    ]
+  );
+  return res.rows[0]!;
+}
+
+export async function deactivatePushSubscriptionByEndpoint(
+  usuarioId: string,
+  endpoint: string
+): Promise<boolean> {
+  const res = await pool.query(
+    `UPDATE push_subscriptions
+     SET ativo = FALSE, updated_at = NOW()
+     WHERE usuario_id = $1 AND endpoint = $2 AND ativo = TRUE`,
+    [usuarioId, endpoint]
+  );
+  return (res.rowCount ?? 0) > 0;
+}
+
+export async function listActiveSubscriptionsByUsuarioIds(
+  usuarioIds: string[]
+): Promise<PushSubscriptionRow[]> {
+  if (usuarioIds.length === 0) return [];
+  const res = await pool.query<PushSubscriptionRow>(
+    `SELECT id, usuario_id, igreja_id, endpoint, p256dh, auth, ativo
+     FROM push_subscriptions
+     WHERE usuario_id = ANY($1::uuid[]) AND ativo = TRUE`,
+    [usuarioIds]
+  );
+  return res.rows;
+}
+
+export async function deactivatePushSubscriptionById(
+  subscriptionId: string,
+  erro: string
+): Promise<void> {
+  await pool.query(
+    `UPDATE push_subscriptions
+     SET ativo = FALSE, ultimo_erro = $2, updated_at = NOW()
+     WHERE id = $1`,
+    [subscriptionId, erro]
+  );
+}
+
+export async function recordPushSubscriptionFailure(
+  subscriptionId: string,
+  erro: string
+): Promise<void> {
+  await pool.query(
+    `UPDATE push_subscriptions
+     SET falhas_consecutivas = falhas_consecutivas + 1, ultimo_erro = $2, updated_at = NOW()
+     WHERE id = $1`,
+    [subscriptionId, erro]
+  );
+}
+
+export async function insertNotificacoesBatch(params: {
+  presbiterioId: string | null;
+  igrejaId: string | null;
+  atorUsuarioId: string | null;
+  destinatarioUsuarioIds: string[];
+  tipo: TipoNotificacao;
+  titulo: string;
+  mensagem: string;
+  urlDestino: string;
+  entidadeOrigem: string;
+  entidadeOrigemId: string;
+  metadados: Record<string, unknown>;
+}): Promise<string[]> {
+  if (params.destinatarioUsuarioIds.length === 0) return [];
+
+  const res = await pool.query<{ id: string }>(
+    `INSERT INTO notificacoes (
+       presbiterio_id, igreja_id, destinatario_usuario_id, ator_usuario_id,
+       tipo, titulo, mensagem, url_destino, entidade_origem, entidade_origem_id, metadados
+     )
+     SELECT $1, $2, uid, $3, $4::tipo_notificacao_enum, $5, $6, $7, $8, $9, $10::jsonb
+     FROM UNNEST($11::uuid[]) AS uid
+     RETURNING id`,
+    [
+      params.presbiterioId,
+      params.igrejaId,
+      params.atorUsuarioId,
+      params.tipo,
+      params.titulo,
+      params.mensagem,
+      params.urlDestino,
+      params.entidadeOrigem,
+      params.entidadeOrigemId,
+      JSON.stringify(params.metadados),
+      params.destinatarioUsuarioIds,
+    ]
+  );
+  return res.rows.map((r) => r.id);
+}
+
+export async function markPushEnviado(notificacaoIds: string[]): Promise<void> {
+  if (notificacaoIds.length === 0) return;
+  await pool.query(
+    `UPDATE notificacoes
+     SET push_enviado = TRUE, push_enviado_em = NOW()
+     WHERE id = ANY($1::uuid[])`,
+    [notificacaoIds]
+  );
+}
+
+export async function listNotificacoesByUsuario(params: {
+  usuarioId: string;
+  apenasNaoLidas?: boolean;
+  page: number;
+  perPage: number;
+}) {
+  const offset = (params.page - 1) * params.perPage;
+  const whereNaoLida = params.apenasNaoLidas ? 'AND lida = FALSE' : '';
+
+  const [itemsRes, countRes, unreadRes] = await Promise.all([
+    pool.query<NotificacaoRow>(
+      `SELECT id, presbiterio_id, igreja_id, destinatario_usuario_id, ator_usuario_id,
+              tipo, titulo, mensagem, url_destino, entidade_origem, entidade_origem_id,
+              metadados, lida, lida_em, push_enviado, push_enviado_em, created_at
+       FROM notificacoes
+       WHERE destinatario_usuario_id = $1 ${whereNaoLida}
+       ORDER BY created_at DESC
+       LIMIT $2 OFFSET $3`,
+      [params.usuarioId, params.perPage, offset]
+    ),
+    pool.query<{ total: string }>(
+      `SELECT COUNT(*)::text AS total
+       FROM notificacoes
+       WHERE destinatario_usuario_id = $1 ${whereNaoLida}`,
+      [params.usuarioId]
+    ),
+    pool.query<{ total_nao_lidas: string }>(
+      `SELECT COUNT(*)::text AS total_nao_lidas
+       FROM notificacoes
+       WHERE destinatario_usuario_id = $1 AND lida = FALSE`,
+      [params.usuarioId]
+    ),
+  ]);
+
+  return {
+    data: itemsRes.rows,
+    total: Number(countRes.rows[0]?.total ?? '0'),
+    total_nao_lidas: Number(unreadRes.rows[0]?.total_nao_lidas ?? '0'),
+    page: params.page,
+    per_page: params.perPage,
+  };
+}
+
+export async function marcarNotificacaoComoLida(
+  notificacaoId: string,
+  usuarioId: string
+): Promise<NotificacaoRow | null> {
+  const res = await pool.query<NotificacaoRow>(
+    `UPDATE notificacoes
+     SET lida = TRUE, lida_em = COALESCE(lida_em, NOW())
+     WHERE id = $1 AND destinatario_usuario_id = $2
+     RETURNING id, presbiterio_id, igreja_id, destinatario_usuario_id, ator_usuario_id,
+               tipo, titulo, mensagem, url_destino, entidade_origem, entidade_origem_id,
+               metadados, lida, lida_em, push_enviado, push_enviado_em, created_at`,
+    [notificacaoId, usuarioId]
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function marcarTodasComoLidas(usuarioId: string): Promise<number> {
+  const res = await pool.query(
+    `UPDATE notificacoes
+     SET lida = TRUE, lida_em = NOW()
+     WHERE destinatario_usuario_id = $1 AND lida = FALSE`,
+    [usuarioId]
+  );
+  return res.rowCount ?? 0;
+}
+
+// ============================================================================
+// Queries DISTINCT para resolução de destinatários dos 4 gatilhos
+// ============================================================================
+
+export async function findLideresCelulaUsuarios(params: {
+  presbiterioId: string;
+  igrejaId?: string | null;
+}): Promise<string[]> {
+  if (params.igrejaId) {
+    const res = await pool.query<{ usuario_id: string }>(
+      `SELECT DISTINCT up.usuario_id
+       FROM usuario_papeis up
+       INNER JOIN papeis p ON p.id = up.papel_id
+       INNER JOIN usuarios u ON u.id = up.usuario_id
+       WHERE up.ativo = TRUE AND u.ativo = TRUE
+         AND p.codigo = 'LIDER_CELULA' AND up.igreja_id = $1`,
+      [params.igrejaId]
+    );
+    return res.rows.map((r) => r.usuario_id);
+  }
+
+  const res = await pool.query<{ usuario_id: string }>(
+    `SELECT DISTINCT up.usuario_id
+     FROM usuario_papeis up
+     INNER JOIN papeis p ON p.id = up.papel_id
+     INNER JOIN usuarios u ON u.id = up.usuario_id
+     INNER JOIN igrejas_locais il ON il.id = up.igreja_id
+     WHERE up.ativo = TRUE AND u.ativo = TRUE
+       AND il.presbiterio_id = $1 AND il.deleted_at IS NULL
+       AND p.codigo = 'LIDER_CELULA'`,
+    [params.presbiterioId]
+  );
+  return res.rows.map((r) => r.usuario_id);
+}
+
+export async function findAniversarianteDestinatarios(params: {
+  igrejaId: string;
+  celulaIds: string[];
+}): Promise<string[]> {
+  const res = await pool.query<{ usuario_id: string }>(
+    `SELECT DISTINCT up.usuario_id
+     FROM usuario_papeis up
+     INNER JOIN papeis p ON p.id = up.papel_id
+     INNER JOIN usuarios u ON u.id = up.usuario_id
+     WHERE up.ativo = TRUE AND u.ativo = TRUE
+       AND up.igreja_id = $1
+       AND (
+         p.codigo = 'ADMIN_LOCAL'
+         OR (p.codigo = 'LIDER_CELULA' AND up.celula_id = ANY($2::uuid[]))
+       )`,
+    [params.igrejaId, params.celulaIds]
+  );
+  return res.rows.map((r) => r.usuario_id);
+}
+
+export async function findRelatorioCelulaDestinatarios(params: {
+  presbiterioId: string;
+  igrejaId: string;
+}): Promise<string[]> {
+  const res = await pool.query<{ usuario_id: string }>(
+    `SELECT DISTINCT up.usuario_id
+     FROM usuario_papeis up
+     INNER JOIN papeis p ON p.id = up.papel_id
+     INNER JOIN usuarios u ON u.id = up.usuario_id
+     WHERE up.ativo = TRUE AND u.ativo = TRUE
+       AND (
+         (p.codigo = 'ADMIN_LOCAL' AND up.igreja_id = $1)
+         OR (p.codigo = 'ADMIN_GLOBAL' AND up.presbiterio_id = $2)
+       )`,
+    [params.igrejaId, params.presbiterioId]
+  );
+  return res.rows.map((r) => r.usuario_id);
+}
+
+export async function findEventoGlobalDestinatarios(params: {
+  presbiterioId: string;
+}): Promise<string[]> {
+  const res = await pool.query<{ usuario_id: string }>(
+    `SELECT DISTINCT up.usuario_id
+     FROM usuario_papeis up
+     INNER JOIN papeis p ON p.id = up.papel_id
+     INNER JOIN usuarios u ON u.id = up.usuario_id
+     INNER JOIN igrejas_locais il ON il.id = up.igreja_id
+     WHERE up.ativo = TRUE AND u.ativo = TRUE
+       AND il.presbiterio_id = $1 AND il.deleted_at IS NULL
+       AND p.codigo IN ('ADMIN_LOCAL', 'LIDER_CELULA')`,
+    [params.presbiterioId]
+  );
+  return res.rows.map((r) => r.usuario_id);
+}

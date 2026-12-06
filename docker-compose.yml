@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: jpsp_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-jpsp_admin}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-jpsp_secret_dev}
+      POSTGRES_DB: ${DB_NAME:-sistema_jovens_psp}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - jpsp_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-jpsp_admin} -d ${DB_NAME:-sistema_jovens_psp}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  jpsp_pgdata:

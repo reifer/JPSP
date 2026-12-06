@@ -1,0 +1,55 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
+import { env } from './config/env';
+import { checkDatabaseConnection } from './config/database';
+import { errorHandler } from './shared/errors/AppError';
+import { authRouter } from './modules/auth/auth.routes';
+import { auditLogsRouter, igrejasRouter, publicCoreRouter } from './modules/core/core.routes';
+import { notificacoesRouter } from './modules/notificacoes/notificacao.routes';
+import { pessoasRouter, publicPessoasRouter } from './modules/pessoas/pessoas.routes';
+import { celulaCategoriasRouter, celulasRouter } from './modules/grupos/grupos.routes';
+
+export const app = express();
+
+app.use(helmet());
+app.use(
+  cors({
+    origin: env.CORS_ORIGIN,
+    credentials: true,
+  })
+);
+app.use(express.json());
+app.use(cookieParser());
+
+app.get('/api/v1/health', async (_req, res) => {
+  try {
+    const timestamp = await checkDatabaseConnection();
+    res.status(200).json({
+      status: 'ok',
+      service: 'sistema-jovens-psp-api',
+      database: 'connected',
+      timestamp,
+    });
+  } catch (error) {
+    res.status(503).json({
+      status: 'error',
+      service: 'sistema-jovens-psp-api',
+      database: 'disconnected',
+      message: error instanceof Error ? error.message : 'Database unavailable',
+    });
+  }
+});
+
+app.use('/api/v1/public', publicCoreRouter);
+app.use('/api/v1/public', publicPessoasRouter);
+app.use('/api/v1/auth', authRouter);
+app.use('/api/v1/igrejas', igrejasRouter);
+app.use('/api/v1/audit-logs', auditLogsRouter);
+app.use('/api/v1/notificacoes', notificacoesRouter);
+app.use('/api/v1/pessoas', pessoasRouter);
+app.use('/api/v1/celulas', celulasRouter);
+app.use('/api/v1/celula-categorias', celulaCategoriasRouter);
+
+app.use(errorHandler);

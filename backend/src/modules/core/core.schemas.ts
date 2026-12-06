@@ -1,0 +1,63 @@
+import { z } from 'zod';
+
+export const createIgrejaSchema = z.object({
+  nome_igreja: z.string().min(3).max(150),
+  nome_juventude: z.string().min(3).max(150),
+  slug: z
+    .string()
+    .regex(/^[a-z0-9-]+$/, 'Slug deve conter apenas letras minúsculas, números e hífen')
+    .max(100),
+  logo_url: z.string().url().optional().nullable(),
+  cor_primaria: z
+    .string()
+    .regex(/^#[0-9A-Fa-f]{6}$/)
+    .default('#1E3A8A'),
+  cidade: z.string().max(100).optional(),
+  bairro: z.string().max(100).optional(),
+});
+
+export const updateIgrejaSchema = createIgrejaSchema.partial().extend({
+  ativo: z.boolean().optional(),
+});
+
+export const atribuirPapelSchema = z
+  .object({
+    usuario_id: z.string().uuid(),
+    papel_codigo: z.enum([
+      'ADMIN_LOCAL',
+      'TESOUREIRO_LOCAL',
+      'LIDER_CELULA',
+      'PROFESSOR_ENSINO',
+      'MEMBRO',
+    ]),
+    celula_id: z.string().uuid().optional().nullable(),
+  })
+  .refine((data) => data.papel_codigo !== 'LIDER_CELULA' || Boolean(data.celula_id), {
+    message: 'celula_id é obrigatório para o papel LIDER_CELULA',
+  });
+
+export const uuidParamSchema = z.object({
+  id: z.string().uuid(),
+});
+
+export const igrejaPapeisParamsSchema = z.object({
+  igrejaId: z.string().uuid(),
+});
+
+export const revogarPapelParamsSchema = z.object({
+  igrejaId: z.string().uuid(),
+  usuarioPapelId: z.string().uuid(),
+});
+
+export const auditLogsQuerySchema = z.object({
+  igreja_id: z.string().uuid().optional(),
+  entidade: z.string().max(80).optional(),
+  acao: z.string().max(30).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+export type CreateIgrejaInput = z.infer<typeof createIgrejaSchema>;
+export type UpdateIgrejaInput = z.infer<typeof updateIgrejaSchema>;
+export type AtribuirPapelInput = z.infer<typeof atribuirPapelSchema>;
+export type AuditLogsQuery = z.infer<typeof auditLogsQuerySchema>;

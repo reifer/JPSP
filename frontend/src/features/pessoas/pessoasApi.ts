@@ -1,0 +1,176 @@
+import { apiFetch } from '../../lib/api-client';
+
+export interface PessoaItem {
+  id: string;
+  igreja_id: string;
+  igreja_nome?: string;
+  foto_url: string | null;
+  nome_completo: string;
+  nome_social: string | null;
+  cpf: string | null;
+  email: string | null;
+  telefone: string | null;
+  telefone_2: string | null;
+  data_nascimento: string | null;
+  idade: number | null;
+  faixa_etaria: string | null;
+  genero: 'MASCULINO' | 'FEMININO' | 'NAO_INFORMADO';
+  escolaridade: string;
+  estado_civil: string;
+  batizado: boolean | null;
+  endereco_cep: string | null;
+  endereco_logradouro: string | null;
+  endereco_numero: string | null;
+  endereco_bairro: string | null;
+  endereco_cidade: string | null;
+  endereco_estado: string | null;
+  anotacoes_publicas: string | null;
+  anotacoes_privadas?: string | null;
+  lgpd_consent: boolean;
+  status: 'ATIVO' | 'INATIVO' | 'VISITANTE' | 'TRANSFERIDO' | 'PENDENTE_REVISAO';
+  vinculos_familiares?: Array<{
+    id: string;
+    pessoa_relacionada_id: string;
+    nome_completo: string;
+    tipo_vinculo: string;
+  }>;
+  transferencias?: Array<{
+    id: string;
+    igreja_origem_nome: string;
+    igreja_destino_nome: string;
+    motivo: string;
+    data_transferencia: string;
+  }>;
+}
+
+export interface PessoasListResponse {
+  data: PessoaItem[];
+  meta: {
+    total: number;
+    page: number;
+    perPage: number;
+    totalPages: number;
+    countsByStatus: Record<string, number>;
+  };
+}
+
+export const ALL_22_COLUMNS = [
+  { key: 'nome_completo', label: 'Nome Completo' },
+  { key: 'nome_social', label: 'Nome Social' },
+  { key: 'igreja_nome', label: 'Igreja Local' },
+  { key: 'cpf', label: 'CPF' },
+  { key: 'email', label: 'E-mail' },
+  { key: 'telefone', label: 'Telefone' },
+  { key: 'telefone_2', label: 'Telefone 2' },
+  { key: 'data_nascimento', label: 'Nascimento' },
+  { key: 'idade', label: 'Idade' },
+  { key: 'faixa_etaria', label: 'Faixa Etária' },
+  { key: 'genero', label: 'Gênero' },
+  { key: 'escolaridade', label: 'Escolaridade' },
+  { key: 'estado_civil', label: 'Estado Civil' },
+  { key: 'batizado', label: 'Batizado' },
+  { key: 'data_batismo', label: 'Data Batismo' },
+  { key: 'data_conversao', label: 'Conversão' },
+  { key: 'endereco_bairro', label: 'Bairro' },
+  { key: 'endereco_cidade', label: 'Cidade' },
+  { key: 'endereco_estado', label: 'Estado' },
+  { key: 'status', label: 'Status' },
+  { key: 'created_at', label: 'Criado em' },
+  { key: 'updated_at', label: 'Atualizado em' },
+] as const;
+
+export function listPessoas(params: Record<string, string | number | undefined>) {
+  const qs = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== '') qs.set(k, String(v));
+  });
+  return apiFetch<PessoasListResponse>(`/pessoas?${qs.toString()}`);
+}
+
+export function getPessoa(id: string) {
+  return apiFetch<{ data: PessoaItem }>(`/pessoas/${id}`);
+}
+
+export function createPessoa(body: Record<string, unknown>) {
+  return apiFetch<{ data: PessoaItem }>('/pessoas', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export function updatePessoa(id: string, body: Record<string, unknown>) {
+  return apiFetch<{ data: PessoaItem }>(`/pessoas/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  });
+}
+
+export function arquivarPessoa(id: string, arquivar: boolean) {
+  return apiFetch<{ data: PessoaItem }>(`/pessoas/${id}/arquivar`, {
+    method: 'PATCH',
+    body: JSON.stringify({ arquivar }),
+  });
+}
+
+export function transferirPessoa(id: string, body: { igreja_destino_id: string; motivo: string }) {
+  return apiFetch<{ data: unknown }>(`/pessoas/${id}/transferir`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export function aprovarPendente(id: string, body: { acao: 'APROVAR_NOVO' | 'MESCLAR'; targetPessoaId?: string }) {
+  return apiFetch<{ data: unknown }>(`/pessoas/pendentes/${id}/aprovar`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export function batchPessoas(body: { pessoa_ids: string[]; acao: string; referencia_id?: string }) {
+  return apiFetch<{ data: { processados: number } }>('/pessoas/lote', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export function listAniversariantes(mes: number) {
+  return apiFetch<{
+    data: Array<{ id: string; nome_completo: string; dia: number; telefone: string | null; igreja_nome: string }>;
+    mes: number;
+    contadores_mensais: Array<{ mes: number; total: number }>;
+  }>(`/pessoas/aniversariantes?mes=${mes}`);
+}
+
+export function getRelatorio(tipo: string) {
+  return apiFetch<{ tipo: string; data: Array<{ label: string; total: number }> }>(`/pessoas/relatorios/${tipo}`);
+}
+
+export function listHistoricoPessoas() {
+  return apiFetch<{
+    data: Array<{ id: string; acao: string; email_login: string | null; created_at: string; dados_novos: unknown }>;
+  }>('/pessoas/historico');
+}
+
+export function listCategorias() {
+  return apiFetch<{ data: Array<{ id: string; escopo: string; nome: string; descricao: string | null }> }>('/pessoas/categorias');
+}
+
+export function createCategoria(body: { escopo: 'PRESBITERIO' | 'LOCAL'; nome: string; descricao?: string }) {
+  return apiFetch('/pessoas/categorias', { method: 'POST', body: JSON.stringify(body) });
+}
+
+export function listCargos() {
+  return apiFetch<{ data: Array<{ id: string; escopo: string; nome: string }> }>('/pessoas/cargos');
+}
+
+export function createCargo(body: { escopo: 'PRESBITERIO' | 'LOCAL'; nome: string }) {
+  return apiFetch('/pessoas/cargos', { method: 'POST', body: JSON.stringify(body) });
+}
+
+export function listCamposAdicionais() {
+  return apiFetch<{ data: Array<{ id: string; escopo: string; rotulo: string; tipo_campo: string }> }>('/pessoas/campos-adicionais');
+}
+
+export function createCampoAdicional(body: { escopo: 'PRESBITERIO' | 'LOCAL'; rotulo: string; tipo_campo: string }) {
+  return apiFetch('/pessoas/campos-adicionais', { method: 'POST', body: JSON.stringify(body) });
+}

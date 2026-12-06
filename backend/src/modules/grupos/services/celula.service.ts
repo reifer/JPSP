@@ -1,0 +1,261 @@
+import { Request } from 'express';
+import { withTransaction } from '../../../config/database';
+import { AppError } from '../../../shared/errors/AppError';
+import { recordAuditLog } from '../../../shared/middlewares/audit-log.interceptor';
+import * as celulaRepo from '../repositories/celula.repository';
+import * as membroRepo from '../repositories/celula-membro.repository';
+import {
+  AddMembroCelulaInput,
+  CreateCelulaInput,
+  ListCelulasQuery,
+  UpdateCelulaInput,
+  UpdateMembroCelulaInput,
+} from '../schemas/celula.schemas';
+
+function isLiderOnly(req: Request): boolean {
+  const roles = req.activeRoles ?? [];
+  return (
+    roles.includes('LIDER_CELULA') &&
+    !roles.includes('ADMIN_GLOBAL') &&
+    !roles.includes('DIRETORIA_PRESBITERIO') &&
+    !roles.includes('ADMIN_LOCAL')
+  );
+}
+
+function isMembroOnly(req: Request): boolean {
+  const roles = req.activeRoles ?? [];
+  return (
+    roles.includes('MEMBRO') &&
+    !roles.includes('ADMIN_GLOBAL') &&
+    !roles.includes('DIRETORIA_PRESBITERIO') &&
+    !roles.includes('ADMIN_LOCAL') &&
+    !roles.includes('LIDER_CELULA')
+  );
+}
+
+export async function assertCelulaAccess(req: Request, celulaId: string): Promise<celulaRepo.CelulaRow> {
+  const celula = await celulaRepo.findCelulaById(celulaId);
+  if (!celula) {
+    throw new AppError(404, 'Célula não encontrada.', 'NOT_FOUND');
+  }
+
+  const isGlobal =
+    req.activeRoles?.includes('ADMIN_GLOBAL') ||
+    req.activeRoles?.includes('DIRETORIA_PRESBITERIO');
+
+  if (!isGlobal && celula.igreja_id !== req.tenantIgrejaId) {
+    throw new AppError(403, 'Acesso negado a célula de outra igreja.', 'FORBIDDEN_TENANT');
+  }
+
+  if (isLiderOnly(req)) {
+    const allowed = req.allowedCelulaIds ?? [];
+    if (!allowed.includes(celulaId)) {
+      throw new AppError(403, 'Você só pode acessar células sob sua liderança.', 'FORBIDDEN_CELULA');
+    }
+  }
+
+  if (isMembroOnly(req)) {
+    const isMember = await membroRepo.isPessoaActiveInCelula(celulaId, req.user!.pessoa_id);
+    if (!isMember) {
+      throw new AppError(403, 'Você não participa desta célula.', 'FORBIDDEN_CELULA');
+    }
+  }
+
+  return celula;
+}
+
+export async function listCelulas(req: Request, query: ListCelulasQuery) {
+  return celulaRepo.listCelulas({
+    query,
+    tenantIgrejaId: req.tenantIgrejaId ?? null,
+    allowedCelulaIds: req.allowedCelulaIds ?? [],
+    restrictToAllowedCelulas: isLiderOnly(req),
+    membroPessoaId: isMembroOnly(req) ? req.user!.pessoa_id : null,
+  });
+}
+
+export async function getCelulaDetail(req: Request, id: string) {
+  const celula = await assertCelulaAccess(req, id);
+  const [membros, filhas] = await Promise.all([
+    membroRepo.listMembrosByCelula(id, false),
+    celulaRepo.listFilhasByOrigemId(id),
+  ]);
+
+  return {
+    ...celula,
+    membros,
+    celulas_filhas: filhas,
+  };
+}
+
+export async function createCelula(req: Request, input: CreateCelulaInput) {
+  if (!req.tenantIgrejaId) {
+    throw new AppError(
+      400,
+      'Selecione uma igreja específica no seletor superior para criar uma célula.',
+      'TENANT_REQUIRED'
+    );
+  }
+
+  const igrejaId = req.tenantIgrejaId;
+
+  if (input.celula_origem_id) {
+    const origem = await celulaRepo.findCelulaById(input.celula_origem_id);
+    if (!origem || origem.igreja_id !== igrejaId) {
+      throw new AppError(
+        400,
+        'Célula de origem deve pertencer à mesma igreja local.',
+        'INVALID_ORIGIN_CELL'
+      );
+    }
+  }
+
+  return withTransaction(async (client) => {
+    const celula = await celulaRepo.createCelula(client, igrejaId, input);
+    if (input.categoria_ids.length > 0) {
+      await celulaRepo.syncCelulaCategorias(client, celula.id, input.categoria_ids);
+    }
+    for (const m of input.membros_iniciais) {
+      await membroRepo.addMembro(client, igrejaId, celula.id, {
+        pessoa_id: m.pessoa_id,
+        funcao: m.funcao,
+      });
+    }
+
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: req.presbiterioId ?? null,
+        igreja_id: igrejaId,
+        entidade: 'celulas',
+        entidade_id: celula.id,
+        acao: 'CREATE',
+        dados_novos: celula,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+
+    return celula;
+  });
+}
+
+export async function updateCelula(req: Request, id: string, input: UpdateCelulaInput) {
+  const before = await assertCelulaAccess(req, id);
+
+  if (input.celula_origem_id) {
+    const origem = await celulaRepo.findCelulaById(input.celula_origem_id);
+    if (!origem || origem.igreja_id !== before.igreja_id) {
+      throw new AppError(
+        400,
+        'Célula de origem deve pertencer à mesma igreja local.',
+        'INVALID_ORIGIN_CELL'
+      );
+    }
+    const hasCycle = await celulaRepo.checkCycleInOrigemChain(id, input.celula_origem_id);
+    if (hasCycle) {
+      throw new AppError(
+        409,
+        'Referência circular detectada na árvore de multiplicação (celula_origem_id).',
+        'MULTIPLICATION_CYCLE'
+      );
+    }
+  }
+
+  return withTransaction(async (client) => {
+    const updated = await celulaRepo.updateCelula(client, id, input);
+    if (input.categoria_ids) {
+      await celulaRepo.syncCelulaCategorias(client, id, input.categoria_ids);
+    }
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: req.presbiterioId ?? null,
+        igreja_id: before.igreja_id,
+        entidade: 'celulas',
+        entidade_id: id,
+        acao: 'UPDATE',
+        dados_anteriores: before,
+        dados_novos: updated,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+    return updated;
+  });
+}
+
+export async function archiveCelula(req: Request, id: string) {
+  const before = await assertCelulaAccess(req, id);
+  return withTransaction(async (client) => {
+    const archived = await celulaRepo.archiveCelula(client, id);
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: req.presbiterioId ?? null,
+        igreja_id: before.igreja_id,
+        entidade: 'celulas',
+        entidade_id: id,
+        acao: 'ARCHIVE',
+        dados_anteriores: before,
+        dados_novos: archived,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+    return archived;
+  });
+}
+
+export async function listMembros(req: Request, celulaId: string, incluirInativos: boolean) {
+  await assertCelulaAccess(req, celulaId);
+  return membroRepo.listMembrosByCelula(celulaId, incluirInativos);
+}
+
+export async function addMembro(req: Request, celulaId: string, input: AddMembroCelulaInput) {
+  const celula = await assertCelulaAccess(req, celulaId);
+  return withTransaction(async (client) => {
+    const membro = await membroRepo.addMembro(client, celula.igreja_id, celulaId, input);
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        igreja_id: celula.igreja_id,
+        entidade: 'celula_membros',
+        entidade_id: membro.id,
+        acao: 'CREATE',
+        dados_novos: membro,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+    return membro;
+  });
+}
+
+export async function updateMembro(
+  req: Request,
+  celulaId: string,
+  membroId: string,
+  input: UpdateMembroCelulaInput
+) {
+  const celula = await assertCelulaAccess(req, celulaId);
+  return withTransaction(async (client) => {
+    const updated = await membroRepo.updateMembro(client, celulaId, membroId, input);
+    if (!updated) {
+      throw new AppError(404, 'Vínculo de membro não encontrado na célula.', 'NOT_FOUND');
+    }
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        igreja_id: celula.igreja_id,
+        entidade: 'celula_membros',
+        entidade_id: membroId,
+        acao: 'UPDATE',
+        dados_novos: updated,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+    return updated;
+  });
+}

@@ -1,0 +1,242 @@
+import { pool } from '../../config/database';
+import {
+  AtribuirPapelInput,
+  AuditLogsQuery,
+  CreateIgrejaInput,
+  UpdateIgrejaInput,
+} from './core.schemas';
+
+export interface IgrejaRow {
+  id: string;
+  presbiterio_id: string;
+  nome_igreja: string;
+  nome_juventude: string;
+  slug: string;
+  logo_url: string | null;
+  cor_primaria: string;
+  cidade: string | null;
+  bairro: string | null;
+  ativo: boolean;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export async function findIgrejaBySlug(slug: string): Promise<IgrejaRow | null> {
+  const res = await pool.query<IgrejaRow>(
+    `SELECT id, presbiterio_id, nome_igreja, nome_juventude, slug, logo_url, cor_primaria, cidade, bairro, ativo, created_at, updated_at
+     FROM igrejas_locais
+     WHERE slug = $1 AND deleted_at IS NULL
+     LIMIT 1`,
+    [slug]
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function findIgrejaById(id: string): Promise<IgrejaRow | null> {
+  const res = await pool.query<IgrejaRow>(
+    `SELECT id, presbiterio_id, nome_igreja, nome_juventude, slug, logo_url, cor_primaria, cidade, bairro, ativo, created_at, updated_at
+     FROM igrejas_locais
+     WHERE id = $1 AND deleted_at IS NULL
+     LIMIT 1`,
+    [id]
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function listIgrejas(igrejaIds?: string[]): Promise<IgrejaRow[]> {
+  if (igrejaIds && igrejaIds.length > 0) {
+    const res = await pool.query<IgrejaRow>(
+      `SELECT id, presbiterio_id, nome_igreja, nome_juventude, slug, logo_url, cor_primaria, cidade, bairro, ativo, created_at, updated_at
+       FROM igrejas_locais
+       WHERE deleted_at IS NULL AND id = ANY($1::uuid[])
+       ORDER BY nome_igreja ASC`,
+      [igrejaIds]
+    );
+    return res.rows;
+  }
+
+  const res = await pool.query<IgrejaRow>(
+    `SELECT id, presbiterio_id, nome_igreja, nome_juventude, slug, logo_url, cor_primaria, cidade, bairro, ativo, created_at, updated_at
+     FROM igrejas_locais
+     WHERE deleted_at IS NULL
+     ORDER BY nome_igreja ASC`
+  );
+  return res.rows;
+}
+
+export async function getDefaultPresbiterioId(): Promise<string | null> {
+  const res = await pool.query<{ id: string }>(`SELECT id FROM presbiterios LIMIT 1`);
+  return res.rows[0]?.id ?? null;
+}
+
+export async function createIgreja(
+  presbiterioId: string,
+  input: CreateIgrejaInput
+): Promise<IgrejaRow> {
+  const res = await pool.query<IgrejaRow>(
+    `INSERT INTO igrejas_locais (presbiterio_id, nome_igreja, nome_juventude, slug, logo_url, cor_primaria, cidade, bairro)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+     RETURNING id, presbiterio_id, nome_igreja, nome_juventude, slug, logo_url, cor_primaria, cidade, bairro, ativo, created_at, updated_at`,
+    [
+      presbiterioId,
+      input.nome_igreja,
+      input.nome_juventude,
+      input.slug,
+      input.logo_url ?? null,
+      input.cor_primaria,
+      input.cidade ?? null,
+      input.bairro ?? null,
+    ]
+  );
+  return res.rows[0]!;
+}
+
+export async function updateIgreja(
+  id: string,
+  input: UpdateIgrejaInput
+): Promise<IgrejaRow | null> {
+  const fields: string[] = [];
+  const values: unknown[] = [];
+  let idx = 1;
+
+  const map: Array<[keyof UpdateIgrejaInput, string]> = [
+    ['nome_igreja', 'nome_igreja'],
+    ['nome_juventude', 'nome_juventude'],
+    ['slug', 'slug'],
+    ['logo_url', 'logo_url'],
+    ['cor_primaria', 'cor_primaria'],
+    ['cidade', 'cidade'],
+    ['bairro', 'bairro'],
+    ['ativo', 'ativo'],
+  ];
+
+  for (const [key, col] of map) {
+    if (input[key] !== undefined) {
+      fields.push(`${col} = $${idx++}`);
+      values.push(input[key]);
+    }
+  }
+
+  if (fields.length === 0) {
+    return findIgrejaById(id);
+  }
+
+  fields.push(`updated_at = NOW()`);
+  values.push(id);
+
+  const res = await pool.query<IgrejaRow>(
+    `UPDATE igrejas_locais
+     SET ${fields.join(', ')}
+     WHERE id = $${idx} AND deleted_at IS NULL
+     RETURNING id, presbiterio_id, nome_igreja, nome_juventude, slug, logo_url, cor_primaria, cidade, bairro, ativo, created_at, updated_at`,
+    values
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function listPapeisByIgreja(igrejaId: string) {
+  const res = await pool.query(
+    `SELECT
+       up.id AS usuario_papel_id,
+       up.usuario_id,
+       u.email_login,
+       p.nome_completo,
+       pa.codigo AS papel_codigo,
+       pa.nome AS papel_nome,
+       up.igreja_id,
+       up.celula_id,
+       c.nome AS celula_nome,
+       up.ativo,
+       up.atribuido_em
+     FROM usuario_papeis up
+     INNER JOIN usuarios u ON u.id = up.usuario_id
+     INNER JOIN pessoas p ON p.id = u.pessoa_id
+     INNER JOIN papeis pa ON pa.id = up.papel_id
+     LEFT JOIN celulas c ON c.id = up.celula_id
+     WHERE up.igreja_id = $1 AND up.ativo = TRUE
+     ORDER BY p.nome_completo ASC`,
+    [igrejaId]
+  );
+  return res.rows;
+}
+
+export async function atribuirPapel(
+  igrejaId: string,
+  atribuidoPorUsuarioId: string,
+  input: AtribuirPapelInput
+) {
+  const papelRes = await pool.query<{ id: string }>(
+    `SELECT id FROM papeis WHERE codigo = $1 LIMIT 1`,
+    [input.papel_codigo]
+  );
+  const papelId = papelRes.rows[0]?.id;
+  if (!papelId) {
+    return null;
+  }
+
+  const res = await pool.query(
+    `INSERT INTO usuario_papeis (usuario_id, papel_id, presbiterio_id, igreja_id, celula_id, ativo, atribuido_por_usuario_id)
+     VALUES ($1, $2, NULL, $3, $4, TRUE, $5)
+     RETURNING id, usuario_id, papel_id, igreja_id, celula_id, ativo, atribuido_em`,
+    [
+      input.usuario_id,
+      papelId,
+      igrejaId,
+      input.papel_codigo === 'LIDER_CELULA' ? input.celula_id ?? null : null,
+      atribuidoPorUsuarioId,
+    ]
+  );
+  return res.rows[0]!;
+}
+
+export async function revogarPapel(igrejaId: string, usuarioPapelId: string) {
+  const res = await pool.query(
+    `UPDATE usuario_papeis
+     SET ativo = FALSE
+     WHERE id = $1 AND igreja_id = $2 AND ativo = TRUE
+     RETURNING id, usuario_id, papel_id, igreja_id, celula_id, ativo`,
+    [usuarioPapelId, igrejaId]
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function listAuditLogs(
+  query: AuditLogsQuery,
+  forcedIgrejaId: string | null
+) {
+  const conditions: string[] = [];
+  const values: unknown[] = [];
+  let idx = 1;
+
+  const targetIgrejaId = forcedIgrejaId ?? query.igreja_id;
+  if (targetIgrejaId) {
+    conditions.push(`al.igreja_id = $${idx++}`);
+    values.push(targetIgrejaId);
+  }
+  if (query.entidade) {
+    conditions.push(`al.entidade = $${idx++}`);
+    values.push(query.entidade);
+  }
+  if (query.acao) {
+    conditions.push(`al.acao = $${idx++}`);
+    values.push(query.acao);
+  }
+
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  values.push(query.limit, query.offset);
+
+  const res = await pool.query(
+    `SELECT
+       al.id, al.usuario_id, u.email_login, al.presbiterio_id, al.igreja_id,
+       al.entidade, al.entidade_id, al.acao, al.dados_anteriores, al.dados_novos,
+       al.ip_address, al.created_at
+     FROM audit_logs al
+     LEFT JOIN usuarios u ON u.id = al.usuario_id
+     ${whereClause}
+     ORDER BY al.created_at DESC
+     LIMIT $${idx++} OFFSET $${idx}`,
+    values
+  );
+
+  return res.rows;
+}

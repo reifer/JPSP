@@ -4,6 +4,8 @@ import { roleGuard } from '../../shared/middlewares/role-guard.middleware';
 import { tenantGuard } from '../../shared/middlewares/tenant-guard.middleware';
 import { validateDto } from '../../shared/middlewares/validate-dto.middleware';
 import { asyncHandler } from '../../shared/utils/async-handler';
+import { celulaReuniaoSyncSchema } from '../dashboard/schemas/dashboard.schemas';
+import { syncReunioesOffline } from './services/celula-sync.service';
 import {
   addMembroController,
   archiveCelulaController,
@@ -115,6 +117,15 @@ celulasRouter.get(
   roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL', 'LIDER_CELULA', 'MEMBRO'),
   validateDto({ params: UuidIdParamSchema }),
   asyncHandler(listReunioesController)
+);
+celulasRouter.post(
+  '/:id/reunioes/sync',
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL', 'LIDER_CELULA'),
+  validateDto({ params: UuidIdParamSchema, body: celulaReuniaoSyncSchema }),
+  asyncHandler(async (req, res) => {
+    const data = await syncReunioesOffline(req, String(req.params.id), req.body);
+    res.json({ data });
+  })
 );
 celulasRouter.post(
   '/:id/reunioes',

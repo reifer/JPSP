@@ -41,6 +41,8 @@ import { FinanceiroRelatoriosPage } from './features/financeiro/FinanceiroRelato
 import { MeusComprovantesPage } from './features/financeiro/MeusComprovantesPage';
 import { OrcamentosPage } from './features/financeiro/OrcamentosPage';
 import { TransacoesPage } from './features/financeiro/TransacoesPage';
+import { DashboardCelulaPage } from './features/dashboard/DashboardCelulaPage';
+import { DashboardRouterPage } from './features/dashboard/DashboardRouterPage';
 
 function ProtectedRoute({ children }: { children: JSX.Element }) {
   const { isAuthenticated, isLoading } = useAuth();
@@ -97,7 +99,8 @@ export default function App() {
               </ProtectedRoute>
             }
           >
-            <Route index element={<DashboardHome />} />
+            <Route index element={<DashboardRouterPage />} />
+            <Route path="dashboard/celula/:id" element={<DashboardCelulaPage />} />
             <Route path="pessoas" element={<PessoasLayout />}>
               <Route index element={<PessoasListPage />} />
               <Route path="novo" element={<PessoaFormPage />} />

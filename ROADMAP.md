@@ -10,11 +10,11 @@ Este é o **arquivo mestre de acompanhamento** do desenvolvimento do **Sistema J
 
 | **Campo** | **Valor Atual** |
 | :--- | :--- |
-| **Fase Atual** | `Fase 7: Dashboards & Métricas (07-SDD-DASHBOARDS-PWA.md)` |
-| **Última Tarefa Concluída** | `F6.1–F6.7 — [DB/BACK/FRONT/TEST] Módulo Financeiro (Segregação de Caixas, Transferências Atômicas, Orçamentos R$, OFX/CSV e 15 Relatórios)` |
-| **Próxima Tarefa** | `F7.1 — [BACK] Implementar DashboardRepository com queries otimizadas de Assiduidade, Ranking e Radar de Evasão` |
-| **Progresso Geral** | `58 / 69 micro-tarefas concluídas (84%)` |
-| **Referência Ativa** | `docs/07-SDD-DASHBOARDS-PWA.md` |
+| **Fase Atual** | `Fase 8: Testes & Deploy (08-PLANO-EXECUCAO-SETUP.md)` |
+| **Última Tarefa Concluída** | `F7.1–F7.6 — [BACK/FRONT/PWA/TEST] Dashboards & Métricas + Sync Offline de Células (Assiduidade %, Ranking, Radar de Evasão e IndexedDB)` |
+| **Próxima Tarefa** | `F8.1 — [TEST] Suíte E2E, Segurança Multi-Tenant e Auditoria PWA` |
+| **Progresso Geral** | `64 / 69 micro-tarefas concluídas (93%)` |
+| **Referência Ativa** | `docs/08-PLANO-EXECUCAO-SETUP.md` |
 
 ---
 
@@ -191,16 +191,16 @@ Tesouraria estritamente isolada por igreja local, caixa próprio do Presbitério
 Consolidação analítica cruzando `celula_reuniao_presencas` e `agenda_evento_inscricoes` (Assiduidade %, Ranking de Mais Presentes e Radar de Evasão), além da sincronização offline de chamadas de células.
 
 ### `[BACK]` Repositórios, Serviços e API Analytics + Sync
-- [ ] **F7.1** Implementar `DashboardRepository` com queries otimizadas cruzando `celula_reuniao_presencas` e `agenda_evento_inscricoes` para Assiduidade (`%`), Ranking de Mais Presentes (desempate determinístico) e Radar de Evasão (Window Functions `>= 3` faltas consecutivas).
-- [ ] **F7.2** Implementar `DashboardService` (resolução de períodos `30d | 60d | 90d | custom` até 366 dias, execução paralela `Promise.all`) e `CelulaSyncService` (processamento idempotente por `offline_local_id`).
-- [ ] **F7.3** Criar `dashboard.schemas.ts` (Zod) e expor `GET /api/v1/dashboard/presbiterio`, `GET /api/v1/dashboard/igreja`, `GET /api/v1/dashboard/celula/:id` e `POST /api/v1/celulas/:id/reunioes/sync`.
+- [x] **F7.1** Implementar `DashboardRepository` com queries otimizadas cruzando `celula_reuniao_presencas` e `agenda_evento_inscricoes` para Assiduidade (`%`), Ranking de Mais Presentes (desempate determinístico) e Radar de Evasão (Window Functions `>= 3` faltas consecutivas).
+- [x] **F7.2** Implementar `DashboardService` (resolução de períodos `30d | 60d | 90d | custom` até 366 dias, execução paralela `Promise.all`) e `CelulaSyncService` (processamento idempotente por `offline_local_id`).
+- [x] **F7.3** Criar `dashboard.schemas.ts` (Zod) e expor `GET /api/v1/dashboard/presbiterio`, `GET /api/v1/dashboard/igreja`, `GET /api/v1/dashboard/celula/:id` e `POST /api/v1/celulas/:id/reunioes/sync`.
 
 ### `[FRONT/PWA]` Dashboards por Perfil e Fila Offline de Células
-- [ ] **F7.4** Implementar `offline-celula-db.ts` (object store `celula_chamadas_pendentes` no IndexedDB, disparo automático no evento `online` e atualização otimista da UI).
-- [ ] **F7.5** Implementar `DashboardPresbiterioPage` (6 KPIs, comparativo das 13 igrejas com drill-down no `TenantSwitcher`, células em risco `21+` dias e transferências recentes), `DashboardIgrejaPage` e `DashboardCelulaPage` (botão WhatsApp no radar de evasão + CTA fixo `[+ Lançar Frequência Hoje]`).
+- [x] **F7.4** Implementar `offline-celula-db.ts` (object store `celula_chamadas_pendentes` no IndexedDB, disparo automático no evento `online` e atualização otimista da UI).
+- [x] **F7.5** Implementar `DashboardPresbiterioPage` (6 KPIs, comparativo das 13 igrejas com drill-down no `TenantSwitcher`, células em risco `21+` dias e transferências recentes), `DashboardIgrejaPage` e `DashboardCelulaPage` (botão WhatsApp no radar de evasão + CTA fixo `[+ Lançar Frequência Hoje]`).
 
 ### `[TEST]` Testes Analíticos e de Sincronização Offline
-- [ ] **F7.6** Testar cálculo de Assiduidade (%) incluindo divisão por zero retornando `null`, ordenação do Ranking, detecção exata de 3 e 5 faltas consecutivas, idempotência de `/reunioes/sync` e bloqueios RBAC (`403`).
+- [x] **F7.6** Testar cálculo de Assiduidade (%) incluindo divisão por zero retornando `null`, ordenação do Ranking, detecção exata de 3 e 5 faltas consecutivas, idempotência de `/reunioes/sync` e bloqueios RBAC (`403`).
 
 ---
 

@@ -10,11 +10,11 @@ Este é o **arquivo mestre de acompanhamento** do desenvolvimento do **Sistema J
 
 | **Campo** | **Valor Atual** |
 | :--- | :--- |
-| **Fase Atual** | `Fase 6: Financeiro (04-SDD-FINANCEIRO.md)` |
-| **Última Tarefa Concluída** | `F5.1–F5.7 — [DB/BACK/FRONT/TEST] Módulo Ensino (Estudos + Push, Escolas/Turmas Híbridas e Acompanhamento Pessoal)` |
-| **Próxima Tarefa** | `F6.1 — [DB] Validar as 8 tabelas financeiras e seed de plano de contas padrão` |
-| **Progresso Geral** | `51 / 69 micro-tarefas concluídas (74%)` |
-| **Referência Ativa** | `docs/04-SDD-FINANCEIRO.md` |
+| **Fase Atual** | `Fase 7: Dashboards & Métricas (07-SDD-DASHBOARDS-PWA.md)` |
+| **Última Tarefa Concluída** | `F6.1–F6.7 — [DB/BACK/FRONT/TEST] Módulo Financeiro (Segregação de Caixas, Transferências Atômicas, Orçamentos R$, OFX/CSV e 15 Relatórios)` |
+| **Próxima Tarefa** | `F7.1 — [BACK] Implementar DashboardRepository com queries otimizadas de Assiduidade, Ranking e Radar de Evasão` |
+| **Progresso Geral** | `58 / 69 micro-tarefas concluídas (84%)` |
+| **Referência Ativa** | `docs/07-SDD-DASHBOARDS-PWA.md` |
 
 ---
 
@@ -170,19 +170,19 @@ Repositório de estudos integrável às células, escolas e turmas com matrícul
 Tesouraria estritamente isolada por igreja local, caixa próprio do Presbitério, transferências atômicas em duas pernas, orçamentos em `R$` e importação OFX/CSV.
 
 ### `[DB]` Schema e Plano de Contas Padrão
-- [ ] **F6.1** Validar as 8 tabelas financeiras (`financeiro_contas` com `saldo_inicial`, `financeiro_categorias`, `financeiro_centros_custos`, `financeiro_contato_categorias`, `financeiro_contatos`, `financeiro_transacoes` em `NUMERIC(15,2)`, `financeiro_orcamentos`, `financeiro_orcamento_linhas`) e seed de plano de contas padrão.
+- [x] **F6.1** Validar as 8 tabelas financeiras (`financeiro_contas` com `saldo_inicial`, `financeiro_categorias`, `financeiro_centros_custos`, `financeiro_contato_categorias`, `financeiro_contatos`, `financeiro_transacoes` em `NUMERIC(15,2)`, `financeiro_orcamentos`, `financeiro_orcamento_linhas`) e seed de plano de contas padrão.
 
 ### `[BACK]` Repositórios, Serviços e API Financeira
-- [ ] **F6.2** Implementar repositórios financeiros com segregação estrita (`escopo = 'LOCAL' AND igreja_id = :tenantIgrejaId` ou caixa `PRESBITERIO` exclusivo do `ADMIN_GLOBAL`), cálculo de saldo considerando `saldo_inicial`, apuração `CAIXA` vs. `COMPETENCIA` e agregação consolidada das 13 igrejas.
-- [ ] **F6.3** Implementar `TransacaoService`, `TransferenciaService` (duas pernas atômicas via `transacao_par_id` e soft delete conjunto), `OrcamentoService`, `ImportacaoService` (parser OFX/CSV com detecção de duplicidade), 15 relatórios e vinculação com `agenda_evento_inscricoes`.
-- [ ] **F6.4** Criar `financeiro.schemas.ts` (Zod) e expor `/api/v1/financeiro/*` bloqueando `LIDER_CELULA` e `PROFESSOR_ENSINO` (`403`) e restringindo `MEMBRO` a `/transacoes/meus-comprovantes`.
+- [x] **F6.2** Implementar repositórios financeiros com segregação estrita (`escopo = 'LOCAL' AND igreja_id = :tenantIgrejaId` ou caixa `PRESBITERIO` exclusivo do `ADMIN_GLOBAL`), cálculo de saldo considerando `saldo_inicial`, apuração `CAIXA` vs. `COMPETENCIA` e agregação consolidada das 13 igrejas.
+- [x] **F6.3** Implementar `TransacaoService`, `TransferenciaService` (duas pernas atômicas via `transacao_par_id` e soft delete conjunto), `OrcamentoService`, `ImportacaoService` (parser OFX/CSV com detecção de duplicidade), 15 relatórios e vinculação com `agenda_evento_inscricoes`.
+- [x] **F6.4** Criar `financeiro.schemas.ts` (Zod) e expor `/api/v1/financeiro/*` bloqueando `LIDER_CELULA` e `PROFESSOR_ENSINO` (`403`) e restringindo `MEMBRO` a `/transacoes/meus-comprovantes`.
 
 ### `[FRONT/PWA]` Telas Financeiras
-- [ ] **F6.5** Implementar `FinanceiroOverviewPage` (6 KPIs, saldo por conta, gráficos anual/mensal, visão consolidada das 13 igrejas para `ADMIN_GLOBAL`) e `MeusComprovantesPage` (para `MEMBRO`).
-- [ ] **F6.6** Implementar `TransacoesPage` (drawer de filtros, cards mobile, seleção em lote, modais de Receita/Despesa/Transferência/Importação OFX/CSV), `OrcamentosPage` (100% em `R$`), cadastros auxiliares, 15 relatórios e `FinanceiroHistoricoPage` (auditoria nativa).
+- [x] **F6.5** Implementar `FinanceiroOverviewPage` (6 KPIs, saldo por conta, gráficos anual/mensal, visão consolidada das 13 igrejas para `ADMIN_GLOBAL`) e `MeusComprovantesPage` (para `MEMBRO`).
+- [x] **F6.6** Implementar `TransacoesPage` (drawer de filtros, cards mobile, seleção em lote, modais de Receita/Despesa/Transferência/Importação OFX/CSV), `OrcamentosPage` (100% em `R$`), cadastros auxiliares, 15 relatórios e `FinanceiroHistoricoPage` (auditoria nativa).
 
 ### `[TEST]` Testes de Segurança e Contabilidade
-- [ ] **F6.7** Testar isolamento total entre caixas das 13 igrejas e do Presbitério, bloqueio `403` para `LIDER_CELULA`, atomicidade de transferências, exclusão de transferências dos totais de receita/despesa, cálculo com `saldo_inicial` e regimes `CAIXA` vs. `COMPETENCIA`.
+- [x] **F6.7** Testar isolamento total entre caixas das 13 igrejas e do Presbitério, bloqueio `403` para `LIDER_CELULA`, atomicidade de transferências, exclusão de transferências dos totais de receita/despesa, cálculo com `saldo_inicial` e regimes `CAIXA` vs. `COMPETENCIA`.
 
 ---
 

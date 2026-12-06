@@ -1,0 +1,52 @@
+import { useQuery } from '@tanstack/react-query';
+import { financeiroApi } from './financeiroApi';
+import { formatBRL } from './formatBRL';
+
+export function MeusComprovantesPage() {
+  const { data, isLoading } = useQuery({
+    queryKey: ['financeiro', 'meus-comprovantes'],
+    queryFn: () => financeiroApi.listMeusComprovantes(),
+  });
+
+  const items = data?.data ?? [];
+
+  return (
+    <div className="rounded-2xl bg-white p-4 sm:p-6 border border-slate-200 shadow-sm space-y-4">
+      <div>
+        <h2 className="text-lg font-semibold text-slate-900">Meus Comprovantes</h2>
+        <p className="text-xs text-slate-500">
+          Dízimos, ofertas e inscrições em eventos vinculados ao seu cadastro.
+        </p>
+      </div>
+
+      {isLoading ? (
+        <p className="text-sm text-slate-500">Carregando comprovantes...</p>
+      ) : items.length === 0 ? (
+        <p className="text-sm text-slate-500">Nenhum comprovante encontrado.</p>
+      ) : (
+        <div className="space-y-2">
+          {items.map((item) => (
+            <div
+              key={item.id}
+              className="rounded-xl border border-slate-200 p-3 flex flex-wrap items-center justify-between gap-2"
+            >
+              <div>
+                <p className="text-sm font-semibold text-slate-900">{item.descricao}</p>
+                <p className="text-xs text-slate-500">
+                  {item.categoria_nome ?? 'Geral'} · Vencimento: {item.data_vencimento}
+                  {item.evento_titulo ? ` · Evento: ${item.evento_titulo}` : ''}
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="text-sm font-bold text-emerald-700">{formatBRL(item.valor)}</p>
+                <span className="inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                  {item.status}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

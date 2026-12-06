@@ -28,6 +28,19 @@ import { EscolasPage } from './features/ensino/EscolasPage';
 import { EstudosPage } from './features/ensino/EstudosPage';
 import { TurmaDetailPage } from './features/ensino/TurmaDetailPage';
 import { TurmasPage } from './features/ensino/TurmasPage';
+import {
+  CategoriasPage,
+  CentrosCustosPage,
+  ContasPage,
+  ContatosPage,
+} from './features/financeiro/CadastrosFinanceirosPages';
+import { FinanceiroHistoricoPage } from './features/financeiro/FinanceiroHistoricoPage';
+import { FinanceiroLayout } from './features/financeiro/FinanceiroLayout';
+import { FinanceiroOverviewPage } from './features/financeiro/FinanceiroOverviewPage';
+import { FinanceiroRelatoriosPage } from './features/financeiro/FinanceiroRelatoriosPage';
+import { MeusComprovantesPage } from './features/financeiro/MeusComprovantesPage';
+import { OrcamentosPage } from './features/financeiro/OrcamentosPage';
+import { TransacoesPage } from './features/financeiro/TransacoesPage';
 
 function ProtectedRoute({ children }: { children: JSX.Element }) {
   const { isAuthenticated, isLoading } = useAuth();
@@ -114,7 +127,18 @@ export default function App() {
               <Route path="turmas/:id" element={<TurmaDetailPage />} />
               <Route path="acompanhamentos" element={<AcompanhamentosPage />} />
             </Route>
-            <Route path="financeiro" element={<ModulePlaceholder title="Financeiro" />} />
+            <Route path="financeiro" element={<FinanceiroLayout />}>
+              <Route index element={<FinanceiroOverviewPage />} />
+              <Route path="transacoes" element={<TransacoesPage />} />
+              <Route path="orcamentos" element={<OrcamentosPage />} />
+              <Route path="contas" element={<ContasPage />} />
+              <Route path="categorias" element={<CategoriasPage />} />
+              <Route path="centros-custos" element={<CentrosCustosPage />} />
+              <Route path="contatos" element={<ContatosPage />} />
+              <Route path="relatorios" element={<FinanceiroRelatoriosPage />} />
+              <Route path="historico" element={<FinanceiroHistoricoPage />} />
+              <Route path="meus-comprovantes" element={<MeusComprovantesPage />} />
+            </Route>
           </Route>
         </Routes>
       </TenantThemeProvider>

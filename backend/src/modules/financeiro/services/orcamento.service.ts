@@ -1,0 +1,105 @@
+import { Request } from 'express';
+import { AppError } from '../../../shared/errors/AppError';
+import { recordAuditLog } from '../../../shared/middlewares/audit-log.interceptor';
+import { assertSameFinanceiroScope, resolveFinanceiroScope } from '../financeiro-scope';
+import * as orcamentoRepo from '../repositories/orcamento.repository';
+import {
+  CreateOrcamentoInput,
+  UpdateOrcamentoInput,
+  UpsertOrcamentoLinhasInput,
+} from '../schemas/financeiro.schemas';
+
+export async function listOrcamentos(
+  req: Request,
+  filters?: { ano_fiscal?: number; status?: string }
+) {
+  const scope = resolveFinanceiroScope(req);
+  return orcamentoRepo.listOrcamentos(scope, filters);
+}
+
+export async function getOrcamentoDetalhado(req: Request, id: string) {
+  const scope = resolveFinanceiroScope(req);
+  const existing = await orcamentoRepo.findOrcamentoByIdRaw(id);
+  if (!existing) throw new AppError(404, 'Orçamento não encontrado.', 'NOT_FOUND');
+  assertSameFinanceiroScope(existing, scope);
+
+  return orcamentoRepo.getOrcamentoDetalhado(scope, id);
+}
+
+export async function createOrcamento(req: Request, input: CreateOrcamentoInput) {
+  const scope = resolveFinanceiroScope(req);
+  const created = await orcamentoRepo.createOrcamento(scope, input);
+  await recordAuditLog({
+    usuario_id: req.user?.id,
+    presbiterio_id: scope.presbiterioId,
+    igreja_id: scope.igrejaId,
+    entidade: 'financeiro_orcamentos',
+    entidade_id: created.id,
+    acao: 'CREATE',
+    dados_novos: created,
+    ip_address: req.ip ?? null,
+  });
+  return created;
+}
+
+export async function updateOrcamento(req: Request, id: string, input: UpdateOrcamentoInput) {
+  const scope = resolveFinanceiroScope(req);
+  const existing = await orcamentoRepo.findOrcamentoByIdRaw(id);
+  if (!existing) throw new AppError(404, 'Orçamento não encontrado.', 'NOT_FOUND');
+  assertSameFinanceiroScope(existing, scope);
+
+  if (existing.status === 'ENCERRADO') {
+    throw new AppError(
+      409,
+      'Orçamento com status ENCERRADO não pode ser modificado.',
+      'CONFLICT'
+    );
+  }
+
+  const updated = await orcamentoRepo.updateOrcamento(id, input);
+  await recordAuditLog({
+    usuario_id: req.user?.id,
+    presbiterio_id: scope.presbiterioId,
+    igreja_id: scope.igrejaId,
+    entidade: 'financeiro_orcamentos',
+    entidade_id: id,
+    acao: 'UPDATE',
+    dados_anteriores: existing,
+    dados_novos: updated,
+    ip_address: req.ip ?? null,
+  });
+  return updated;
+}
+
+export async function upsertOrcamentoLinhas(
+  req: Request,
+  id: string,
+  input: UpsertOrcamentoLinhasInput
+) {
+  const scope = resolveFinanceiroScope(req);
+  const existing = await orcamentoRepo.findOrcamentoByIdRaw(id);
+  if (!existing) throw new AppError(404, 'Orçamento não encontrado.', 'NOT_FOUND');
+  assertSameFinanceiroScope(existing, scope);
+
+  if (existing.status === 'ENCERRADO') {
+    throw new AppError(
+      409,
+      'Orçamento com status ENCERRADO não pode ter linhas alteradas.',
+      'CONFLICT'
+    );
+  }
+
+  await orcamentoRepo.replaceOrcamentoLinhas(id, input.linhas);
+  await recordAuditLog({
+    usuario_id: req.user?.id,
+    presbiterio_id: scope.presbiterioId,
+    igreja_id: scope.igrejaId,
+    entidade: 'financeiro_orcamento_linhas',
+    entidade_id: id,
+    acao: 'UPSERT_LINHAS',
+    dados_novos: { count: input.linhas.length },
+    ip_address: req.ip ?? null,
+  });
+
+  return orcamentoRepo.getOrcamentoDetalhado(scope, id);
+}

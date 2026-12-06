@@ -1,0 +1,266 @@
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import { useAuth } from '../../contexts/AuthContext';
+import { financeiroApi } from './financeiroApi';
+import { formatBRL } from './formatBRL';
+
+const JANELAS = [
+  { id: 'hoje', label: 'Hoje' },
+  { id: '7d', label: '+7 Dias' },
+  { id: '1m', label: '+1 Mês' },
+  { id: '3m', label: '+3 Meses' },
+  { id: 'mes_atual', label: 'Mês Atual' },
+  { id: 'todo', label: 'Todo o Período' },
+];
+
+const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+
+export function FinanceiroOverviewPage() {
+  const { contextoAtivo } = useAuth();
+  const [janela, setJanela] = useState('mes_atual');
+  const [abaPresbiterio, setAbaPresbiterio] = useState<'caixa' | 'consolidado'>('caixa');
+
+  const isGlobalPresbiterio =
+    contextoAtivo?.modo === 'PRESBITERIO' &&
+    (contextoAtivo.papel_codigo === 'ADMIN_GLOBAL' ||
+      contextoAtivo.papel_codigo === 'DIRETORIA_PRESBITERIO');
+
+  const visaoQuery = useQuery({
+    queryKey: ['financeiro', 'visao-geral', janela, contextoAtivo?.igreja_id, contextoAtivo?.modo],
+    queryFn: () => financeiroApi.getVisaoGeral(janela),
+  });
+
+  const consolidadoQuery = useQuery({
+    queryKey: ['financeiro', 'consolidado-presbiterio'],
+    queryFn: () => financeiroApi.getConsolidadoPresbiterio(),
+    enabled: isGlobalPresbiterio && abaPresbiterio === 'consolidado',
+  });
+
+  const visao = visaoQuery.data?.data;
+
+  const chartData = MESES.map((nome, idx) => {
+    const found = visao?.resumo_anual.find((r) => r.mes === idx + 1);
+    return {
+      mes: nome,
+      receitas: Number(found?.receitas ?? 0),
+      despesas: Number(found?.despesas ?? 0),
+    };
+  });
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-900">Visão Geral Financeira</h2>
+          <p className="text-xs text-slate-500">
+            Valores expressos em Reais (R$) · Caixa {visao?.escopo === 'PRESBITERIO' ? 'do Presbitério' : 'Local'}
+          </p>
+        </div>
+
+        {isGlobalPresbiterio && (
+          <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
+            <button
+              type="button"
+              onClick={() => setAbaPresbiterio('caixa')}
+              className={`min-h-[44px] rounded-lg px-3 text-sm font-medium ${
+                abaPresbiterio === 'caixa' ? 'bg-primary text-white' : 'text-slate-700'
+              }`}
+            >
+              Caixa do Presbitério
+            </button>
+            <button
+              type="button"
+              onClick={() => setAbaPresbiterio('consolidado')}
+              className={`min-h-[44px] rounded-lg px-3 text-sm font-medium ${
+                abaPresbiterio === 'consolidado' ? 'bg-primary text-white' : 'text-slate-700'
+              }`}
+            >
+              Consolidado (13 Igrejas)
+            </button>
+          </div>
+        )}
+      </div>
+
+      {isGlobalPresbiterio && abaPresbiterio === 'consolidado' ? (
+        <div className="rounded-2xl bg-white p-4 sm:p-6 border border-slate-200 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-base font-semibold text-slate-900">
+              Painel Consolidado — Ano {consolidadoQuery.data?.data.ano_fiscal ?? new Date().getFullYear()}
+            </h3>
+            <span className="text-xs font-medium text-slate-500">
+              Caixa Próprio Presbitério:{' '}
+              <strong className="text-slate-900">
+                {formatBRL(consolidadoQuery.data?.data.caixa_presbiterio.saldo_atual)}
+              </strong>
+            </span>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-left text-xs uppercase text-slate-500">
+                  <th className="py-2 pr-3">Igreja</th>
+                  <th className="py-2 pr-3 text-right">Saldo Atual</th>
+                  <th className="py-2 pr-3 text-right">Receitas Pagas</th>
+                  <th className="py-2 pr-3 text-right">Despesas Pagas</th>
+                  <th className="py-2 text-right">Orçamento Planejado</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {(consolidadoQuery.data?.data.igrejas ?? []).map((ig) => (
+                  <tr key={ig.igreja_id}>
+                    <td className="py-2.5 pr-3 font-medium text-slate-900">{ig.igreja_nome}</td>
+                    <td className="py-2.5 pr-3 text-right font-semibold text-slate-900">
+                      {formatBRL(ig.saldo_atual)}
+                    </td>
+                    <td className="py-2.5 pr-3 text-right text-emerald-700">
+                      {formatBRL(ig.receitas_pagas)}
+                    </td>
+                    <td className="py-2.5 pr-3 text-right text-rose-700">
+                      {formatBRL(ig.despesas_pagas)}
+                    </td>
+                    <td className="py-2.5 text-right text-slate-700">
+                      {formatBRL(ig.orcamento_planejado)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Atalhos de janela temporal */}
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {JANELAS.map((j) => (
+              <button
+                key={j.id}
+                type="button"
+                onClick={() => setJanela(j.id)}
+                className={`min-h-[44px] shrink-0 rounded-xl px-3.5 text-xs sm:text-sm font-medium border ${
+                  janela === j.id
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                {j.label}
+              </button>
+            ))}
+          </div>
+
+          {/* 6 KPIs */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <KpiCard label="Recebido hoje" value={formatBRL(visao?.kpis.recebido_hoje)} tone="emerald" />
+            <KpiCard label="Pago hoje" value={formatBRL(visao?.kpis.pago_hoje)} tone="rose" />
+            <KpiCard label="A receber hoje" value={formatBRL(visao?.kpis.a_receber_hoje)} tone="slate" />
+            <KpiCard label="A pagar hoje" value={formatBRL(visao?.kpis.a_pagar_hoje)} tone="slate" />
+            <KpiCard
+              label="Recebimentos em atraso"
+              value={formatBRL(visao?.kpis.recebimentos_atraso)}
+              tone="amber"
+            />
+            <KpiCard
+              label="Pagamentos em atraso"
+              value={formatBRL(visao?.kpis.pagamentos_atraso)}
+              tone="rose"
+            />
+          </div>
+
+          {/* Saldo por conta + Resumo Anual */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div className="rounded-2xl bg-white p-4 border border-slate-200 shadow-sm space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-slate-900">Saldo Atual por Conta</h3>
+                <span className="text-sm font-bold text-primary">{formatBRL(visao?.saldo_total)}</span>
+              </div>
+              <div className="divide-y divide-slate-100">
+                {(visao?.contas ?? []).map((c) => (
+                  <div key={c.id} className="py-2 flex items-center justify-between text-sm">
+                    <span className="text-slate-700">{c.nome}</span>
+                    <span className="font-semibold text-slate-900">{formatBRL(c.saldo_atual)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="lg:col-span-2 rounded-2xl bg-white p-4 border border-slate-200 shadow-sm">
+              <h3 className="text-sm font-semibold text-slate-900 mb-3">Resumo Anual (Receitas x Despesas)</h3>
+              <div className="h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={chartData}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="mes" fontSize={12} />
+                    <YAxis fontSize={12} />
+                    <Tooltip formatter={(val: number) => formatBRL(val)} />
+                    <Bar dataKey="receitas" name="Receitas" fill="#059669" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="despesas" name="Despesas" fill="#e11d48" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          </div>
+
+          {/* Resumo Mensal por Categoria */}
+          <div className="rounded-2xl bg-white p-4 border border-slate-200 shadow-sm">
+            <h3 className="text-sm font-semibold text-slate-900 mb-3">Resumo Mensal por Categoria</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+              {(visao?.resumo_mensal ?? []).map((item, idx) => (
+                <div
+                  key={`${item.categoria}-${idx}`}
+                  className="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 flex items-center justify-between text-sm"
+                >
+                  <span className="truncate text-slate-700">{item.categoria}</span>
+                  <span
+                    className={`font-semibold ${
+                      item.tipo === 'RECEITA' ? 'text-emerald-700' : 'text-rose-700'
+                    }`}
+                  >
+                    {formatBRL(item.total)}
+                  </span>
+                </div>
+              ))}
+              {(visao?.resumo_mensal ?? []).length === 0 && (
+                <p className="text-xs text-slate-500">Sem movimentações pagas no mês atual.</p>
+              )}
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function KpiCard({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: string;
+  tone: 'emerald' | 'rose' | 'amber' | 'slate';
+}) {
+  const color =
+    tone === 'emerald'
+      ? 'text-emerald-700'
+      : tone === 'rose'
+      ? 'text-rose-700'
+      : tone === 'amber'
+      ? 'text-amber-700'
+      : 'text-slate-900';
+
+  return (
+    <div className="rounded-2xl bg-white p-4 border border-slate-200 shadow-sm">
+      <p className="text-xs text-slate-500">{label}</p>
+      <p className={`text-xl font-bold mt-1 ${color}`}>{value}</p>
+    </div>
+  );
+}

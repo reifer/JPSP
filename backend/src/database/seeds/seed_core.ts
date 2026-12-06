@@ -255,6 +255,95 @@ async function seedCore(): Promise<void> {
         [presbiterioId, nome]
       );
     }
+
+    // 8. Seed Inicial Financeiro (PRESBITERIO + 13 igrejas_locais)
+    const finCategoriasReceita = ['Dízimos', 'Ofertas', 'Inscrições de Eventos', 'Repasses'];
+    const finCategoriasDespesa = [
+      'Eventos e Congressos',
+      'Material de Ensino',
+      'Alimentação',
+      'Infraestrutura e Som',
+      'Ação Social',
+    ];
+    const finCentrosCustos = ['Geral', 'Eventos', 'Células', 'Ensino'];
+
+    for (const nome of finCategoriasReceita) {
+      await client.query(
+        `INSERT INTO financeiro_categorias (escopo, presbiterio_id, igreja_id, nome, tipo)
+         VALUES ('PRESBITERIO', $1, NULL, $2, 'RECEITA')
+         ON CONFLICT (presbiterio_id, tipo, nome) WHERE escopo = 'PRESBITERIO' AND deleted_at IS NULL DO NOTHING`,
+        [presbiterioId, nome]
+      );
+    }
+    for (const nome of finCategoriasDespesa) {
+      await client.query(
+        `INSERT INTO financeiro_categorias (escopo, presbiterio_id, igreja_id, nome, tipo)
+         VALUES ('PRESBITERIO', $1, NULL, $2, 'DESPESA')
+         ON CONFLICT (presbiterio_id, tipo, nome) WHERE escopo = 'PRESBITERIO' AND deleted_at IS NULL DO NOTHING`,
+        [presbiterioId, nome]
+      );
+    }
+    for (const nome of finCentrosCustos) {
+      await client.query(
+        `INSERT INTO financeiro_centros_custos (escopo, presbiterio_id, igreja_id, nome)
+         VALUES ('PRESBITERIO', $1, NULL, $2)
+         ON CONFLICT (presbiterio_id, nome) WHERE escopo = 'PRESBITERIO' AND deleted_at IS NULL DO NOTHING`,
+        [presbiterioId, nome]
+      );
+    }
+    const presbContaExists = await client.query(
+      `SELECT 1 FROM financeiro_contas WHERE escopo = 'PRESBITERIO' AND presbiterio_id = $1 AND deleted_at IS NULL LIMIT 1`,
+      [presbiterioId]
+    );
+    if (presbContaExists.rowCount === 0) {
+      await client.query(
+        `INSERT INTO financeiro_contas (escopo, presbiterio_id, igreja_id, nome, descricao, saldo_inicial)
+         VALUES ('PRESBITERIO', $1, NULL, 'Caixa Principal', 'Caixa principal do Presbitério', 0.00)`,
+        [presbiterioId]
+      );
+    }
+
+    const igrejasRes = await client.query<{ id: string }>(
+      `SELECT id FROM igrejas_locais WHERE presbiterio_id = $1 AND deleted_at IS NULL`,
+      [presbiterioId]
+    );
+    for (const ig of igrejasRes.rows) {
+      for (const nome of finCategoriasReceita) {
+        await client.query(
+          `INSERT INTO financeiro_categorias (escopo, presbiterio_id, igreja_id, nome, tipo)
+           VALUES ('LOCAL', NULL, $1, $2, 'RECEITA')
+           ON CONFLICT (igreja_id, tipo, nome) WHERE escopo = 'LOCAL' AND deleted_at IS NULL DO NOTHING`,
+          [ig.id, nome]
+        );
+      }
+      for (const nome of finCategoriasDespesa) {
+        await client.query(
+          `INSERT INTO financeiro_categorias (escopo, presbiterio_id, igreja_id, nome, tipo)
+           VALUES ('LOCAL', NULL, $1, $2, 'DESPESA')
+           ON CONFLICT (igreja_id, tipo, nome) WHERE escopo = 'LOCAL' AND deleted_at IS NULL DO NOTHING`,
+          [ig.id, nome]
+        );
+      }
+      for (const nome of finCentrosCustos) {
+        await client.query(
+          `INSERT INTO financeiro_centros_custos (escopo, presbiterio_id, igreja_id, nome)
+           VALUES ('LOCAL', NULL, $1, $2)
+           ON CONFLICT (igreja_id, nome) WHERE escopo = 'LOCAL' AND deleted_at IS NULL DO NOTHING`,
+          [ig.id, nome]
+        );
+      }
+      const igContaExists = await client.query(
+        `SELECT 1 FROM financeiro_contas WHERE escopo = 'LOCAL' AND igreja_id = $1 AND deleted_at IS NULL LIMIT 1`,
+        [ig.id]
+      );
+      if (igContaExists.rowCount === 0) {
+        await client.query(
+          `INSERT INTO financeiro_contas (escopo, presbiterio_id, igreja_id, nome, descricao, saldo_inicial)
+           VALUES ('LOCAL', NULL, $1, 'Caixa Principal', 'Caixa principal da igreja local', 0.00)`,
+          [ig.id]
+        );
+      }
+    }
   });
 }
 

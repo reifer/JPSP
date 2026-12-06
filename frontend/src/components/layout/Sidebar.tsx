@@ -15,7 +15,7 @@ const NAV_ITEMS = [
   { to: '/celulas', label: 'Células', icon: Network, roles: ['ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL', 'LIDER_CELULA', 'MEMBRO'] },
   { to: '/agenda', label: 'Agenda', icon: Calendar, roles: ['ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL', 'TESOUREIRO_LOCAL', 'LIDER_CELULA', 'MEMBRO'] },
   { to: '/ensino', label: 'Ensino', icon: BookOpen, roles: ['ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL', 'LIDER_CELULA', 'PROFESSOR_ENSINO', 'MEMBRO'] },
-  { to: '/financeiro', label: 'Financeiro', icon: DollarSign, roles: ['ADMIN_GLOBAL', 'ADMIN_LOCAL', 'TESOUREIRO_LOCAL', 'MEMBRO'] },
+  { to: '/financeiro', label: 'Financeiro', icon: DollarSign, roles: ['ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL', 'TESOUREIRO_LOCAL', 'MEMBRO'] },
 ];
 
 export function Sidebar() {

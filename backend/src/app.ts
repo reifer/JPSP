@@ -12,6 +12,7 @@ import { pessoasRouter, publicPessoasRouter } from './modules/pessoas/pessoas.ro
 import { celulaCategoriasRouter, celulasRouter } from './modules/grupos/grupos.routes';
 import { agendaRouter, publicAgendaRouter } from './modules/agenda/agenda.routes';
 import { ensinoRouter } from './modules/ensino/ensino.routes';
+import { financeiroRouter } from './modules/financeiro/routes/financeiro.routes';
 
 export const app = express();
 
@@ -56,5 +57,6 @@ app.use('/api/v1/celulas', celulasRouter);
 app.use('/api/v1/celula-categorias', celulaCategoriasRouter);
 app.use('/api/v1/agenda', agendaRouter);
 app.use('/api/v1/ensino', ensinoRouter);
+app.use('/api/v1/financeiro', financeiroRouter);
 
 app.use(errorHandler);

@@ -17,14 +17,31 @@ import { dashboardRouter } from './modules/dashboard/routes/dashboard.routes';
 
 export const app = express();
 
-app.use(helmet());
+app.set('trust proxy', 1);
+
+const allowedOrigins = env.CORS_ORIGIN.split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: 'same-origin' },
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+  })
+);
 app.use(
   cors({
-    origin: env.CORS_ORIGIN,
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin) || env.NODE_ENV !== 'production') {
+        callback(null, true);
+        return;
+      }
+      callback(new Error('Origem não permitida pelo CORS'));
+    },
     credentials: true,
   })
 );
-app.use(express.json());
+app.use(express.json({ limit: '2mb' }));
 app.use(cookieParser());
 
 app.get('/api/v1/health', async (_req, res) => {

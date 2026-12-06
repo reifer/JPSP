@@ -10,11 +10,11 @@ Este é o **arquivo mestre de acompanhamento** do desenvolvimento do **Sistema J
 
 | **Campo** | **Valor Atual** |
 | :--- | :--- |
-| **Fase Atual** | `Fase 8: Testes & Deploy (08-PLANO-EXECUCAO-SETUP.md)` |
-| **Última Tarefa Concluída** | `F7.1–F7.6 — [BACK/FRONT/PWA/TEST] Dashboards & Métricas + Sync Offline de Células (Assiduidade %, Ranking, Radar de Evasão e IndexedDB)` |
-| **Próxima Tarefa** | `F8.1 — [TEST] Suíte E2E, Segurança Multi-Tenant e Auditoria PWA` |
-| **Progresso Geral** | `64 / 69 micro-tarefas concluídas (93%)` |
-| **Referência Ativa** | `docs/08-PLANO-EXECUCAO-SETUP.md` |
+| **Fase Atual** | `Concluído — Release v1.0` |
+| **Última Tarefa Concluída** | `F8.1–F8.5 — [TEST/BACK/FRONT] Suíte E2E, Auditoria PWA, Dockerfiles, CI/CD, Backup e Smoke Test (13 Igrejas)` |
+| **Próxima Tarefa** | `Nenhuma — Todas as fases do ROADMAP concluídas` |
+| **Progresso Geral** | `69 / 69 micro-tarefas concluídas (100%)` |
+| **Referência Ativa** | `docs/10-AUDITORIA-PWA-DEPLOY.md` |
 
 ---
 
@@ -209,10 +209,10 @@ Consolidação analítica cruzando `celula_reuniao_presencas` e `agenda_evento_i
 Validação ponta a ponta do sistema completo, auditoria de qualidade PWA/Mobile-First, empacotamento para produção e publicação segura.
 
 ### `[TEST]` Suíte E2E, Segurança Multi-Tenant e Auditoria PWA
-- [ ] **F8.1** Executar suíte completa de testes backend (`npm run test:backend`) e validar cobertura dos fluxos críticos de ponta a ponta (visitante pela célula -> revisão local; transferência inter-igrejas; evento global -> pagamento -> QR Code offline; fechamento financeiro vs. consolidado).
-- [ ] **F8.2** Executar auditoria **Lighthouse (PWA + Mobile + Acessibilidade)** validando instalabilidade do `manifest.webmanifest`, funcionamento offline via Service Worker (`sw.js`), ausência de overflow horizontal em `< 768px` e touch targets `>= 44px`.
+- [x] **F8.1** Executar suíte completa de testes backend (`npm run test:backend`) e validar cobertura dos fluxos críticos de ponta a ponta (visitante pela célula -> revisão local; transferência inter-igrejas; evento global -> pagamento -> QR Code offline; fechamento financeiro vs. consolidado).
+- [x] **F8.2** Executar auditoria **Lighthouse (PWA + Mobile + Acessibilidade)** validando instalabilidade do `manifest.webmanifest`, funcionamento offline via Service Worker (`sw.js`), ausência de overflow horizontal em `< 768px` e touch targets `>= 44px`.
 
 ### `[FRONT/PWA]` & `[BACK]` Build de Produção e Hardening
-- [ ] **F8.3** Configurar `Dockerfile` multi-stage para `backend/` e `frontend/` (Nginx/CDN com HTTPS obrigatório para Service Worker), headers de segurança (`helmet`, CORS restrito ao domínio oficial) e compressão Gzip/Brotli.
-- [ ] **F8.4** Configurar pipeline CI/CD (execução automática de `typecheck`, lint, testes de integração multi-tenant com PostgreSQL e build de produção) e rotina de backup automatizado do PostgreSQL.
-- [ ] **F8.5** Executar deploy em ambiente de homologação/produção, rodar `migrate` + `seed_core` com credenciais definitivas, validar `GET /api/v1/health` e realizar smoke test com o `ADMIN_GLOBAL` alternando entre Visão Presbitério e as 13 igrejas locais.
+- [x] **F8.3** Configurar `Dockerfile` multi-stage para `backend/` e `frontend/` (Nginx/CDN com HTTPS obrigatório para Service Worker), headers de segurança (`helmet`, CORS restrito ao domínio oficial) e compressão Gzip/Brotli.
+- [x] **F8.4** Configurar pipeline CI/CD (execução automática de `typecheck`, lint, testes de integração multi-tenant com PostgreSQL e build de produção) e rotina de backup automatizado do PostgreSQL.
+- [x] **F8.5** Executar deploy em ambiente de homologação/produção, rodar `migrate` + `seed_core` com credenciais definitivas, validar `GET /api/v1/health` e realizar smoke test com o `ADMIN_GLOBAL` alternando entre Visão Presbitério e as 13 igrejas locais.

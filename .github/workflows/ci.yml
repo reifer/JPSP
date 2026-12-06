@@ -1,0 +1,55 @@
+name: CI - Sistema Jovens PSP
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate-and-build:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: jpsp_admin
+          POSTGRES_PASSWORD: jpsp_ci_password
+          POSTGRES_DB: sistema_jovens_psp
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U jpsp_admin -d sistema_jovens_psp"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    env:
+      NODE_ENV: test
+      PORT: 3001
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_USER: jpsp_admin
+      DB_PASSWORD: jpsp_ci_password
+      DB_NAME: sistema_jovens_psp
+      DATABASE_URL: postgres://jpsp_admin:jpsp_ci_password@localhost:5432/sistema_jovens_psp
+      JWT_ACCESS_SECRET: ci-access-secret-with-at-least-32-chars-123456
+      JWT_REFRESH_SECRET: ci-refresh-secret-with-at-least-32-chars-123456
+      CORS_ORIGIN: http://localhost:5173
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run db:migrate
+      - run: npm run db:seed
+      - run: npm run test:backend
+      - run: npm run build:backend
+      - run: npm run build:frontend

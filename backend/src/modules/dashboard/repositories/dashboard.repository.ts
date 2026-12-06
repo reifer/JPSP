@@ -408,7 +408,7 @@ export async function getIgrejaExtraData(params: {
     ),
     pool.query<{ celula_id: string; nome: string; assiduidade_pct: string | null; total_reunioes: number }>(
       `SELECT c.id AS celula_id, c.nome,
-              ROUND((COUNT(*) FILTER (WHERE crp.presente = TRUE)::numeric / NULLIF(COUNT(crp.id), 0)) * 100, 2)::text AS assiduidade_pct,
+              ROUND((COUNT(*) FILTER (WHERE crp.presente = TRUE)::numeric / NULLIF(COUNT(crp.reuniao_id), 0)) * 100, 2)::text AS assiduidade_pct,
               COUNT(DISTINCT cr.id)::int AS total_reunioes
        FROM celulas c
        LEFT JOIN celula_reunioes cr ON cr.celula_id = c.id AND cr.data_reuniao BETWEEN $2::date AND $3::date

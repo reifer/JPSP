@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Filter, Plus, ArrowLeftRight, Upload, Trash2, CheckCircle2, X } from 'lucide-react';
+import { Filter, Plus, ArrowLeftRight, Upload, Trash2, CheckCircle2, X, Eye, Pencil } from 'lucide-react';
 import { useState } from 'react';
+import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { financeiroApi, TransacaoFinanceira } from './financeiroApi';
 import { formatBRL } from './formatBRL';
 
@@ -13,6 +14,14 @@ export function TransacoesPage() {
   const [perPage, setPerPage] = useState(50);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [viewItem, setViewItem] = useState<TransacaoFinanceira | null>(null);
+  const [editingItem, setEditingItem] = useState<{
+    id: string;
+    descricao: string;
+    valor: string;
+    status: 'PAGO' | 'PENDENTE';
+  } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<TransacaoFinanceira | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const [modalTipo, setModalTipo] = useState<'RECEITA' | 'DESPESA' | null>(null);
@@ -76,9 +85,25 @@ export function TransacoesPage() {
     },
   });
 
+  const updateMut = useMutation({
+    mutationFn: () =>
+      financeiroApi.updateTransacao(editingItem!.id, {
+        descricao: editingItem!.descricao,
+        valor: Number(editingItem!.valor),
+        status: editingItem!.status,
+      }),
+    onSuccess: () => {
+      setEditingItem(null);
+      void qc.invalidateQueries({ queryKey: ['financeiro'] });
+    },
+  });
+
   const deleteMut = useMutation({
     mutationFn: financeiroApi.deleteTransacao,
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['financeiro'] }),
+    onSuccess: () => {
+      setDeleteTarget(null);
+      void qc.invalidateQueries({ queryKey: ['financeiro'] });
+    },
   });
 
   const items = transacoesQuery.data?.data ?? [];
@@ -249,14 +274,39 @@ export function TransacoesPage() {
                     {formatBRL(t.valor)}
                   </td>
                   <td className="py-2.5 text-right">
-                    <button
-                      type="button"
-                      onClick={() => deleteMut.mutate(t.id)}
-                      className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-slate-500 hover:text-rose-600"
-                      title="Excluir"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setViewItem(t)}
+                        className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-slate-500 hover:text-primary"
+                        title="Visualizar"
+                      >
+                        <Eye className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingItem({
+                            id: t.id,
+                            descricao: t.descricao,
+                            valor: String(t.valor),
+                            status: t.status === 'PAGO' ? 'PAGO' : 'PENDENTE',
+                          })
+                        }
+                        className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-slate-500 hover:text-primary"
+                        title="Editar"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(t)}
+                        className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-slate-500 hover:text-rose-600"
+                        title="Excluir"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -623,6 +673,79 @@ export function TransacoesPage() {
           </div>
         </div>
       )}
+      {viewItem && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4" onClick={() => setViewItem(null)}>
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 space-y-2 text-sm" onClick={(e) => e.stopPropagation()}>
+            <h3 className="font-semibold text-slate-900 text-base">{viewItem.descricao}</h3>
+            <p><strong>Tipo:</strong> {viewItem.tipo}</p>
+            <p><strong>Valor:</strong> {formatBRL(viewItem.valor)}</p>
+            <p><strong>Vencimento:</strong> {viewItem.data_vencimento}</p>
+            <p><strong>Status:</strong> {viewItem.status}</p>
+            <p><strong>Conta:</strong> {viewItem.conta_nome ?? '—'}</p>
+            <p><strong>Categoria:</strong> {viewItem.categoria_nome ?? '—'}</p>
+            <div className="flex justify-end pt-2">
+              <button type="button" onClick={() => setViewItem(null)} className="min-h-[44px] px-4 rounded-xl border border-slate-300">
+                Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {editingItem && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              updateMut.mutate();
+            }}
+            className="w-full max-w-md rounded-2xl bg-white p-5 space-y-3"
+          >
+            <h3 className="font-semibold text-slate-900">Editar Transação</h3>
+            <input
+              required
+              value={editingItem.descricao}
+              onChange={(e) => setEditingItem({ ...editingItem, descricao: e.target.value })}
+              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+            />
+            <input
+              required
+              type="number"
+              step="0.01"
+              value={editingItem.valor}
+              onChange={(e) => setEditingItem({ ...editingItem, valor: e.target.value })}
+              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+            />
+            <select
+              value={editingItem.status}
+              onChange={(e) =>
+                setEditingItem({ ...editingItem, status: e.target.value as 'PAGO' | 'PENDENTE' })
+              }
+              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+            >
+              <option value="PAGO">PAGO</option>
+              <option value="PENDENTE">PENDENTE</option>
+            </select>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setEditingItem(null)} className="min-h-[44px] px-4 rounded-xl border border-slate-300 text-sm">
+                Cancelar
+              </button>
+              <button type="submit" disabled={updateMut.isPending} className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium">
+                Salvar
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      <ConfirmDeleteModal
+        open={Boolean(deleteTarget)}
+        title="Excluir transação"
+        description={`Deseja excluir a transação "${deleteTarget?.descricao ?? ''}"?`}
+        isLoading={deleteMut.isPending}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => deleteTarget && deleteMut.mutate(deleteTarget.id)}
+      />
     </div>
   );
 }

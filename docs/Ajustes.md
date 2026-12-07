@@ -15,7 +15,7 @@ Este documento consolida os ajustes evolutivos do **Sistema Jovens PSP** em **fa
 | **Fase A5** | Frontend — Login, Resend, Seletor Dinâmico, Igrejas e `/pessoas/novo` | **Concluída** | Olho de senha (`>= 44px`), fluxo Resend, `TenantSwitcher` dinâmico, `/igrejas` e `/pessoas/novo` | Fases A2–A4 |
 | **Fase A7** | Correções Críticas de Runtime, Resend Logs, VAPID e Code-Splitting | **Concluída** | Fix `chk_celula_cat_sistema` em modo `PRESBITERIO`, logs/erro do Resend, `VAPID_SUBJECT` (`mailto:`) e `React.lazy`/`manualChunks` | Fases A2 e A5 |
 | **Fase A8** | Desbloqueio Visão Presbitério & Lacunas CRUD no Backend | **Concluída** | `POST /celulas` aceitando `igrejaId` para `ADMIN_GLOBAL` + endpoints faltantes (`GET /igrejas/:id`, `PATCH/DELETE` taxonomias Pessoas, `DELETE /agenda/eventos/:id`, `DELETE /financeiro/orcamentos/:id`) | Fases A3–A5 |
-| **Fase A9** | Frontend — CRUD Completo nos 6 Módulos + Criação em Visão Presbitério | **Pendente** | Desbloqueio `+ Nova Célula` em `PRESBITERIO` + ações de Visualizar/Editar/Excluir (com confirmação) em Igrejas, Pessoas, Células, Agenda, Ensino e Financeiro | Fases A7 e A8 |
+| **Fase A9** | Frontend — CRUD Completo nos 6 Módulos + Criação em Visão Presbitério | **Concluída** | Desbloqueio `+ Nova Célula` em `PRESBITERIO` + ações de Visualizar/Editar/Excluir (com confirmação) em Igrejas, Pessoas, Células, Agenda, Ensino e Financeiro | Fases A7 e A8 |
 | **Fase A6** | Testes Automatizados e Validação Ponta a Ponta (`T01` a `T20`) | **Pendente** | Suíte completa cobrindo Login/Resend, RBAC, Igrejas, Células, CRUD completo, `typecheck` e builds de produção | Fases A7–A9 |
 
 ## Checklist de Acompanhamento
@@ -27,7 +27,7 @@ Este documento consolida os ajustes evolutivos do **Sistema Jovens PSP** em **fa
 - [x] **Fase A5** — Frontend: Login, Resend, Seletor Dinâmico, Gestão de Igrejas e `/pessoas/novo` *(Concluída)*
 - [x] **Fase A7** — Correções Críticas de Runtime (`chk_celula_cat_sistema`, Resend Logs, `VAPID_SUBJECT` e Code-Splitting) *(Concluída)*
 - [x] **Fase A8** — Desbloqueio Visão Presbitério & Lacunas CRUD no Backend *(Concluída)*
-- [ ] **Fase A9** — Frontend: CRUD Completo nos 6 Módulos + Criação em Visão Presbitério *(Pendente)*
+- [x] **Fase A9** — Frontend: CRUD Completo nos 6 Módulos + Criação em Visão Presbitério *(Concluída)*
 - [ ] **Fase A6** — Testes Automatizados e Validação Ponta a Ponta (`T01` a `T20`) *(Pendente)*
 
 ---

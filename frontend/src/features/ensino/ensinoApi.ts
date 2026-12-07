@@ -57,12 +57,28 @@ export function createEstudo(body: Record<string, unknown>) {
   return apiFetch('/ensino/estudos', { method: 'POST', body: JSON.stringify(body) });
 }
 
+export function updateEstudo(id: string, body: Record<string, unknown>) {
+  return apiFetch(`/ensino/estudos/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+}
+
+export function deleteEstudo(id: string) {
+  return apiFetch(`/ensino/estudos/${id}`, { method: 'DELETE' });
+}
+
 export function listEscolas() {
   return apiFetch<{ data: EscolaItem[] }>('/ensino/escolas');
 }
 
 export function createEscola(body: Record<string, unknown>) {
   return apiFetch('/ensino/escolas', { method: 'POST', body: JSON.stringify(body) });
+}
+
+export function updateEscola(id: string, body: Record<string, unknown>) {
+  return apiFetch(`/ensino/escolas/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+}
+
+export function deleteEscola(id: string) {
+  return apiFetch(`/ensino/escolas/${id}`, { method: 'DELETE' });
 }
 
 export function listTurmas() {
@@ -77,6 +93,14 @@ export function createTurma(body: Record<string, unknown>) {
   return apiFetch('/ensino/turmas', { method: 'POST', body: JSON.stringify(body) });
 }
 
+export function updateTurma(id: string, body: Record<string, unknown>) {
+  return apiFetch(`/ensino/turmas/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+}
+
+export function deleteTurma(id: string) {
+  return apiFetch(`/ensino/turmas/${id}`, { method: 'DELETE' });
+}
+
 export function listMatriculas(turmaId: string) {
   return apiFetch<{ data: MatriculaItem[] }>(`/ensino/turmas/${turmaId}/matriculas`);
 }
@@ -88,8 +112,27 @@ export function createMatricula(turmaId: string, body: { pessoa_id: string; pape
   });
 }
 
+export function updateMatricula(
+  turmaId: string,
+  pessoaId: string,
+  body: { papel?: string; status_matricula?: string }
+) {
+  return apiFetch(`/ensino/turmas/${turmaId}/matriculas/${pessoaId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  });
+}
+
+export function deleteMatricula(turmaId: string, pessoaId: string) {
+  return apiFetch(`/ensino/turmas/${turmaId}/matriculas/${pessoaId}`, { method: 'DELETE' });
+}
+
 export function listAcompanhamentos() {
   return apiFetch<{ data: AcompanhamentoItem[] }>('/ensino/acompanhamentos');
+}
+
+export function createAcompanhamento(body: Record<string, unknown>) {
+  return apiFetch('/ensino/acompanhamentos', { method: 'POST', body: JSON.stringify(body) });
 }
 
 export function updateAcompanhamento(id: string, body: Record<string, unknown>) {
@@ -97,4 +140,8 @@ export function updateAcompanhamento(id: string, body: Record<string, unknown>) 
     method: 'PATCH',
     body: JSON.stringify(body),
   });
+}
+
+export function deleteAcompanhamento(id: string) {
+  return apiFetch(`/ensino/acompanhamentos/${id}`, { method: 'DELETE' });
 }

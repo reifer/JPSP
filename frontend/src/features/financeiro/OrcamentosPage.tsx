@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { financeiroApi } from './financeiroApi';
+import { Pencil, Trash2 } from 'lucide-react';
+import { FormEvent, useState } from 'react';
+import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
+import { financeiroApi, Orcamento } from './financeiroApi';
 import { formatBRL } from './formatBRL';
 
 export function OrcamentosPage() {
@@ -10,6 +12,8 @@ export function OrcamentosPage() {
   const [nome, setNome] = useState('');
   const [metodo, setMetodo] = useState<'CAIXA' | 'COMPETENCIA'>('CAIXA');
   const [versao, setVersao] = useState('Versão inicial');
+  const [editing, setEditing] = useState<{ id: string; nome: string; versao_rotulo: string } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Orcamento | null>(null);
 
   const listQuery = useQuery({
     queryKey: ['financeiro', 'orcamentos', ano],
@@ -32,6 +36,33 @@ export function OrcamentosPage() {
       setNome('');
     },
   });
+
+  const updateMut = useMutation({
+    mutationFn: () =>
+      financeiroApi.updateOrcamento(editing!.id, {
+        nome: editing!.nome,
+        versao_rotulo: editing!.versao_rotulo,
+      }),
+    onSuccess: () => {
+      setEditing(null);
+      void qc.invalidateQueries({ queryKey: ['financeiro', 'orcamentos'] });
+      void qc.invalidateQueries({ queryKey: ['financeiro', 'orcamento'] });
+    },
+  });
+
+  const deleteMut = useMutation({
+    mutationFn: (id: string) => financeiroApi.deleteOrcamento(id),
+    onSuccess: () => {
+      setDeleteTarget(null);
+      setSelectedId(null);
+      void qc.invalidateQueries({ queryKey: ['financeiro', 'orcamentos'] });
+    },
+  });
+
+  function handleEditSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (editing) updateMut.mutate();
+  }
 
   const detail = detailQuery.data?.data;
 
@@ -91,18 +122,41 @@ export function OrcamentosPage() {
       {/* Lista de versões */}
       <div className="flex gap-2 overflow-x-auto pb-1">
         {(listQuery.data?.data ?? []).map((o) => (
-          <button
-            key={o.id}
-            type="button"
-            onClick={() => setSelectedId(o.id)}
-            className={`min-h-[44px] shrink-0 rounded-xl border px-3 text-xs font-medium ${
-              activeId === o.id
-                ? 'bg-slate-900 text-white border-slate-900'
-                : 'bg-white text-slate-700 border-slate-200'
-            }`}
-          >
-            {o.nome} · {o.versao_rotulo} ({o.metodo_contabil})
-          </button>
+          <div key={o.id} className="shrink-0 flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setSelectedId(o.id)}
+              className={`min-h-[44px] rounded-xl border px-3 text-xs font-medium ${
+                activeId === o.id
+                  ? 'bg-slate-900 text-white border-slate-900'
+                  : 'bg-white text-slate-700 border-slate-200'
+              }`}
+            >
+              {o.nome} · {o.versao_rotulo} ({o.metodo_contabil})
+            </button>
+            {o.status !== 'ENCERRADO' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEditing({ id: o.id, nome: o.nome, versao_rotulo: o.versao_rotulo })
+                  }
+                  className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700"
+                  aria-label={`Editar ${o.nome}`}
+                >
+                  <Pencil className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDeleteTarget(o)}
+                  className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-red-200 bg-white text-red-700"
+                  aria-label={`Excluir ${o.nome}`}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </>
+            )}
+          </div>
         ))}
       </div>
 
@@ -142,6 +196,43 @@ export function OrcamentosPage() {
           </div>
         </div>
       )}
+
+      {editing && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <form onSubmit={handleEditSubmit} className="w-full max-w-md rounded-2xl bg-white p-5 space-y-3">
+            <h3 className="font-semibold text-slate-900">Editar Orçamento</h3>
+            <input
+              required
+              value={editing.nome}
+              onChange={(e) => setEditing({ ...editing, nome: e.target.value })}
+              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+            />
+            <input
+              required
+              value={editing.versao_rotulo}
+              onChange={(e) => setEditing({ ...editing, versao_rotulo: e.target.value })}
+              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+            />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setEditing(null)} className="min-h-[44px] px-4 rounded-xl border border-slate-300 text-sm">
+                Cancelar
+              </button>
+              <button type="submit" disabled={updateMut.isPending} className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium">
+                Salvar
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      <ConfirmDeleteModal
+        open={Boolean(deleteTarget)}
+        title="Excluir orçamento"
+        description={`Deseja excluir o orçamento "${deleteTarget?.nome ?? ''}"?`}
+        isLoading={deleteMut.isPending}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => deleteTarget && deleteMut.mutate(deleteTarget.id)}
+      />
     </div>
   );
 }

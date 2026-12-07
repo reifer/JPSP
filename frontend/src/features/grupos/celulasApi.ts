@@ -65,6 +65,35 @@ export function createCelula(body: Record<string, unknown>) {
   });
 }
 
+export function updateCelula(id: string, body: Record<string, unknown>) {
+  return apiFetch<{ data: CelulaItem }>(`/celulas/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  });
+}
+
+export function archiveCelula(id: string) {
+  return apiFetch(`/celulas/${id}`, { method: 'DELETE' });
+}
+
+export function addMembroCelula(celulaId: string, body: { pessoa_id: string; funcao: string }) {
+  return apiFetch(`/celulas/${celulaId}/membros`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export function updateMembroCelula(
+  celulaId: string,
+  membroId: string,
+  body: { funcao?: string; ativo?: boolean }
+) {
+  return apiFetch(`/celulas/${celulaId}/membros/${membroId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  });
+}
+
 export function listReunioes(celulaId: string) {
   return apiFetch<{ data: CelulaReuniaoItem[] }>(`/celulas/${celulaId}/reunioes`);
 }
@@ -102,6 +131,14 @@ export function listCelulaCategorias() {
 
 export function createCelulaCategoria(body: { nome: string; descricao?: string }) {
   return apiFetch('/celula-categorias', { method: 'POST', body: JSON.stringify(body) });
+}
+
+export function updateCelulaCategoria(id: string, body: { nome?: string; descricao?: string | null }) {
+  return apiFetch(`/celula-categorias/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+}
+
+export function deleteCelulaCategoria(id: string) {
+  return apiFetch(`/celula-categorias/${id}`, { method: 'DELETE' });
 }
 
 export function getCelulaRelatorio(tipo: string) {

@@ -226,28 +226,42 @@ export const financeiroApi = {
       body: JSON.stringify(payload),
     }),
 
+  updateTransacao: (id: string, payload: Record<string, unknown>) =>
+    apiFetch<{ data: TransacaoFinanceira }>(`/financeiro/transacoes/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
   deleteTransacao: (id: string) =>
     apiFetch(`/financeiro/transacoes/${id}`, { method: 'DELETE' }),
 
   listContas: () => apiFetch<{ data: ContaFinanceira[] }>('/financeiro/contas'),
   createConta: (payload: { nome: string; descricao?: string; saldo_inicial: number }) =>
     apiFetch<{ data: ContaFinanceira }>('/financeiro/contas', { method: 'POST', body: JSON.stringify(payload) }),
+  updateConta: (id: string, payload: { nome?: string; descricao?: string; saldo_inicial?: number }) =>
+    apiFetch<{ data: ContaFinanceira }>(`/financeiro/contas/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   deleteConta: (id: string) => apiFetch(`/financeiro/contas/${id}`, { method: 'DELETE' }),
 
   listCategorias: () => apiFetch<{ data: CategoriaFinanceira[] }>('/financeiro/categorias'),
   createCategoria: (payload: { nome: string; descricao?: string; tipo: 'RECEITA' | 'DESPESA' }) =>
     apiFetch<{ data: CategoriaFinanceira }>('/financeiro/categorias', { method: 'POST', body: JSON.stringify(payload) }),
+  updateCategoria: (id: string, payload: { nome?: string; descricao?: string; tipo?: 'RECEITA' | 'DESPESA' }) =>
+    apiFetch<{ data: CategoriaFinanceira }>(`/financeiro/categorias/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   deleteCategoria: (id: string) => apiFetch(`/financeiro/categorias/${id}`, { method: 'DELETE' }),
 
   listCentrosCustos: () => apiFetch<{ data: CentroCusto[] }>('/financeiro/centros-custos'),
   createCentroCusto: (payload: { nome: string; descricao?: string }) =>
     apiFetch<{ data: CentroCusto }>('/financeiro/centros-custos', { method: 'POST', body: JSON.stringify(payload) }),
+  updateCentroCusto: (id: string, payload: { nome?: string; descricao?: string }) =>
+    apiFetch<{ data: CentroCusto }>(`/financeiro/centros-custos/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   deleteCentroCusto: (id: string) => apiFetch(`/financeiro/centros-custos/${id}`, { method: 'DELETE' }),
 
   listContatoCategorias: () => apiFetch<{ data: ContatoCategoria[] }>('/financeiro/contato-categorias'),
   listContatos: () => apiFetch<{ data: ContatoFinanceiro[] }>('/financeiro/contatos'),
   createContato: (payload: Record<string, unknown>) =>
     apiFetch<{ data: ContatoFinanceiro }>('/financeiro/contatos', { method: 'POST', body: JSON.stringify(payload) }),
+  updateContato: (id: string, payload: Record<string, unknown>) =>
+    apiFetch<{ data: ContatoFinanceiro }>(`/financeiro/contatos/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   deleteContato: (id: string) => apiFetch(`/financeiro/contatos/${id}`, { method: 'DELETE' }),
 
   listOrcamentos: (ano?: number) =>
@@ -258,6 +272,8 @@ export const financeiroApi = {
     apiFetch<{ data: Orcamento }>('/financeiro/orcamentos', { method: 'POST', body: JSON.stringify(payload) }),
   updateOrcamento: (id: string, payload: Record<string, unknown>) =>
     apiFetch<{ data: Orcamento }>(`/financeiro/orcamentos/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteOrcamento: (id: string) =>
+    apiFetch(`/financeiro/orcamentos/${id}`, { method: 'DELETE' }),
   upsertOrcamentoLinhas: (id: string, linhas: Array<Record<string, unknown>>) =>
     apiFetch<{ data: OrcamentoDetalhado }>(`/financeiro/orcamentos/${id}/linhas`, {
       method: 'PATCH',

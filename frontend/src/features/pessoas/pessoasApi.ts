@@ -159,6 +159,14 @@ export function createCategoria(body: { escopo: 'PRESBITERIO' | 'LOCAL'; nome: s
   return apiFetch('/pessoas/categorias', { method: 'POST', body: JSON.stringify(body) });
 }
 
+export function updateCategoria(id: string, body: { nome?: string; descricao?: string | null }) {
+  return apiFetch(`/pessoas/categorias/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+}
+
+export function deleteCategoria(id: string) {
+  return apiFetch(`/pessoas/categorias/${id}`, { method: 'DELETE' });
+}
+
 export function listCargos() {
   return apiFetch<{ data: Array<{ id: string; escopo: string; nome: string }> }>('/pessoas/cargos');
 }
@@ -167,10 +175,26 @@ export function createCargo(body: { escopo: 'PRESBITERIO' | 'LOCAL'; nome: strin
   return apiFetch('/pessoas/cargos', { method: 'POST', body: JSON.stringify(body) });
 }
 
+export function updateCargo(id: string, body: { nome?: string }) {
+  return apiFetch(`/pessoas/cargos/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+}
+
+export function deleteCargo(id: string) {
+  return apiFetch(`/pessoas/cargos/${id}`, { method: 'DELETE' });
+}
+
 export function listCamposAdicionais() {
   return apiFetch<{ data: Array<{ id: string; escopo: string; rotulo: string; tipo_campo: string }> }>('/pessoas/campos-adicionais');
 }
 
 export function createCampoAdicional(body: { escopo: 'PRESBITERIO' | 'LOCAL'; rotulo: string; tipo_campo: string }) {
   return apiFetch('/pessoas/campos-adicionais', { method: 'POST', body: JSON.stringify(body) });
+}
+
+export function updateCampoAdicional(id: string, body: { rotulo?: string; tipo_campo?: string }) {
+  return apiFetch(`/pessoas/campos-adicionais/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+}
+
+export function deleteCampoAdicional(id: string) {
+  return apiFetch(`/pessoas/campos-adicionais/${id}`, { method: 'DELETE' });
 }

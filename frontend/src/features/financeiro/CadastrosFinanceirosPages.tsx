@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Trash2 } from 'lucide-react';
+import { Pencil, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { financeiroApi } from './financeiroApi';
 import { formatBRL } from './formatBRL';
 
@@ -8,6 +9,8 @@ export function ContasPage() {
   const qc = useQueryClient();
   const [nome, setNome] = useState('');
   const [saldoInicial, setSaldoInicial] = useState('0');
+  const [editing, setEditing] = useState<{ id: string; nome: string; saldo_inicial: string } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; nome: string } | null>(null);
   const query = useQuery({ queryKey: ['financeiro', 'contas'], queryFn: financeiroApi.listContas });
 
   const createMut = useMutation({
@@ -18,9 +21,23 @@ export function ContasPage() {
       setSaldoInicial('0');
     },
   });
+  const updateMut = useMutation({
+    mutationFn: () =>
+      financeiroApi.updateConta(editing!.id, {
+        nome: editing!.nome,
+        saldo_inicial: Number(editing!.saldo_inicial || 0),
+      }),
+    onSuccess: () => {
+      setEditing(null);
+      void qc.invalidateQueries({ queryKey: ['financeiro'] });
+    },
+  });
   const delMut = useMutation({
     mutationFn: financeiroApi.deleteConta,
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['financeiro'] }),
+    onSuccess: () => {
+      setDeleteTarget(null);
+      void qc.invalidateQueries({ queryKey: ['financeiro'] });
+    },
   });
 
   return (
@@ -35,7 +52,20 @@ export function ContasPage() {
             </div>
             <div className="flex items-center gap-2">
               <span className="font-bold text-slate-900">{formatBRL(c.saldo_atual)}</span>
-              <button type="button" onClick={() => delMut.mutate(c.id)} className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-slate-500 hover:text-rose-600">
+              <button
+                type="button"
+                onClick={() => setEditing({ id: c.id, nome: c.nome, saldo_inicial: String(c.saldo_inicial) })}
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-slate-500 hover:text-primary"
+                aria-label={`Editar ${c.nome}`}
+              >
+                <Pencil className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setDeleteTarget({ id: c.id, nome: c.nome })}
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-slate-500 hover:text-rose-600"
+                aria-label={`Excluir ${c.nome}`}
+              >
                 <Trash2 className="h-4 w-4" />
               </button>
             </div>
@@ -50,6 +80,50 @@ export function ContasPage() {
           Criar Conta
         </button>
       </div>
+
+      {editing && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              updateMut.mutate();
+            }}
+            className="w-full max-w-md rounded-2xl bg-white p-5 space-y-3"
+          >
+            <h3 className="font-semibold text-slate-900">Editar Conta</h3>
+            <input
+              required
+              value={editing.nome}
+              onChange={(e) => setEditing({ ...editing, nome: e.target.value })}
+              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+            />
+            <input
+              type="number"
+              step="0.01"
+              value={editing.saldo_inicial}
+              onChange={(e) => setEditing({ ...editing, saldo_inicial: e.target.value })}
+              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+            />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setEditing(null)} className="min-h-[44px] px-4 rounded-xl border border-slate-300 text-sm">
+                Cancelar
+              </button>
+              <button type="submit" className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium">
+                Salvar
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      <ConfirmDeleteModal
+        open={Boolean(deleteTarget)}
+        title="Excluir conta"
+        description={`Deseja excluir a conta "${deleteTarget?.nome ?? ''}"?`}
+        isLoading={delMut.isPending}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => deleteTarget && delMut.mutate(deleteTarget.id)}
+      />
     </div>
   );
 }

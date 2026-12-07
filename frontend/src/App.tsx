@@ -18,6 +18,9 @@ const AutocadastroPublicoPage = lazy(() =>
     default: m.AutocadastroPublicoPage,
   }))
 );
+const PessoaDetailPage = lazy(() =>
+  import('./features/pessoas/PessoaDetailPage').then((m) => ({ default: m.PessoaDetailPage }))
+);
 const PessoaFormPage = lazy(() =>
   import('./features/pessoas/PessoaFormPage').then((m) => ({ default: m.PessoaFormPage }))
 );
@@ -210,6 +213,7 @@ export default function App() {
             <Route path="pessoas" element={<PessoasLayout />}>
               <Route index element={<PessoasListPage />} />
               <Route path="novo" element={<PessoaFormPage />} />
+              <Route path=":id" element={<PessoaDetailPage />} />
               <Route path=":id/editar" element={<PessoaFormPage />} />
               <Route path="aniversariantes" element={<AniversariantesPage />} />
               <Route path="taxonomias" element={<PessoaTaxonomiasPage />} />
@@ -221,6 +225,7 @@ export default function App() {
               <Route index element={<CelulasListPage />} />
               <Route path="nova" element={<CelulaFormPage />} />
               <Route path=":id" element={<CelulaDetailPage />} />
+              <Route path=":id/editar" element={<CelulaFormPage />} />
               <Route path="categorias" element={<CelulaCategoriasPage />} />
               <Route path="relatorios" element={<CelulaRelatoriosPage />} />
               <Route path="igrejas" element={<IgrejasAdminPage />} />

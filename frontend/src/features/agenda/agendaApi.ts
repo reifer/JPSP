@@ -58,6 +58,36 @@ export function createAtividade(body: Record<string, unknown>) {
   return apiFetch('/agenda/atividades', { method: 'POST', body: JSON.stringify(body) });
 }
 
+export function updateAtividade(id: string, body: Record<string, unknown>) {
+  return apiFetch(`/agenda/atividades/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+}
+
+export function deleteAtividade(id: string) {
+  return apiFetch(`/agenda/atividades/${id}`, { method: 'DELETE' });
+}
+
+export function listAgendaCategorias() {
+  return apiFetch<{
+    data: Array<{ id: string; escopo: 'PRESBITERIO' | 'LOCAL'; nome: string; cor_hex: string }>;
+  }>('/agenda/categorias');
+}
+
+export function createAgendaCategoria(body: {
+  escopo?: 'PRESBITERIO' | 'LOCAL';
+  nome: string;
+  cor_hex?: string;
+}) {
+  return apiFetch('/agenda/categorias', { method: 'POST', body: JSON.stringify(body) });
+}
+
+export function updateAgendaCategoria(id: string, body: { nome?: string; cor_hex?: string }) {
+  return apiFetch(`/agenda/categorias/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+}
+
+export function deleteAgendaCategoria(id: string) {
+  return apiFetch(`/agenda/categorias/${id}`, { method: 'DELETE' });
+}
+
 export function listEventos(status?: string) {
   const qs = status ? `?status=${status}` : '';
   return apiFetch<{ data: EventoItem[] }>(`/agenda/eventos${qs}`);
@@ -72,6 +102,17 @@ export function createEvento(body: Record<string, unknown>) {
     method: 'POST',
     body: JSON.stringify(body),
   });
+}
+
+export function updateEvento(id: string, body: Record<string, unknown>) {
+  return apiFetch<{ data: EventoItem }>(`/agenda/eventos/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  });
+}
+
+export function deleteEvento(id: string) {
+  return apiFetch(`/agenda/eventos/${id}`, { method: 'DELETE' });
 }
 
 export function duplicarEvento(id: string) {
@@ -112,4 +153,12 @@ export function listMurais() {
 
 export function createMural(body: Record<string, unknown>) {
   return apiFetch('/agenda/murais', { method: 'POST', body: JSON.stringify(body) });
+}
+
+export function updateMural(id: string, body: Record<string, unknown>) {
+  return apiFetch(`/agenda/murais/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+}
+
+export function deleteMural(id: string) {
+  return apiFetch(`/agenda/murais/${id}`, { method: 'DELETE' });
 }

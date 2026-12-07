@@ -1,57 +1,227 @@
+import { FormEvent, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { listAcompanhamentos, updateAcompanhamento } from './ensinoApi';
+import { Eye, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
+import {
+  AcompanhamentoItem,
+  createAcompanhamento,
+  deleteAcompanhamento,
+  listAcompanhamentos,
+  updateAcompanhamento,
+} from './ensinoApi';
 
 export function AcompanhamentosPage() {
   const qc = useQueryClient();
+  const [createOpen, setCreateOpen] = useState(false);
+  const [titulo, setTitulo] = useState('');
+  const [viewItem, setViewItem] = useState<AcompanhamentoItem | null>(null);
+  const [editing, setEditing] = useState<{
+    id: string;
+    titulo: string;
+    progresso_percentual: number;
+    status: AcompanhamentoItem['status'];
+  } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AcompanhamentoItem | null>(null);
+
   const { data } = useQuery({
     queryKey: ['ensino', 'acompanhamentos'],
     queryFn: listAcompanhamentos,
   });
 
-  const progMut = useMutation({
-    mutationFn: ({ id, progresso }: { id: string; progresso: number }) =>
-      updateAcompanhamento(id, { progresso_percentual: progresso }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['ensino', 'acompanhamentos'] }),
+  const createMut = useMutation({
+    mutationFn: () => createAcompanhamento({ titulo, progresso_percentual: 0, status: 'EM_ANDAMENTO' }),
+    onSuccess: () => {
+      setCreateOpen(false);
+      setTitulo('');
+      void qc.invalidateQueries({ queryKey: ['ensino', 'acompanhamentos'] });
+    },
   });
 
+  const updateMut = useMutation({
+    mutationFn: () =>
+      updateAcompanhamento(editing!.id, {
+        titulo: editing!.titulo,
+        progresso_percentual: editing!.progresso_percentual,
+        status: editing!.status,
+      }),
+    onSuccess: () => {
+      setEditing(null);
+      void qc.invalidateQueries({ queryKey: ['ensino', 'acompanhamentos'] });
+    },
+  });
+
+  const deleteMut = useMutation({
+    mutationFn: (id: string) => deleteAcompanhamento(id),
+    onSuccess: () => {
+      setDeleteTarget(null);
+      void qc.invalidateQueries({ queryKey: ['ensino', 'acompanhamentos'] });
+    },
+  });
+
+  function handleCreateSubmit(e: FormEvent) {
+    e.preventDefault();
+    createMut.mutate();
+  }
+
+  function handleEditSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (editing) updateMut.mutate();
+  }
+
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-      {(data?.data ?? []).map((a) => {
-        const pct = Number(a.progresso_percentual);
-        return (
-          <div key={a.id} className="rounded-2xl bg-white p-4 border border-slate-200 space-y-3">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h3 className="font-semibold text-slate-900">{a.titulo}</h3>
-                {a.celula_nome && <p className="text-xs text-slate-500">Célula: {a.celula_nome}</p>}
-              </div>
-              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
-                {a.status}
-              </span>
-            </div>
+    <div className="space-y-3">
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={() => setCreateOpen(true)}
+          className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-medium text-white"
+        >
+          <Plus className="h-4 w-4" /> Novo Acompanhamento
+        </button>
+      </div>
 
-            <div className="space-y-1">
-              <div className="flex justify-between text-xs text-slate-600">
-                <span>Progresso</span>
-                <span>{pct}%</span>
-              </div>
-              <div className="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden">
-                <div className="h-full bg-primary transition-all" style={{ width: `${pct}%` }} />
-              </div>
+      {(data?.data ?? []).map((a) => (
+        <div key={a.id} className="rounded-2xl bg-white p-4 border border-slate-200 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-semibold text-slate-900">{a.titulo}</h3>
+              <p className="text-xs text-slate-500">
+                {a.celula_nome ?? 'Geral'} • Progresso: {a.progresso_percentual}% • {a.status}
+              </p>
             </div>
-
-            {pct < 100 && (
+            <div className="flex gap-1.5">
               <button
                 type="button"
-                onClick={() => progMut.mutate({ id: a.id, progresso: Math.min(100, pct + 25) })}
-                className="w-full min-h-[44px] rounded-xl border border-slate-300 text-xs font-medium text-slate-700"
+                onClick={() => setViewItem(a)}
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-slate-200 text-slate-700"
+                aria-label={`Visualizar ${a.titulo}`}
               >
-                Avançar +25%
+                <Eye className="h-4 w-4" />
               </button>
-            )}
+              <button
+                type="button"
+                onClick={() =>
+                  setEditing({
+                    id: a.id,
+                    titulo: a.titulo,
+                    progresso_percentual: Number(a.progresso_percentual ?? 0),
+                    status: a.status,
+                  })
+                }
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-slate-200 text-slate-700"
+                aria-label={`Editar ${a.titulo}`}
+              >
+                <Pencil className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(a)}
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-red-200 text-red-700"
+                aria-label={`Excluir ${a.titulo}`}
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
           </div>
-        );
-      })}
+          <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+            <div
+              className="bg-primary h-full"
+              style={{ width: `${Math.min(100, Number(a.progresso_percentual))}%` }}
+            />
+          </div>
+        </div>
+      ))}
+
+      {createOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <form onSubmit={handleCreateSubmit} className="w-full max-w-md rounded-2xl bg-white p-5 space-y-3">
+            <h3 className="font-semibold text-slate-900">Novo Acompanhamento</h3>
+            <input
+              required
+              value={titulo}
+              onChange={(e) => setTitulo(e.target.value)}
+              placeholder="Título do acompanhamento"
+              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+            />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setCreateOpen(false)} className="min-h-[44px] px-4 rounded-xl border border-slate-300 text-sm">
+                Cancelar
+              </button>
+              <button type="submit" disabled={createMut.isPending} className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium">
+                Criar
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {viewItem && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4" onClick={() => setViewItem(null)}>
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 space-y-2 text-sm" onClick={(e) => e.stopPropagation()}>
+            <h3 className="font-semibold text-slate-900 text-base">{viewItem.titulo}</h3>
+            <p><strong>Célula:</strong> {viewItem.celula_nome ?? 'Geral'}</p>
+            <p><strong>Progresso:</strong> {viewItem.progresso_percentual}%</p>
+            <p><strong>Status:</strong> {viewItem.status}</p>
+            <div className="flex justify-end pt-2">
+              <button type="button" onClick={() => setViewItem(null)} className="min-h-[44px] px-4 rounded-xl border border-slate-300">
+                Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {editing && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <form onSubmit={handleEditSubmit} className="w-full max-w-md rounded-2xl bg-white p-5 space-y-3">
+            <h3 className="font-semibold text-slate-900">Editar Acompanhamento</h3>
+            <input
+              required
+              value={editing.titulo}
+              onChange={(e) => setEditing({ ...editing, titulo: e.target.value })}
+              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+            />
+            <input
+              type="number"
+              min={0}
+              max={100}
+              value={editing.progresso_percentual}
+              onChange={(e) =>
+                setEditing({ ...editing, progresso_percentual: Number(e.target.value) })
+              }
+              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+            />
+            <select
+              value={editing.status}
+              onChange={(e) =>
+                setEditing({ ...editing, status: e.target.value as AcompanhamentoItem['status'] })
+              }
+              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+            >
+              <option value="EM_ANDAMENTO">EM_ANDAMENTO</option>
+              <option value="CONCLUIDO">CONCLUIDO</option>
+              <option value="ATRASADO">ATRASADO</option>
+            </select>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setEditing(null)} className="min-h-[44px] px-4 rounded-xl border border-slate-300 text-sm">
+                Cancelar
+              </button>
+              <button type="submit" className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium">
+                Salvar
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      <ConfirmDeleteModal
+        open={Boolean(deleteTarget)}
+        title="Excluir acompanhamento"
+        description={`Deseja excluir "${deleteTarget?.titulo ?? ''}"?`}
+        isLoading={deleteMut.isPending}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => deleteTarget && deleteMut.mutate(deleteTarget.id)}
+      />
     </div>
   );
 }

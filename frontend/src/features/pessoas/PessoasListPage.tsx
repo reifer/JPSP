@@ -184,7 +184,7 @@ export function PessoasListPage() {
               <div key={p.id} className="rounded-2xl bg-white p-4 border border-slate-200 shadow-sm space-y-2">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <Link to={`/pessoas/${p.id}/editar`} className="font-semibold text-slate-900">
+                    <Link to={`/pessoas/${p.id}`} className="font-semibold text-slate-900 hover:text-primary">
                       {p.nome_completo}
                     </Link>
                     <p className="text-xs text-slate-500">{p.igreja_nome}</p>

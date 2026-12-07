@@ -1,12 +1,28 @@
 import { FormEvent, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarPlus, Copy, Globe } from 'lucide-react';
+import { CalendarPlus, Copy, Eye, Globe, Lock, Pencil, Trash2 } from 'lucide-react';
+import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { useAuth } from '../../contexts/AuthContext';
-import { createAtividade, getCalendario } from './agendaApi';
+import {
+  CalendarioItem,
+  createAgendaCategoria,
+  createAtividade,
+  deleteAgendaCategoria,
+  deleteAtividade,
+  getCalendario,
+  listAgendaCategorias,
+  updateAgendaCategoria,
+  updateAtividade,
+} from './agendaApi';
 
 export function CalendarioPage() {
   const { contextoAtivo } = useAuth();
   const qc = useQueryClient();
+  const isGlobal =
+    contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL' ||
+    contextoAtivo?.papel_codigo === 'DIRETORIA_PRESBITERIO';
+  const canManage = isGlobal || contextoAtivo?.papel_codigo === 'ADMIN_LOCAL';
+
   const [modalOpen, setModalOpen] = useState(false);
   const [titulo, setTitulo] = useState('');
   const [inicio, setInicio] = useState(() => new Date().toISOString().slice(0, 16));
@@ -14,12 +30,25 @@ export function CalendarioPage() {
   const [rrule, setRrule] = useState('');
   const [copied, setCopied] = useState(false);
 
+  const [viewItem, setViewItem] = useState<CalendarioItem | null>(null);
+  const [editAtiv, setEditAtiv] = useState<{ id: string; titulo: string } | null>(null);
+  const [deleteAtiv, setDeleteAtiv] = useState<CalendarioItem | null>(null);
+
+  const [catNome, setCatNome] = useState('');
+  const [editCat, setEditCat] = useState<{ id: string; nome: string } | null>(null);
+  const [deleteCat, setDeleteCat] = useState<{ id: string; nome: string } | null>(null);
+
   const rangeStart = new Date(Date.now() - 7 * 86400_000).toISOString();
   const rangeEnd = new Date(Date.now() + 30 * 86400_000).toISOString();
 
   const { data, isLoading } = useQuery({
     queryKey: ['agenda', 'calendario'],
     queryFn: () => getCalendario(rangeStart, rangeEnd),
+  });
+
+  const { data: catsData } = useQuery({
+    queryKey: ['agenda', 'categorias'],
+    queryFn: listAgendaCategorias,
   });
 
   const createMut = useMutation({
@@ -34,6 +63,46 @@ export function CalendarioPage() {
       setModalOpen(false);
       setTitulo('');
       void qc.invalidateQueries({ queryKey: ['agenda', 'calendario'] });
+    },
+  });
+
+  const updateAtivMut = useMutation({
+    mutationFn: () => updateAtividade(editAtiv!.id, { titulo: editAtiv!.titulo }),
+    onSuccess: () => {
+      setEditAtiv(null);
+      void qc.invalidateQueries({ queryKey: ['agenda', 'calendario'] });
+    },
+  });
+
+  const deleteAtivMut = useMutation({
+    mutationFn: (id: string) => deleteAtividade(id),
+    onSuccess: () => {
+      setDeleteAtiv(null);
+      void qc.invalidateQueries({ queryKey: ['agenda', 'calendario'] });
+    },
+  });
+
+  const createCatMut = useMutation({
+    mutationFn: () => createAgendaCategoria({ nome: catNome }),
+    onSuccess: () => {
+      setCatNome('');
+      void qc.invalidateQueries({ queryKey: ['agenda', 'categorias'] });
+    },
+  });
+
+  const updateCatMut = useMutation({
+    mutationFn: () => updateAgendaCategoria(editCat!.id, { nome: editCat!.nome }),
+    onSuccess: () => {
+      setEditCat(null);
+      void qc.invalidateQueries({ queryKey: ['agenda', 'categorias'] });
+    },
+  });
+
+  const deleteCatMut = useMutation({
+    mutationFn: (id: string) => deleteAgendaCategoria(id),
+    onSuccess: () => {
+      setDeleteCat(null);
+      void qc.invalidateQueries({ queryKey: ['agenda', 'categorias'] });
     },
   });
 
@@ -63,45 +132,155 @@ export function CalendarioPage() {
           {copied ? 'Link .ics copiado!' : 'Assinar Calendário (.ics)'}
         </button>
 
-        <button
-          type="button"
-          onClick={() => setModalOpen(true)}
-          className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-primary px-4 text-sm font-medium text-white"
-        >
-          <CalendarPlus className="h-4 w-4" /> Nova Atividade
-        </button>
+        {canManage && (
+          <button
+            type="button"
+            onClick={() => setModalOpen(true)}
+            className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-primary px-4 text-sm font-medium text-white"
+          >
+            <CalendarPlus className="h-4 w-4" /> Nova Atividade
+          </button>
+        )}
       </div>
 
       {isLoading ? (
         <p className="text-sm text-slate-500 py-8 text-center">Carregando calendário...</p>
       ) : (
         <div className="space-y-2">
-          {(data?.data ?? []).map((item, idx) => (
-            <div
-              key={`${item.id}-${idx}`}
-              className="rounded-2xl bg-white p-4 border border-slate-200 flex items-center justify-between gap-3"
-            >
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span
-                    className="h-3 w-3 rounded-full shrink-0"
-                    style={{ backgroundColor: item.cor_hex ?? '#1E3A8A' }}
-                  />
-                  <p className="font-medium text-slate-900 truncate">{item.titulo}</p>
+          {(data?.data ?? []).map((item, idx) => {
+            const canMutateAtiv =
+              item.origem === 'ATIVIDADE' && canManage && (isGlobal || item.escopo === 'LOCAL');
+            return (
+              <div
+                key={`${item.id}-${idx}`}
+                className="rounded-2xl bg-white p-4 border border-slate-200 flex flex-wrap items-center justify-between gap-3"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="h-3 w-3 rounded-full shrink-0"
+                      style={{ backgroundColor: item.cor_hex ?? '#1E3A8A' }}
+                    />
+                    <p className="font-medium text-slate-900 truncate">{item.titulo}</p>
+                    {item.escopo === 'PRESBITERIO' && (
+                      <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-indigo-50 text-indigo-700 px-2 py-0.5 text-xs font-medium">
+                        <Globe className="h-3 w-3" /> Presbitério
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-500 mt-1">
+                    {item.inicio_em ? new Date(item.inicio_em).toLocaleString('pt-BR') : 'Recorrente'}
+                    {item.local ? ` • ${item.local}` : ''}
+                  </p>
                 </div>
-                <p className="text-xs text-slate-500 mt-1">
-                  {item.inicio_em ? new Date(item.inicio_em).toLocaleString('pt-BR') : 'Recorrente'}
-                  {item.local ? ` • ${item.local}` : ''}
-                </p>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setViewItem(item)}
+                    className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-slate-200 text-slate-700"
+                    aria-label={`Visualizar ${item.titulo}`}
+                  >
+                    <Eye className="h-4 w-4" />
+                  </button>
+                  {canMutateAtiv && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setEditAtiv({ id: item.id, titulo: item.titulo })}
+                        className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-slate-200 text-slate-700"
+                        aria-label={`Editar ${item.titulo}`}
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteAtiv(item)}
+                        className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-red-200 text-red-700"
+                        aria-label={`Excluir ${item.titulo}`}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
-              {item.escopo === 'PRESBITERIO' && (
-                <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-indigo-50 text-indigo-700 px-2.5 py-0.5 text-xs font-medium">
-                  <Globe className="h-3 w-3" /> Presbitério
-                </span>
-              )}
-            </div>
-          ))}
+            );
+          })}
         </div>
+      )}
+
+      {canManage && (
+        <section className="rounded-2xl bg-white p-4 border border-slate-200 space-y-3">
+          <h3 className="font-semibold text-slate-900 text-sm">Categorias da Agenda</h3>
+          <div className="flex gap-2">
+            <input
+              value={catNome}
+              onChange={(e) => setCatNome(e.target.value)}
+              placeholder="Nova categoria de agenda"
+              className="flex-1 min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+            />
+            <button
+              type="button"
+              disabled={!catNome.trim() || createCatMut.isPending}
+              onClick={() => createCatMut.mutate()}
+              className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium disabled:opacity-50"
+            >
+              Criar
+            </button>
+          </div>
+          <ul className="divide-y divide-slate-100 text-sm">
+            {(catsData?.data ?? []).map((c) => {
+              const canMutateCat = isGlobal || c.escopo === 'LOCAL';
+              return (
+                <li key={c.id} className="py-2 flex items-center justify-between gap-2">
+                  {editCat?.id === c.id ? (
+                    <div className="flex flex-1 gap-2">
+                      <input
+                        value={editCat.nome}
+                        onChange={(e) => setEditCat({ ...editCat, nome: e.target.value })}
+                        className="flex-1 min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => updateCatMut.mutate()}
+                        className="min-h-[44px] px-3 rounded-xl bg-primary text-white text-xs"
+                      >
+                        Salvar
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <span>{c.nome}</span>
+                      {canMutateCat ? (
+                        <div className="flex gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setEditCat({ id: c.id, nome: c.nome })}
+                            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-slate-200 text-slate-700"
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteCat({ id: c.id, nome: c.nome })}
+                            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-red-200 text-red-700"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                          <Lock className="h-3.5 w-3.5" /> Presbitério
+                        </span>
+                      )}
+                    </>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
 
       {modalOpen && (
@@ -127,15 +306,12 @@ export function CalendarioPage() {
               onChange={(e) => setFim(e.target.value)}
               className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
             />
-            <select
+            <input
               value={rrule}
               onChange={(e) => setRrule(e.target.value)}
+              placeholder="Recorrência RRULE (opcional, ex: FREQ=WEEKLY;BYDAY=SA)"
               className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-            >
-              <option value="">Não se repete</option>
-              <option value="FREQ=WEEKLY;COUNT=12">Semanal (12x)</option>
-              <option value="FREQ=MONTHLY;COUNT=6">Mensal (6x)</option>
-            </select>
+            />
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
@@ -146,6 +322,7 @@ export function CalendarioPage() {
               </button>
               <button
                 type="submit"
+                disabled={createMut.isPending}
                 className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium"
               >
                 Salvar
@@ -154,6 +331,69 @@ export function CalendarioPage() {
           </form>
         </div>
       )}
+
+      {viewItem && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4" onClick={() => setViewItem(null)}>
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 space-y-2 text-sm" onClick={(e) => e.stopPropagation()}>
+            <h3 className="font-semibold text-slate-900 text-base">{viewItem.titulo}</h3>
+            <p><strong>Origem:</strong> {viewItem.origem}</p>
+            <p><strong>Escopo:</strong> {viewItem.escopo}</p>
+            <p><strong>Início:</strong> {viewItem.inicio_em ? new Date(viewItem.inicio_em).toLocaleString('pt-BR') : 'Recorrente'}</p>
+            {viewItem.local && <p><strong>Local:</strong> {viewItem.local}</p>}
+            <div className="flex justify-end pt-2">
+              <button type="button" onClick={() => setViewItem(null)} className="min-h-[44px] px-4 rounded-xl border border-slate-300">
+                Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {editAtiv && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              updateAtivMut.mutate();
+            }}
+            className="w-full max-w-md rounded-2xl bg-white p-5 space-y-3"
+          >
+            <h3 className="font-semibold text-slate-900">Editar Atividade</h3>
+            <input
+              required
+              value={editAtiv.titulo}
+              onChange={(e) => setEditAtiv({ ...editAtiv, titulo: e.target.value })}
+              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+            />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setEditAtiv(null)} className="min-h-[44px] px-4 rounded-xl border border-slate-300 text-sm">
+                Cancelar
+              </button>
+              <button type="submit" className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium">
+                Salvar
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      <ConfirmDeleteModal
+        open={Boolean(deleteAtiv)}
+        title="Excluir atividade"
+        description={`Deseja excluir a atividade "${deleteAtiv?.titulo ?? ''}"?`}
+        isLoading={deleteAtivMut.isPending}
+        onCancel={() => setDeleteAtiv(null)}
+        onConfirm={() => deleteAtiv && deleteAtivMut.mutate(deleteAtiv.id)}
+      />
+
+      <ConfirmDeleteModal
+        open={Boolean(deleteCat)}
+        title="Excluir categoria"
+        description={`Deseja excluir a categoria "${deleteCat?.nome ?? ''}"?`}
+        isLoading={deleteCatMut.isPending}
+        onCancel={() => setDeleteCat(null)}
+        onConfirm={() => deleteCat && deleteCatMut.mutate(deleteCat.id)}
+      />
     </div>
   );
 }

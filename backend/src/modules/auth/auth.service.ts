@@ -10,7 +10,9 @@ import {
   findIgrejaBrandingById,
   findUsuarioByEmail,
   findUsuarioById,
+  getCelulasLideradas,
   getContextosDisponiveis,
+  getPresbiterioBrandingDefault,
   updatePasswordAndClearResetFlag,
   updatePasswordWithResetFlag,
   updateUltimoAcesso,
@@ -82,6 +84,11 @@ export async function login(input: LoginInput, ipAddress: string | null) {
     ip_address: ipAddress,
   });
 
+  const [presbiterio, celulasLideradas] = await Promise.all([
+    getPresbiterioBrandingDefault(primeiroContexto.presbiterio_id),
+    getCelulasLideradas(user.usuario_id),
+  ]);
+
   return {
     access_token: accessToken,
     refresh_token: refreshToken,
@@ -91,10 +98,13 @@ export async function login(input: LoginInput, ipAddress: string | null) {
       nome_completo: user.nome_completo,
       email_login: user.email_login,
       foto_url: user.foto_url,
+      fotoUrl: user.foto_url,
       precisa_trocar_senha: user.precisa_trocar_senha,
       mustChangePassword: user.precisa_trocar_senha,
       is_global_admin: isGlobalAdmin,
     },
+    presbiterio,
+    celulas_lideradas: celulasLideradas,
     contextos_disponiveis: contextos,
   };
 }
@@ -127,6 +137,11 @@ export async function refresh(refreshToken: string | undefined) {
     is_global_admin: isGlobalAdmin,
   });
 
+  const [presbiterio, celulasLideradas] = await Promise.all([
+    getPresbiterioBrandingDefault(contextos[0]?.presbiterio_id),
+    getCelulasLideradas(user.usuario_id),
+  ]);
+
   return {
     access_token: accessToken,
     usuario: {
@@ -135,10 +150,13 @@ export async function refresh(refreshToken: string | undefined) {
       nome_completo: user.nome_completo,
       email_login: user.email_login,
       foto_url: user.foto_url,
+      fotoUrl: user.foto_url,
       precisa_trocar_senha: user.precisa_trocar_senha,
       mustChangePassword: user.precisa_trocar_senha,
       is_global_admin: isGlobalAdmin,
     },
+    presbiterio,
+    celulas_lideradas: celulasLideradas,
     contextos_disponiveis: contextos,
   };
 }
@@ -177,10 +195,12 @@ export async function getMe(
     throw new AppError(401, 'Usuário inativo ou não encontrado.', 'UNAUTHORIZED');
   }
 
-  const contextos = await getContextosDisponiveis(usuarioId);
-  const igrejaAtiva = context.igreja_id
-    ? await findIgrejaBrandingById(context.igreja_id)
-    : null;
+  const [contextos, igrejaAtiva, presbiterio, celulasLideradas] = await Promise.all([
+    getContextosDisponiveis(usuarioId),
+    context.igreja_id ? findIgrejaBrandingById(context.igreja_id) : Promise.resolve(null),
+    getPresbiterioBrandingDefault(context.presbiterio_id),
+    getCelulasLideradas(usuarioId),
+  ]);
 
   return {
     usuario: {
@@ -189,6 +209,7 @@ export async function getMe(
       nome_completo: user.nome_completo,
       email_login: user.email_login,
       foto_url: user.foto_url,
+      fotoUrl: user.foto_url,
       precisa_trocar_senha: user.precisa_trocar_senha,
       mustChangePassword: user.precisa_trocar_senha,
       is_global_admin: context.active_roles.includes('ADMIN_GLOBAL'),
@@ -199,9 +220,12 @@ export async function getMe(
         pessoaId: user.pessoa_id,
         nomeCompleto: user.nome_completo,
         emailLogin: user.email_login,
+        fotoUrl: user.foto_url,
         mustChangePassword: user.precisa_trocar_senha,
       },
     },
+    presbiterio,
+    celulas_lideradas: celulasLideradas,
     contexto_ativo: {
       modo: context.modo,
       presbiterio_id: context.presbiterio_id,
@@ -291,6 +315,8 @@ export async function switchContext(
     presbiterio_id: isGlobal ? igreja.presbiterio_id : null,
     igreja_id: igreja.id,
     papel_codigo: papelCodigo,
+    celula_id: matchedCtx?.celula_id ?? null,
+    celula_nome: matchedCtx?.celula_nome ?? null,
     igreja,
   };
 }

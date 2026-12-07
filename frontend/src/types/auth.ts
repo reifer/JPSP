@@ -16,6 +16,7 @@ export interface ContextoDisponivel {
   presbiterio_id: string | null;
   igreja_id: string | null;
   igreja_slug: string | null;
+  nome_igreja?: string | null;
   nome_juventude: string | null;
   logo_url: string | null;
   cor_primaria: string | null;
@@ -45,4 +46,18 @@ export interface IgrejaResumo {
   cidade?: string | null;
   bairro?: string | null;
   ativo: boolean;
+}
+
+export interface PresbiterioBranding {
+  id: string;
+  nome: string;
+  sigla: string;
+  nome_ministerio: string;
+  logo_url: string | null;
+}
+
+export interface CelulaLideradaResumo {
+  id: string;
+  nome: string;
+  igreja_id: string;
 }

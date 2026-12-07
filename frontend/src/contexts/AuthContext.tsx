@@ -1,16 +1,25 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { apiFetch, setAuthHeadersState } from '../lib/api-client';
-import { ContextModo, ContextoDisponivel, UsuarioAuth } from '../types/auth';
+import {
+  CelulaLideradaResumo,
+  ContextModo,
+  ContextoDisponivel,
+  PresbiterioBranding,
+  UsuarioAuth,
+} from '../types/auth';
 
 interface AuthContextValue {
   usuario: UsuarioAuth | null;
+  presbiterio: PresbiterioBranding | null;
+  celulasLideradas: CelulaLideradaResumo[];
   contextosDisponiveis: ContextoDisponivel[];
   contextoAtivo: ContextoDisponivel | null;
   isLoading: boolean;
   isAuthenticated: boolean;
   mustChangePassword: boolean;
   markPasswordChanged: () => void;
+  updatePresbiterioBrandingState: (branding: PresbiterioBranding) => void;
   login: (email_login: string, senha: string) => Promise<void>;
   logout: () => Promise<void>;
   switchContext: (params: {
@@ -25,6 +34,8 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [usuario, setUsuario] = useState<UsuarioAuth | null>(null);
+  const [presbiterio, setPresbiterio] = useState<PresbiterioBranding | null>(null);
+  const [celulasLideradas, setCelulasLideradas] = useState<CelulaLideradaResumo[]>([]);
   const [contextosDisponiveis, setContextosDisponiveis] = useState<ContextoDisponivel[]>([]);
   const [contextoAtivo, setContextoAtivo] = useState<ContextoDisponivel | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -45,12 +56,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     apiFetch<{
       access_token: string;
       usuario: UsuarioAuth;
+      presbiterio?: PresbiterioBranding | null;
+      celulas_lideradas?: CelulaLideradaResumo[];
       contextos_disponiveis: ContextoDisponivel[];
     }>('/auth/refresh', { method: 'POST' }, false)
       .then((data) => {
         if (!active) return;
         setAuthHeadersState({ accessToken: data.access_token });
         setUsuario(data.usuario);
+        setPresbiterio(data.presbiterio ?? null);
+        setCelulasLideradas(data.celulas_lideradas ?? []);
         setContextosDisponiveis(data.contextos_disponiveis);
         applyInitialContext(data.contextos_disponiveis);
       })
@@ -73,6 +88,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const data = await apiFetch<{
         access_token: string;
         usuario: UsuarioAuth;
+        presbiterio?: PresbiterioBranding | null;
+        celulas_lideradas?: CelulaLideradaResumo[];
         contextos_disponiveis: ContextoDisponivel[];
       }>(
         '/auth/login',
@@ -85,6 +102,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       setAuthHeadersState({ accessToken: data.access_token });
       setUsuario(data.usuario);
+      setPresbiterio(data.presbiterio ?? null);
+      setCelulasLideradas(data.celulas_lideradas ?? []);
       setContextosDisponiveis(data.contextos_disponiveis);
       applyInitialContext(data.contextos_disponiveis);
     },
@@ -97,6 +116,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setAuthHeadersState({ accessToken: null, modo: 'LOCAL', igrejaId: null });
       setUsuario(null);
+      setPresbiterio(null);
+      setCelulasLideradas([]);
       setContextosDisponiveis([]);
       setContextoAtivo(null);
       queryClient.clear();
@@ -110,9 +131,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         presbiterio_id: string | null;
         igreja_id: string | null;
         papel_codigo: ContextoDisponivel['papel_codigo'];
+        celula_id?: string | null;
+        celula_nome?: string | null;
         igreja: {
           id: string;
           slug: string;
+          nome_igreja?: string;
           nome_juventude: string;
           logo_url: string | null;
           cor_primaria: string;
@@ -134,11 +158,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         presbiterio_id: result.presbiterio_id,
         igreja_id: result.igreja_id,
         igreja_slug: result.igreja?.slug ?? null,
+        nome_igreja: result.igreja?.nome_igreja ?? null,
         nome_juventude: result.igreja?.nome_juventude ?? 'Visão Presbitério',
         logo_url: result.igreja?.logo_url ?? null,
         cor_primaria: result.igreja?.cor_primaria ?? '#1E3A8A',
-        celula_id: null,
-        celula_nome: null,
+        celula_id: result.celula_id ?? null,
+        celula_nome: result.celula_nome ?? null,
       });
 
       await queryClient.invalidateQueries();
@@ -152,6 +177,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
+  const updatePresbiterioBrandingState = useCallback((branding: PresbiterioBranding) => {
+    setPresbiterio(branding);
+  }, []);
+
   const mustChangePassword = Boolean(
     usuario?.mustChangePassword ?? usuario?.precisa_trocar_senha
   );
@@ -160,12 +189,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider
       value={{
         usuario,
+        presbiterio,
+        celulasLideradas,
         contextosDisponiveis,
         contextoAtivo,
         isLoading,
         isAuthenticated: Boolean(usuario),
         mustChangePassword,
         markPasswordChanged,
+        updatePresbiterioBrandingState,
         login,
         logout,
         switchContext,

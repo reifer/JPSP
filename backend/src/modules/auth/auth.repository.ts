@@ -98,6 +98,7 @@ export async function getContextosDisponiveis(usuarioId: string): Promise<Contex
     presbiterio_id: string | null;
     igreja_id: string | null;
     igreja_slug: string | null;
+    nome_igreja: string | null;
     nome_juventude: string | null;
     logo_url: string | null;
     cor_primaria: string | null;
@@ -110,6 +111,7 @@ export async function getContextosDisponiveis(usuarioId: string): Promise<Contex
        up.presbiterio_id,
        up.igreja_id,
        il.slug AS igreja_slug,
+       il.nome_igreja,
        il.nome_juventude,
        il.logo_url,
        il.cor_primaria,
@@ -131,6 +133,7 @@ export async function getContextosDisponiveis(usuarioId: string): Promise<Contex
     presbiterio_id: row.presbiterio_id,
     igreja_id: row.igreja_id,
     igreja_slug: row.igreja_slug,
+    nome_igreja: row.nome_igreja,
     nome_juventude: row.nome_juventude,
     logo_url: row.logo_url,
     cor_primaria: row.cor_primaria,
@@ -164,4 +167,72 @@ export async function findIgrejaBrandingById(igrejaId: string): Promise<{
     [igrejaId]
   );
   return result.rows[0] ?? null;
+}
+
+export async function getPresbiterioBrandingDefault(presbiterioId?: string | null): Promise<{
+  id: string;
+  nome: string;
+  sigla: string;
+  nome_ministerio: string;
+  logo_url: string | null;
+} | null> {
+  const result = presbiterioId
+    ? await pool.query<{
+        id: string;
+        nome: string;
+        sigla: string;
+        nome_ministerio: string;
+        logo_url: string | null;
+      }>(
+        `SELECT id, nome, sigla, nome_ministerio, logo_url
+         FROM presbiterios
+         WHERE id = $1
+         LIMIT 1`,
+        [presbiterioId]
+      )
+    : await pool.query<{
+        id: string;
+        nome: string;
+        sigla: string;
+        nome_ministerio: string;
+        logo_url: string | null;
+      }>(
+        `SELECT id, nome, sigla, nome_ministerio, logo_url
+         FROM presbiterios
+         LIMIT 1`
+      );
+  return result.rows[0] ?? null;
+}
+
+export async function getCelulasLideradas(usuarioId: string): Promise<
+  Array<{ id: string; nome: string; igreja_id: string }>
+> {
+  const result = await pool.query<{ id: string; nome: string; igreja_id: string }>(
+    `SELECT DISTINCT c.id, c.nome, c.igreja_id
+     FROM celulas c
+     WHERE c.deleted_at IS NULL
+       AND (
+         EXISTS (
+           SELECT 1
+           FROM usuario_papeis up
+           INNER JOIN papeis pa ON pa.id = up.papel_id
+           WHERE up.usuario_id = $1
+             AND up.ativo = TRUE
+             AND pa.codigo = 'LIDER_CELULA'
+             AND up.celula_id = c.id
+         )
+         OR EXISTS (
+           SELECT 1
+           FROM usuarios u
+           INNER JOIN celula_membros cm ON cm.pessoa_id = u.pessoa_id
+           WHERE u.id = $1
+             AND cm.celula_id = c.id
+             AND cm.ativo = TRUE
+             AND cm.funcao IN ('LIDER', 'CO_LIDER')
+         )
+       )
+     ORDER BY c.nome ASC`,
+    [usuarioId]
+  );
+  return result.rows;
 }

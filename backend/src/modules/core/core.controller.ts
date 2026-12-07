@@ -5,6 +5,7 @@ import {
   AuditLogsQuery,
   CreateIgrejaInput,
   UpdateIgrejaInput,
+  UpdatePresbiterioBrandingInput,
 } from './core.schemas';
 
 export async function getManifestController(req: Request, res: Response): Promise<void> {
@@ -68,5 +69,18 @@ export async function revogarPapelController(req: Request, res: Response): Promi
 
 export async function listAuditLogsController(req: Request, res: Response): Promise<void> {
   const data = await coreService.listAuditLogs(req, req.query as unknown as AuditLogsQuery);
+  res.status(200).json({ data });
+}
+
+export async function getPresbiterioBrandingController(req: Request, res: Response): Promise<void> {
+  const data = await coreService.getPresbiterioBranding(req);
+  res.status(200).json({ data });
+}
+
+export async function updatePresbiterioBrandingController(req: Request, res: Response): Promise<void> {
+  const data = await coreService.updatePresbiterioBranding(
+    req,
+    req.body as UpdatePresbiterioBrandingInput
+  );
   res.status(200).json({ data });
 }

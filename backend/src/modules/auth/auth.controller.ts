@@ -27,6 +27,8 @@ export async function loginController(req: Request, res: Response): Promise<void
     success: true,
     access_token: result.access_token,
     usuario: result.usuario,
+    presbiterio: result.presbiterio,
+    celulas_lideradas: result.celulas_lideradas,
     contextos_disponiveis: result.contextos_disponiveis,
     data: {
       accessToken: result.access_token,
@@ -35,6 +37,7 @@ export async function loginController(req: Request, res: Response): Promise<void
         pessoaId: result.usuario.pessoa_id,
         nomeCompleto: result.usuario.nome_completo,
         emailLogin: result.usuario.email_login,
+        fotoUrl: result.usuario.foto_url,
         mustChangePassword: result.usuario.mustChangePassword,
       },
       contextosDisponiveis: result.contextos_disponiveis,

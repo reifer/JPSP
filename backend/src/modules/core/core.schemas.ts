@@ -12,6 +12,14 @@ const normalizeIgrejaBody = (val: unknown) => {
   };
 };
 
+const logoUrlSchema = z
+  .string()
+  .trim()
+  .refine(
+    (val) => val.startsWith('/uploads/') || /^https?:\/\/.+/i.test(val),
+    { message: 'URL de logo inválida. Use /uploads/... ou http(s)://...' }
+  );
+
 const createIgrejaBaseSchema = z.object({
   nome_igreja: z.string().min(3).max(150),
   nome_juventude: z.string().min(3).max(150),
@@ -19,15 +27,7 @@ const createIgrejaBaseSchema = z.object({
     .string()
     .regex(/^[a-z0-9-]+$/, 'Slug deve conter apenas letras minúsculas, números e hífen')
     .max(100),
-  logo_url: z
-    .string()
-    .trim()
-    .refine(
-      (val) => val.startsWith('/uploads/') || /^https?:\/\/.+/i.test(val),
-      { message: 'URL de logo inválida. Use /uploads/... ou http(s)://...' }
-    )
-    .optional()
-    .nullable(),
+  logo_url: logoUrlSchema.optional().nullable(),
   cor_primaria: z
     .string()
     .regex(/^#[0-9A-Fa-f]{6}$/)
@@ -82,7 +82,24 @@ export const auditLogsQuerySchema = z.object({
   offset: z.coerce.number().int().min(0).default(0),
 });
 
+export const updatePresbiterioBrandingSchema = z.preprocess(
+  (val) => {
+    if (!val || typeof val !== 'object') return val;
+    const obj = val as Record<string, unknown>;
+    return {
+      ...obj,
+      nome_ministerio: obj.nome_ministerio ?? obj.nomeMinisterio,
+      logo_url: obj.logo_url ?? obj.logoUrl,
+    };
+  },
+  z.object({
+    nome_ministerio: z.string().trim().min(3).max(150).optional(),
+    logo_url: logoUrlSchema.nullable().optional(),
+  })
+);
+
 export type CreateIgrejaInput = z.infer<typeof createIgrejaSchema>;
 export type UpdateIgrejaInput = z.infer<typeof updateIgrejaSchema>;
+export type UpdatePresbiterioBrandingInput = z.infer<typeof updatePresbiterioBrandingSchema>;
 export type AtribuirPapelInput = z.infer<typeof atribuirPapelSchema>;
 export type AuditLogsQuery = z.infer<typeof auditLogsQuerySchema>;

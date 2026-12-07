@@ -10,11 +10,13 @@ import {
   deleteIgrejaController,
   getIgrejaByIdController,
   getManifestController,
+  getPresbiterioBrandingController,
   listAuditLogsController,
   listIgrejasController,
   listPapeisController,
   revogarPapelController,
   updateIgrejaController,
+  updatePresbiterioBrandingController,
 } from './core.controller';
 import {
   atribuirPapelSchema,
@@ -23,6 +25,7 @@ import {
   igrejaPapeisParamsSchema,
   revogarPapelParamsSchema,
   updateIgrejaSchema,
+  updatePresbiterioBrandingSchema,
   uuidParamSchema,
 } from './core.schemas';
 
@@ -82,4 +85,14 @@ auditLogsRouter.get(
   roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
   validateDto({ query: auditLogsQuerySchema }),
   asyncHandler(listAuditLogsController)
+);
+
+export const presbiterioRouter = Router();
+presbiterioRouter.use(authMiddleware, tenantGuard);
+presbiterioRouter.get('/branding', asyncHandler(getPresbiterioBrandingController));
+presbiterioRouter.patch(
+  '/branding',
+  roleGuard('ADMIN_GLOBAL'),
+  validateDto({ body: updatePresbiterioBrandingSchema }),
+  asyncHandler(updatePresbiterioBrandingController)
 );

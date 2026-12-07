@@ -47,6 +47,7 @@ export interface ContextoDisponivel {
   presbiterio_id: string | null;
   igreja_id: string | null;
   igreja_slug: string | null;
+  nome_igreja: string | null;
   nome_juventude: string | null;
   logo_url: string | null;
   cor_primaria: string | null;

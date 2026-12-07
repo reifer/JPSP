@@ -1,7 +1,10 @@
+import { useEffect, useState } from 'react';
 import { LogOut } from 'lucide-react';
 import { Outlet } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTenantTheme } from '../../contexts/TenantThemeContext';
+import { resolveAssetUrl } from '../../lib/api-client';
+import { UserAvatar } from '../ui/UserAvatar';
 import { BottomNav } from './BottomNav';
 import { NotificationBell } from './NotificationBell';
 import { OfflineSyncBanner } from './OfflineSyncBanner';
@@ -10,7 +13,14 @@ import { TenantSwitcher } from './TenantSwitcher';
 
 export function AppShell() {
   const { usuario, logout } = useAuth();
-  const { nomeJuventude } = useTenantTheme();
+  const { headerTitle, headerSubtitle, headerLogoUrl, headerFallbackText } = useTenantTheme();
+  const [logoError, setLogoError] = useState(false);
+
+  useEffect(() => {
+    setLogoError(false);
+  }, [headerLogoUrl]);
+
+  const resolvedLogo = resolveAssetUrl(headerLogoUrl);
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
@@ -18,20 +28,34 @@ export function AppShell() {
 
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white px-4 py-2.5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="h-9 w-9 rounded-xl bg-primary text-white flex items-center justify-center font-bold text-sm shrink-0">
-            PSP
-          </div>
+          {resolvedLogo && !logoError ? (
+            <img
+              src={resolvedLogo}
+              alt={headerTitle}
+              onError={() => setLogoError(true)}
+              className="h-9 w-9 rounded-xl object-cover border border-slate-200 shrink-0"
+            />
+          ) : (
+            <div className="h-9 w-9 rounded-xl bg-primary text-white flex items-center justify-center font-bold text-xs shrink-0">
+              {headerFallbackText}
+            </div>
+          )}
           <div className="min-w-0">
             <h1 className="text-sm sm:text-base font-semibold text-slate-900 truncate">
-              {nomeJuventude}
+              {headerTitle}
             </h1>
-            <p className="text-xs text-slate-500 truncate">{usuario?.nome_completo}</p>
+            <p className="text-xs text-slate-500 truncate">{headerSubtitle}</p>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
           <TenantSwitcher />
           <NotificationBell />
+          {usuario && (
+            <div className="hidden sm:flex items-center gap-2 pl-1">
+              <UserAvatar nome={usuario.nome_completo} fotoUrl={usuario.foto_url} size="sm" />
+            </div>
+          )}
           <button
             type="button"
             onClick={() => void logout()}

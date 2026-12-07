@@ -1,29 +1,66 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, Edit2, Plus, Trash2 } from 'lucide-react';
-import { FormEvent, useState } from 'react';
+import { Building2, Camera, Edit2, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { ChangeEvent, FormEvent, useEffect, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
-import { apiFetch } from '../../lib/api-client';
-import { IgrejaResumo } from '../../types/auth';
+import { apiFetch, resolveAssetUrl, uploadImagem } from '../../lib/api-client';
+import { IgrejaResumo, PresbiterioBranding } from '../../types/auth';
 
 export function IgrejasAdminPage() {
-  const { contextoAtivo } = useAuth();
+  const { contextoAtivo, updatePresbiterioBrandingState } = useAuth();
   const qc = useQueryClient();
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [nomeIgreja, setNomeIgreja] = useState('');
   const [nomeJuventude, setNomeJuventude] = useState('');
   const [slug, setSlug] = useState('');
+  const [logoUrl, setLogoUrl] = useState<string>('');
   const [corPrimaria, setCorPrimaria] = useState('#1E3A8A');
   const [cidade, setCidade] = useState('');
   const [bairro, setBairro] = useState('');
+  const [uploadingIgrejaLogo, setUploadingIgrejaLogo] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [presbNomeMinisterio, setPresbNomeMinisterio] = useState('Sistema Jovens PSP');
+  const [presbLogoUrl, setPresbLogoUrl] = useState('');
+  const [uploadingPresbLogo, setUploadingPresbLogo] = useState(false);
+  const [presbMsg, setPresbMsg] = useState<string | null>(null);
+
   const isGlobalAdmin = contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL';
+
+  const presbiterioQuery = useQuery({
+    queryKey: ['core', 'presbiterio', 'branding'],
+    queryFn: () => apiFetch<{ data: PresbiterioBranding }>('/presbiterio/branding'),
+    enabled: isGlobalAdmin,
+  });
+
+  useEffect(() => {
+    if (presbiterioQuery.data?.data) {
+      setPresbNomeMinisterio(presbiterioQuery.data.data.nome_ministerio || 'Sistema Jovens PSP');
+      setPresbLogoUrl(presbiterioQuery.data.data.logo_url ?? '');
+    }
+  }, [presbiterioQuery.data]);
 
   const igrejasQuery = useQuery({
     queryKey: ['core', 'igrejas', 'all'],
     queryFn: () => apiFetch<{ data: IgrejaResumo[] }>('/igrejas'),
     enabled: isGlobalAdmin,
+  });
+
+  const savePresbMut = useMutation({
+    mutationFn: () =>
+      apiFetch<{ data: PresbiterioBranding }>('/presbiterio/branding', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          nomeMinisterio: presbNomeMinisterio,
+          logoUrl: presbLogoUrl || null,
+        }),
+      }),
+    onSuccess: (res) => {
+      updatePresbiterioBrandingState(res.data);
+      void qc.invalidateQueries({ queryKey: ['core', 'presbiterio', 'branding'] });
+      setPresbMsg('Identidade do Presbitério atualizada com sucesso.');
+    },
+    onError: (err: Error) => setPresbMsg(err.message),
   });
 
   const saveMut = useMutation({
@@ -32,6 +69,7 @@ export function IgrejasAdminPage() {
         nomeIgreja,
         nomeJuventude,
         slug,
+        logoUrl: logoUrl || null,
         corPrimaria,
         cidade: cidade || undefined,
         bairro: bairro || undefined,
@@ -53,6 +91,7 @@ export function IgrejasAdminPage() {
       setNomeIgreja('');
       setNomeJuventude('');
       setSlug('');
+      setLogoUrl('');
       setCidade('');
       setBairro('');
       setError(null);
@@ -76,35 +115,165 @@ export function IgrejasAdminPage() {
     );
   }
 
+  async function handlePresbLogoUpload(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setPresbMsg(null);
+    setUploadingPresbLogo(true);
+    try {
+      const res = await uploadImagem(file, 'logos');
+      setPresbLogoUrl(res.data.url);
+    } catch (err) {
+      setPresbMsg(err instanceof Error ? err.message : 'Erro ao enviar logo.');
+    } finally {
+      setUploadingPresbLogo(false);
+      e.target.value = '';
+    }
+  }
+
+  async function handleIgrejaLogoUpload(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    setUploadingIgrejaLogo(true);
+    try {
+      const res = await uploadImagem(file, 'logos');
+      setLogoUrl(res.data.url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao enviar logo.');
+    } finally {
+      setUploadingIgrejaLogo(false);
+      e.target.value = '';
+    }
+  }
+
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
     saveMut.mutate();
   }
 
+  const resolvedPresbLogo = resolveAssetUrl(presbLogoUrl || null);
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+    <div className="space-y-4">
+      <div className="rounded-2xl bg-white p-4 sm:p-6 border border-slate-200 space-y-4">
+        <div className="flex items-center gap-2">
+          <ShieldCheck className="h-5 w-5 text-primary" />
+          <div>
+            <h2 className="text-base sm:text-lg font-semibold text-slate-900">
+              Identidade do Presbitério
+            </h2>
+            <p className="text-xs text-slate-500">
+              Logo oficial do Ministério de Jovens do Presbitério exibido na Visão Presbitério.
+            </p>
+          </div>
+        </div>
+
+        {presbMsg && (
+          <div className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-700">
+            {presbMsg}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center gap-4">
+          {resolvedPresbLogo ? (
+            <img
+              src={resolvedPresbLogo}
+              alt="Logo do Presbitério"
+              className="h-14 w-14 rounded-2xl object-cover border border-slate-200"
+            />
+          ) : (
+            <div className="h-14 w-14 rounded-2xl bg-primary text-white flex items-center justify-center font-bold text-sm">
+              PSP
+            </div>
+          )}
+
+          <div className="flex-1 min-w-[220px] space-y-2">
+            <label className="block text-xs font-medium text-slate-700">
+              Nome do Ministério do Presbitério
+            </label>
+            <input
+              type="text"
+              value={presbNomeMinisterio}
+              onChange={(e) => setPresbNomeMinisterio(e.target.value)}
+              className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700 cursor-pointer hover:bg-slate-50">
+              <Camera className="h-4 w-4" />
+              <span>{uploadingPresbLogo ? 'Enviando...' : 'Enviar Logo'}</span>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => void handlePresbLogoUpload(e)}
+                disabled={uploadingPresbLogo}
+                className="sr-only"
+              />
+            </label>
+            {presbLogoUrl && (
+              <button
+                type="button"
+                onClick={() => setPresbLogoUrl('')}
+                className="min-h-[44px] px-3 rounded-xl border border-red-200 text-xs font-medium text-red-700"
+              >
+                Remover
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={savePresbMut.isPending}
+              onClick={() => savePresbMut.mutate()}
+              className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium disabled:opacity-60"
+            >
+              {savePresbMut.isPending ? 'Salvando...' : 'Salvar Identidade'}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
       <div className="lg:col-span-2 rounded-2xl bg-white p-4 sm:p-6 border border-slate-200 space-y-3">
         <div className="flex items-center gap-2">
           <Building2 className="h-5 w-5 text-primary" />
-          <h2 className="text-lg font-semibold text-slate-900">Igrejas do Presbitério</h2>
+          <div>
+            <h2 className="text-lg font-semibold text-slate-900">Igrejas & Ministérios de Jovens</h2>
+            <p className="text-xs text-slate-500">Hierarquia: Igreja → Ministério de Jovens → Células</p>
+          </div>
         </div>
 
         <div className="divide-y divide-slate-100">
-          {(igrejasQuery.data?.data ?? []).map((ig) => (
+          {(igrejasQuery.data?.data ?? []).map((ig) => {
+            const igLogo = resolveAssetUrl(ig.logo_url);
+            return (
             <div key={ig.id} className="py-3 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-sm font-semibold text-slate-900">
-                  {ig.nome_igreja}{' '}
-                  {!ig.ativo && (
-                    <span className="ml-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">
-                      Inativa
-                    </span>
-                  )}
-                </p>
-                <p className="text-xs text-slate-500">
-                  {ig.nome_juventude} · /{ig.slug}
-                </p>
+              <div className="flex items-center gap-3 min-w-0">
+                {igLogo ? (
+                  <img
+                    src={igLogo}
+                    alt={ig.nome_juventude}
+                    className="h-10 w-10 rounded-xl object-cover border border-slate-200 shrink-0"
+                  />
+                ) : (
+                  <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold text-xs shrink-0">
+                    {ig.nome_juventude.slice(0, 3).toUpperCase()}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-slate-900 truncate">
+                    {ig.nome_igreja}{' '}
+                    {!ig.ativo && (
+                      <span className="ml-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">
+                        Inativa
+                      </span>
+                    )}
+                  </p>
+                  <p className="text-xs text-slate-500 truncate">
+                    Ministério: <strong className="text-slate-700">{ig.nome_juventude}</strong> · /{ig.slug}
+                  </p>
+                </div>
               </div>
               <div className="flex items-center gap-1">
                 <button
@@ -114,6 +283,7 @@ export function IgrejasAdminPage() {
                     setNomeIgreja(ig.nome_igreja);
                     setNomeJuventude(ig.nome_juventude);
                     setSlug(ig.slug);
+                    setLogoUrl(ig.logo_url ?? '');
                     setCorPrimaria(ig.cor_primaria || '#1E3A8A');
                     setCidade(ig.cidade ?? '');
                     setBairro(ig.bairro ?? '');
@@ -133,7 +303,8 @@ export function IgrejasAdminPage() {
                 </button>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
@@ -142,7 +313,7 @@ export function IgrejasAdminPage() {
         className="rounded-2xl bg-white p-4 sm:p-5 border border-slate-200 space-y-3 h-fit"
       >
         <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-1.5">
-          <Plus className="h-4 w-4" /> {editingId ? 'Editar Igreja' : 'Nova Igreja'}
+          <Plus className="h-4 w-4" /> {editingId ? 'Editar Igreja & Ministério' : 'Nova Igreja & Ministério'}
         </h3>
 
         {error && (
@@ -151,22 +322,62 @@ export function IgrejasAdminPage() {
           </div>
         )}
 
-        <input
-          type="text"
-          required
-          placeholder="Nome da Igreja"
-          value={nomeIgreja}
-          onChange={(e) => setNomeIgreja(e.target.value)}
-          className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm"
-        />
-        <input
-          type="text"
-          required
-          placeholder="Nome da Juventude"
-          value={nomeJuventude}
-          onChange={(e) => setNomeJuventude(e.target.value)}
-          className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm"
-        />
+        <div>
+          <label className="block text-xs font-medium text-slate-700 mb-1">Nome da Igreja *</label>
+          <input
+            type="text"
+            required
+            placeholder="Ex.: Igreja Presbiteriana Renovada..."
+            value={nomeIgreja}
+            onChange={(e) => setNomeIgreja(e.target.value)}
+            className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-slate-700 mb-1">
+            Nome do Ministério / Grupo de Jovens *
+          </label>
+          <input
+            type="text"
+            required
+            placeholder="Ex.: GAAJ"
+            value={nomeJuventude}
+            onChange={(e) => setNomeJuventude(e.target.value)}
+            className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-slate-700 mb-1">Logo do Ministério</label>
+          <div className="flex items-center gap-2">
+            {resolveAssetUrl(logoUrl || null) && (
+              <img
+                src={resolveAssetUrl(logoUrl)!}
+                alt="Logo"
+                className="h-11 w-11 rounded-xl object-cover border border-slate-200"
+              />
+            )}
+            <label className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 text-xs font-medium text-slate-700 cursor-pointer hover:bg-slate-50">
+              <Camera className="h-4 w-4" />
+              <span>{uploadingIgrejaLogo ? 'Enviando...' : 'Upload Logo'}</span>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => void handleIgrejaLogoUpload(e)}
+                disabled={uploadingIgrejaLogo}
+                className="sr-only"
+              />
+            </label>
+            {logoUrl && (
+              <button
+                type="button"
+                onClick={() => setLogoUrl('')}
+                className="min-h-[44px] px-2.5 rounded-xl border border-red-200 text-xs text-red-700"
+              >
+                Remover
+              </button>
+            )}
+          </div>
+        </div>
         <input
           type="text"
           required
@@ -210,6 +421,7 @@ export function IgrejasAdminPage() {
                 setNomeIgreja('');
                 setNomeJuventude('');
                 setSlug('');
+                setLogoUrl('');
               }}
               className="min-h-[44px] flex-1 rounded-xl border border-slate-200 text-sm"
             >
@@ -225,6 +437,7 @@ export function IgrejasAdminPage() {
           </button>
         </div>
       </form>
+      </div>
     </div>
   );
 }

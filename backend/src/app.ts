@@ -7,7 +7,12 @@ import { env } from './config/env';
 import { checkDatabaseConnection } from './config/database';
 import { errorHandler } from './shared/errors/AppError';
 import { authRouter } from './modules/auth/auth.routes';
-import { auditLogsRouter, igrejasRouter, publicCoreRouter } from './modules/core/core.routes';
+import {
+  auditLogsRouter,
+  igrejasRouter,
+  presbiterioRouter,
+  publicCoreRouter,
+} from './modules/core/core.routes';
 import { notificacoesRouter } from './modules/notificacoes/notificacao.routes';
 import { pessoasRouter, publicPessoasRouter } from './modules/pessoas/pessoas.routes';
 import { celulaCategoriasRouter, celulasRouter } from './modules/grupos/grupos.routes';
@@ -82,6 +87,7 @@ app.use('/api/v1/public', publicAgendaRouter);
 app.use('/api/v1/auth', authRouter);
 app.use('/api/v1/uploads', uploadsRouter);
 app.use('/api/v1/igrejas', igrejasRouter);
+app.use('/api/v1/presbiterio', presbiterioRouter);
 app.use('/api/v1/audit-logs', auditLogsRouter);
 app.use('/api/v1/notificacoes', notificacoesRouter);
 app.use('/api/v1/pessoas', pessoasRouter);

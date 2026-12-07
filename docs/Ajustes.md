@@ -19,7 +19,7 @@ Este documento consolida os ajustes evolutivos do **Sistema Jovens PSP**. As Fas
 | **Fase A6** | Testes Automatizados e Validação Ponta a Ponta (`T01` a `T20`) | **Concluída** | Suíte completa cobrindo Login/Resend, RBAC, Igrejas, Células, CRUD completo, `typecheck` e builds de produção | Fases A7–A9 |
 | **Fase A10** | Seed Limpo, Cadastro Flexível de Pessoas, Múltiplos Líderes em Células e Isolamento Financeiro Estrito | **Concluída** | Remoção das 13 igrejas fixas do `db:seed`, 4 categorias (`Pastor`, `Líder`, `Membro`, `Tesoureiro`), remoção da obrigatoriedade de célula em `/pessoas/novo`, múltiplos líderes filtrados por igreja em `/celulas/nova` e bloqueio total do `ADMIN_GLOBAL` no Financeiro | Fases A6–A9 |
 | **Fase A11** | Ciclo de Vida de Pessoas (Desativar vs. Excluir), Upload de Imagens, Foto de Perfil e Transferência entre Células | **Concluída** | `A11.1` (Hard delete seguro de pessoas + transferência entre células), `A11.2` (Upload seguro de imagens `/uploads`), `A11.3` (UI Desativar/Reativar/Excluir com confirmação reforçada, `UserAvatar` e transferência entre células) | Fase A10 |
-| **Fase A12** | Separação Igreja vs. Ministério/Grupo de Jovens (`/igrejas`) e Branding Contextual no Cabeçalho | **Pendente** | `A12.1` (Migration `009` com `presbiterios.logo_url` + endpoints de branding), `A12.2` (UI `/igrejas` com hierarquia Igreja → Ministério → Células + upload de logos), `A12.3` (Cabeçalho contextual em `AppShell.tsx` / `TenantThemeContext.tsx` para `ADMIN_GLOBAL`, `ADMIN_LOCAL` e `LIDER_CELULA`) | Fase A11 |
+| **Fase A12** | Separação Igreja vs. Ministério/Grupo de Jovens (`/igrejas`) e Branding Contextual no Cabeçalho | **Concluída** | `A12.1` (Migration `009` com `presbiterios.logo_url` + endpoints de branding), `A12.2` (UI `/igrejas` com hierarquia Igreja → Ministério → Células + upload de logos), `A12.3` (Cabeçalho contextual em `AppShell.tsx` / `TenantThemeContext.tsx` para `ADMIN_GLOBAL`, `ADMIN_LOCAL` e `LIDER_CELULA`) | Fase A11 |
 | **Fase A13** | Testes Automatizados e Validação Final (`T26` a `T33`) | **Pendente** | `A13.1` (Testes Backend: hard delete + liberação de CPF, transferência entre células, upload MIME/tamanho, branding RBAC e regressão Financeiro `403`), `A13.2` (Testes Frontend `AppShell`/`UserAvatar`/modal de exclusão + `typecheck` e builds de produção) | Fases A11 e A12 |
 
 ## Checklist de Acompanhamento
@@ -38,10 +38,10 @@ Este documento consolida os ajustes evolutivos do **Sistema Jovens PSP**. As Fas
   - [x] **A11.1** — Backend: Exclusão Definitiva Segura (`DELETE /api/v1/pessoas/:id`), CPF em Inativos e Transferência entre Células (`POST /api/v1/pessoas/:id/transferir-celula`)
   - [x] **A11.2** — Backend: Upload Seguro de Imagens (`POST /api/v1/uploads/imagem`) e Static Serving (`/uploads`)
   - [x] **A11.3** — Frontend: Desativar/Reativar vs. Excluir Definitivamente, `UserAvatar` e Transferência entre Células
-- [ ] **Fase A12** — Separação Igreja vs. Ministério/Grupo de Jovens e Branding Contextual no Cabeçalho
-  - [ ] **A12.1** — Migration `009` & Backend: Logo do Presbitério (`presbiterios.logo_url`) e Endpoints de Branding
-  - [ ] **A12.2** — Frontend: Separação Clara em `/igrejas` (`Igreja → Ministério de Jovens → Células`) + Upload de Logos
-  - [ ] **A12.3** — Frontend: Cabeçalho Contextual por Perfil (`AppShell.tsx` & `TenantThemeContext.tsx`)
+- [x] **Fase A12** — Separação Igreja vs. Ministério/Grupo de Jovens e Branding Contextual no Cabeçalho *(Concluída)*
+  - [x] **A12.1** — Migration `009` & Backend: Logo do Presbitério (`presbiterios.logo_url`) e Endpoints de Branding
+  - [x] **A12.2** — Frontend: Separação Clara em `/igrejas` (`Igreja → Ministério de Jovens → Células`) + Upload de Logos
+  - [x] **A12.3** — Frontend: Cabeçalho Contextual por Perfil (`AppShell.tsx` & `TenantThemeContext.tsx`)
 - [ ] **Fase A13** — Testes Automatizados e Validação Final (`T26` a `T33`)
   - [ ] **A13.1** — Testes Backend (`T26`–`T30`) e Regressão Multi-Tenant / Financeiro
   - [ ] **A13.2** — Testes Frontend (`T31`–`T33`), `typecheck` e Builds de Produção

@@ -7,6 +7,7 @@ import {
   AuditLogsQuery,
   CreateIgrejaInput,
   UpdateIgrejaInput,
+  UpdatePresbiterioBrandingInput,
 } from './core.schemas';
 
 export async function getManifest(igrejaSlug?: string) {
@@ -220,4 +221,50 @@ export async function listAuditLogs(req: Request, query: AuditLogsQuery) {
   const isGlobal = req.activeRoles?.includes('ADMIN_GLOBAL');
   const forcedIgrejaId = isGlobal ? null : (req.tenantIgrejaId ?? null);
   return coreRepo.listAuditLogs(query, forcedIgrejaId);
+}
+
+export async function getPresbiterioBranding(req: Request) {
+  const branding = await coreRepo.getPresbiterioBranding(req.presbiterioId ?? null);
+  if (!branding) {
+    throw new AppError(404, 'Presbitério não encontrado.', 'NOT_FOUND');
+  }
+  return {
+    ...branding,
+    nomeMinisterio: branding.nome_ministerio,
+    logoUrl: branding.logo_url,
+  };
+}
+
+export async function updatePresbiterioBranding(
+  req: Request,
+  input: UpdatePresbiterioBrandingInput
+) {
+  const presbiterioId = req.presbiterioId ?? (await coreRepo.getDefaultPresbiterioId());
+  if (!presbiterioId) {
+    throw new AppError(404, 'Presbitério não encontrado.', 'NOT_FOUND');
+  }
+
+  const before = await coreRepo.getPresbiterioBranding(presbiterioId);
+  const updated = await coreRepo.updatePresbiterioBranding(presbiterioId, input);
+  if (!updated) {
+    throw new AppError(404, 'Presbitério não encontrado.', 'NOT_FOUND');
+  }
+
+  await recordAuditLog({
+    usuario_id: req.user!.id,
+    presbiterio_id: presbiterioId,
+    igreja_id: null,
+    entidade: 'presbiterios',
+    entidade_id: presbiterioId,
+    acao: 'UPDATE',
+    dados_anteriores: before,
+    dados_novos: updated,
+    ip_address: req.ip ?? null,
+  });
+
+  return {
+    ...updated,
+    nomeMinisterio: updated.nome_ministerio,
+    logoUrl: updated.logo_url,
+  };
 }

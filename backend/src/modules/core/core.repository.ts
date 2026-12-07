@@ -4,7 +4,16 @@ import {
   AuditLogsQuery,
   CreateIgrejaInput,
   UpdateIgrejaInput,
+  UpdatePresbiterioBrandingInput,
 } from './core.schemas';
+
+export interface PresbiterioBrandingRow {
+  id: string;
+  nome: string;
+  sigla: string;
+  nome_ministerio: string;
+  logo_url: string | null;
+}
 
 export interface IgrejaRow {
   id: string;
@@ -81,6 +90,54 @@ export async function softDeleteIgreja(id: string): Promise<IgrejaRow | null> {
 export async function getDefaultPresbiterioId(): Promise<string | null> {
   const res = await pool.query<{ id: string }>(`SELECT id FROM presbiterios LIMIT 1`);
   return res.rows[0]?.id ?? null;
+}
+
+export async function getPresbiterioBranding(
+  presbiterioId?: string | null
+): Promise<PresbiterioBrandingRow | null> {
+  const res = presbiterioId
+    ? await pool.query<PresbiterioBrandingRow>(
+        `SELECT id, nome, sigla, nome_ministerio, logo_url FROM presbiterios WHERE id = $1 LIMIT 1`,
+        [presbiterioId]
+      )
+    : await pool.query<PresbiterioBrandingRow>(
+        `SELECT id, nome, sigla, nome_ministerio, logo_url FROM presbiterios LIMIT 1`
+      );
+  return res.rows[0] ?? null;
+}
+
+export async function updatePresbiterioBranding(
+  presbiterioId: string,
+  input: UpdatePresbiterioBrandingInput
+): Promise<PresbiterioBrandingRow | null> {
+  const fields: string[] = [];
+  const values: unknown[] = [];
+  let idx = 1;
+
+  if (input.nome_ministerio !== undefined) {
+    fields.push(`nome_ministerio = $${idx++}`);
+    values.push(input.nome_ministerio);
+  }
+  if (input.logo_url !== undefined) {
+    fields.push(`logo_url = $${idx++}`);
+    values.push(input.logo_url);
+  }
+
+  if (fields.length === 0) {
+    return getPresbiterioBranding(presbiterioId);
+  }
+
+  fields.push(`updated_at = NOW()`);
+  values.push(presbiterioId);
+
+  const res = await pool.query<PresbiterioBrandingRow>(
+    `UPDATE presbiterios
+     SET ${fields.join(', ')}
+     WHERE id = $${idx}
+     RETURNING id, nome, sigla, nome_ministerio, logo_url`,
+    values
+  );
+  return res.rows[0] ?? null;
 }
 
 export async function createIgreja(

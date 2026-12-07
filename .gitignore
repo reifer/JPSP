@@ -8,3 +8,5 @@ coverage/
 backend/dist/
 frontend/dist/
 frontend/dev-dist/
+backend/uploads/
+uploads/

@@ -10,6 +10,7 @@ import {
   BatchPessoasInput,
   CreatePessoaInput,
   ListPessoasQuery,
+  TransferirCelulaInput,
   UpdatePessoaInput,
 } from '../schemas/pessoa.schemas';
 
@@ -209,6 +210,14 @@ export async function createPessoa(req: Request, input: CreatePessoaInput) {
   if (input.cpf) {
     const existingCpf = await pessoaRepo.findPessoaByCpfGlobal(input.cpf);
     if (existingCpf) {
+      if (existingCpf.status === 'INATIVO' || existingCpf.deleted_at !== null) {
+        throw new AppError(
+          409,
+          `CPF pertence a um cadastro inativo/arquivado (${existingCpf.igreja_nome}). Reative o cadastro existente ou exclua-o definitivamente para reutilizar o CPF.`,
+          'CPF_INATIVO_EXISTENTE',
+          { existingPessoaId: existingCpf.id, existingIgrejaNome: existingCpf.igreja_nome }
+        );
+      }
       throw new AppError(
         409,
         `CPF já cadastrado no presbitério (${existingCpf.igreja_nome}). Utilize o fluxo de transferência.`,
@@ -419,6 +428,190 @@ export async function arquivarPessoa(req: Request, id: string, arquivar: boolean
   });
 
   return sanitizePessoaForRole(updated, req);
+}
+
+export async function updateStatusPessoa(req: Request, id: string, status: 'ATIVO' | 'INATIVO') {
+  const before = await pessoaRepo.findPessoaById(id);
+  if (!before) {
+    throw new AppError(404, 'Pessoa não encontrada.', 'NOT_FOUND');
+  }
+  const isGlobal = req.activeRoles?.includes('ADMIN_GLOBAL');
+  if (!isGlobal && before.igreja_id !== req.tenantIgrejaId) {
+    throw new AppError(403, 'Acesso negado a pessoa de outra igreja.', 'FORBIDDEN_TENANT');
+  }
+
+  const arquivar = status === 'INATIVO';
+  const updated = await withTransaction(async (client) => {
+    const p = await pessoaRepo.archiveOrRestorePessoa(client, id, arquivar);
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: req.presbiterioId ?? null,
+        igreja_id: before.igreja_id,
+        entidade: 'pessoas',
+        entidade_id: id,
+        acao: arquivar ? 'DEACTIVATE' : 'REACTIVATE',
+        dados_anteriores: before,
+        dados_novos: p,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+    return p!;
+  });
+
+  return sanitizePessoaForRole(updated, req);
+}
+
+export async function hardDeletePessoa(req: Request, id: string) {
+  const before = await pessoaRepo.findPessoaById(id);
+  if (!before) {
+    throw new AppError(404, 'Pessoa não encontrada.', 'NOT_FOUND');
+  }
+  const isGlobal = req.activeRoles?.includes('ADMIN_GLOBAL');
+  if (!isGlobal && before.igreja_id !== req.tenantIgrejaId) {
+    throw new AppError(403, 'Acesso negado a pessoa de outra igreja.', 'FORBIDDEN_TENANT');
+  }
+  if (req.user?.pessoa_id === id) {
+    throw new AppError(400, 'Não é permitido excluir o seu próprio cadastro.', 'SELF_DELETE_FORBIDDEN');
+  }
+
+  await withTransaction(async (client) => {
+    const isLast = await pessoaRepo.isLastActiveAdminGlobal(client, id);
+    if (isLast) {
+      throw new AppError(
+        400,
+        'Não é possível excluir o último ADMIN_GLOBAL ativo do sistema.',
+        'LAST_ADMIN_GLOBAL_FORBIDDEN'
+      );
+    }
+
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: req.presbiterioId ?? null,
+        igreja_id: before.igreja_id,
+        entidade: 'pessoas',
+        entidade_id: id,
+        acao: 'HARD_DELETE',
+        dados_anteriores: before,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+
+    await pessoaRepo.hardDeletePessoa(client, id);
+  });
+
+  return { deleted: true, id };
+}
+
+export async function transferirCelula(
+  req: Request,
+  pessoaId: string,
+  input: TransferirCelulaInput
+) {
+  const pessoa = await pessoaRepo.findPessoaById(pessoaId);
+  if (!pessoa || pessoa.deleted_at !== null) {
+    throw new AppError(404, 'Pessoa não encontrada ou inativa.', 'NOT_FOUND');
+  }
+
+  const isGlobal = req.activeRoles?.includes('ADMIN_GLOBAL');
+  if (!isGlobal && pessoa.igreja_id !== req.tenantIgrejaId) {
+    throw new AppError(403, 'Acesso negado a pessoa de outra igreja.', 'FORBIDDEN_TENANT');
+  }
+
+  if (isLiderCelulaOnly(req)) {
+    const inCelula = await pessoaRepo.isPessoaInCelulas(pessoaId, req.allowedCelulaIds ?? []);
+    if (!inCelula) {
+      throw new AppError(403, 'Pessoa não pertence às suas células.', 'FORBIDDEN_CELULA');
+    }
+  }
+
+  const celulaRes = await pool.query<{ id: string; igreja_id: string; nome: string }>(
+    `SELECT id, igreja_id, nome FROM celulas WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
+    [input.celula_destino_id]
+  );
+  const celulaDestino = celulaRes.rows[0];
+  if (!celulaDestino) {
+    throw new AppError(404, 'Célula de destino não encontrada.', 'NOT_FOUND');
+  }
+
+  if (!pessoa.igreja_id || celulaDestino.igreja_id !== pessoa.igreja_id) {
+    throw new AppError(
+      403,
+      'A célula de destino deve pertencer à mesma igreja da pessoa.',
+      'CROSS_TENANT_FORBIDDEN'
+    );
+  }
+
+  await withTransaction(async (client) => {
+    const prevRes = await client.query<{ celula_id: string; funcao: string }>(
+      `SELECT celula_id, funcao::text AS funcao
+       FROM celula_membros
+       WHERE pessoa_id = $1 AND ativo = TRUE`,
+      [pessoaId]
+    );
+
+    await client.query(
+      `UPDATE celula_membros
+       SET ativo = FALSE, data_saida = CURRENT_DATE
+       WHERE pessoa_id = $1 AND ativo = TRUE AND celula_id <> $2`,
+      [pessoaId, celulaDestino.id]
+    );
+
+    const existingDest = await client.query<{ id: string }>(
+      `SELECT id FROM celula_membros WHERE pessoa_id = $1 AND celula_id = $2 LIMIT 1`,
+      [pessoaId, celulaDestino.id]
+    );
+
+    if (existingDest.rows[0]) {
+      await client.query(
+        `UPDATE celula_membros
+         SET ativo = TRUE, funcao = $2::funcao_celula_enum, data_entrada = CURRENT_DATE, data_saida = NULL
+         WHERE id = $1`,
+        [existingDest.rows[0].id, input.funcao]
+      );
+    } else {
+      await client.query(
+        `INSERT INTO celula_membros (igreja_id, celula_id, pessoa_id, funcao, data_entrada, ativo)
+         VALUES ($1, $2, $3, $4::funcao_celula_enum, CURRENT_DATE, TRUE)`,
+        [pessoa.igreja_id, celulaDestino.id, pessoaId, input.funcao]
+      );
+    }
+
+    await client.query(
+      `UPDATE pessoas SET sem_celula = FALSE, updated_at = NOW() WHERE id = $1`,
+      [pessoaId]
+    );
+
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: req.presbiterioId ?? null,
+        igreja_id: pessoa.igreja_id,
+        entidade: 'pessoas',
+        entidade_id: pessoaId,
+        acao: 'TRANSFER_CELL',
+        dados_anteriores: { celulas_ativas: prevRes.rows },
+        dados_novos: {
+          celula_destino_id: celulaDestino.id,
+          celula_destino_nome: celulaDestino.nome,
+          funcao: input.funcao,
+          motivo: input.motivo ?? null,
+        },
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+  });
+
+  return {
+    pessoa_id: pessoaId,
+    celula_destino_id: celulaDestino.id,
+    celula_destino_nome: celulaDestino.nome,
+    funcao: input.funcao,
+  };
 }
 
 export async function batchPessoas(req: Request, input: BatchPessoasInput) {

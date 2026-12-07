@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarCheck, MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowRightLeft, CalendarCheck, MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
+import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useAuth } from '../../contexts/AuthContext';
 import { listPessoas } from '../pessoas/pessoasApi';
+import { TransferirCelulaModal } from '../pessoas/TransferirCelulaModal';
 import { CelulaChamadaDrawer } from './CelulaChamadaDrawer';
 import {
   addMembroCelula,
@@ -24,6 +26,7 @@ export function CelulaDetailPage() {
   const [chamadaOpen, setChamadaOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<CelulaMembroItem | null>(null);
+  const [transferTarget, setTransferTarget] = useState<CelulaMembroItem | null>(null);
   const [pessoaQuery, setPessoaQuery] = useState('');
   const [pessoaId, setPessoaId] = useState('');
   const [funcao, setFuncao] = useState('MEMBRO');
@@ -198,14 +201,28 @@ export function CelulaDetailPage() {
           <div className="rounded-2xl bg-white border border-slate-200 divide-y divide-slate-100">
             {celula.membros.map((m) => (
               <div key={m.id} className="p-4 flex items-center justify-between gap-2">
-                <div>
-                  <p className="font-medium text-slate-900">{m.nome_completo}</p>
-                  <p className="text-xs text-slate-500">{m.telefone ?? 'Sem telefone'}</p>
+                <div className="flex items-center gap-3 min-w-0">
+                  <UserAvatar nome={m.nome_completo} fotoUrl={m.foto_url} size="sm" />
+                  <div className="min-w-0">
+                    <p className="font-medium text-slate-900 truncate">{m.nome_completo}</p>
+                    <p className="text-xs text-slate-500">{m.telefone ?? 'Sem telefone'}</p>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
                     {m.funcao}
                   </span>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => setTransferTarget(m)}
+                      className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-slate-300 text-slate-700"
+                      aria-label={`Transferir ${m.nome_completo} de célula`}
+                      title="Transferir de Célula"
+                    >
+                      <ArrowRightLeft className="h-4 w-4" />
+                    </button>
+                  )}
                   {canArchive && (
                     <button
                       type="button"
@@ -277,6 +294,17 @@ export function CelulaDetailPage() {
         onCancel={() => setRemoveTarget(null)}
         onConfirm={() => removeTarget && removeMembroMut.mutate(removeTarget.id)}
       />
+
+      {transferTarget && (
+        <TransferirCelulaModal
+          open={Boolean(transferTarget)}
+          pessoaId={transferTarget.pessoa_id}
+          pessoaNome={transferTarget.nome_completo}
+          igrejaId={celula.igreja_id}
+          celulaAtualId={celula.id}
+          onClose={() => setTransferTarget(null)}
+        />
+      )}
     </div>
   );
 }

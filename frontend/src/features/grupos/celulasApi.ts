@@ -26,6 +26,7 @@ export interface CelulaMembroItem {
   id: string;
   pessoa_id: string;
   nome_completo: string;
+  foto_url?: string | null;
   telefone: string | null;
   funcao: 'LIDER' | 'CO_LIDER' | 'ANFITRIAO' | 'MEMBRO' | 'VISITANTE';
 }

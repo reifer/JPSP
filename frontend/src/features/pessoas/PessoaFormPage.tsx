@@ -1,11 +1,12 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { ChangeEvent, FormEvent, useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRightLeft, Save } from 'lucide-react';
+import { ArrowLeft, Camera, Save, Trash2 } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useAuth } from '../../contexts/AuthContext';
-import { apiFetch } from '../../lib/api-client';
+import { apiFetch, uploadImagem } from '../../lib/api-client';
 import { IgrejaResumo } from '../../types/auth';
-import { createPessoa, getPessoa, transferirPessoa, updatePessoa } from './pessoasApi';
+import { createPessoa, getPessoa, updatePessoa } from './pessoasApi';
 
 export function PessoaFormPage() {
   const { id } = useParams();
@@ -42,6 +43,7 @@ export function PessoaFormPage() {
   const [celulaSelection, setCelulaSelection] = useState<string>('');
 
   const [form, setForm] = useState({
+    foto_url: '',
     nome_completo: '',
     nome_social: '',
     cpf: '',
@@ -61,9 +63,7 @@ export function PessoaFormPage() {
     lgpd_consent: true,
   });
   const [notesTab, setNotesTab] = useState<'public' | 'private'>('public');
-  const [transferOpen, setTransferOpen] = useState(false);
-  const [transferDest, setTransferDest] = useState('');
-  const [transferMotivo, setTransferMotivo] = useState('');
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const { data: pessoaData } = useQuery({
@@ -75,14 +75,17 @@ export function PessoaFormPage() {
   const { data: igrejasData } = useQuery({
     queryKey: ['core', 'igrejas'],
     queryFn: () => apiFetch<{ data: IgrejaResumo[] }>('/igrejas?ativo=true'),
-    enabled: transferOpen || (isGlobalAdmin && !isEdit),
+    enabled: isGlobalAdmin && !isEdit,
   });
 
   const effectiveIgrejaId = isGlobalAdmin ? igrejaId : (contextoAtivo?.igreja_id ?? '');
 
   const { data: celulasData } = useQuery({
     queryKey: ['celulas', 'select', effectiveIgrejaId],
-    queryFn: () => apiFetch<{ data: Array<{ id: string; nome: string }> }>('/celulas'),
+    queryFn: () =>
+      apiFetch<{ data: Array<{ id: string; nome: string }> }>(
+        `/celulas?igrejaId=${effectiveIgrejaId}&per_page=100`
+      ),
     enabled: !isEdit && Boolean(effectiveIgrejaId),
   });
 
@@ -90,6 +93,7 @@ export function PessoaFormPage() {
     if (pessoaData?.data) {
       const p = pessoaData.data;
       setForm({
+        foto_url: p.foto_url ?? '',
         nome_completo: p.nome_completo ?? '',
         nome_social: p.nome_social ?? '',
         cpf: p.cpf ?? '',
@@ -141,6 +145,7 @@ export function PessoaFormPage() {
     mutationFn: () => {
       const payload: Record<string, unknown> = {
         ...form,
+        foto_url: form.foto_url || null,
         cpf: form.cpf || null,
         email: form.email || null,
         telefone: form.telefone || null,
@@ -168,15 +173,21 @@ export function PessoaFormPage() {
     onError: (err: Error) => setError(err.message),
   });
 
-  const transferMut = useMutation({
-    mutationFn: () =>
-      transferirPessoa(id!, { igreja_destino_id: transferDest, motivo: transferMotivo }),
-    onSuccess: () => {
-      setTransferOpen(false);
-      void queryClient.invalidateQueries({ queryKey: ['pessoas'] });
-      navigate('/pessoas');
-    },
-  });
+  async function handlePhotoChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    setUploadingPhoto(true);
+    try {
+      const res = await uploadImagem(file, 'avatars');
+      setForm((prev) => ({ ...prev, foto_url: res.data.url }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao enviar foto.');
+    } finally {
+      setUploadingPhoto(false);
+      e.target.value = '';
+    }
+  }
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -196,16 +207,6 @@ export function PessoaFormPage() {
         <h2 className="text-lg font-semibold text-slate-900">
           {isEdit ? 'Editar Pessoa' : 'Nova Pessoa'}
         </h2>
-        {isEdit && canSeePrivate && (
-          <button
-            type="button"
-            onClick={() => setTransferOpen(true)}
-            className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700"
-          >
-            <ArrowRightLeft className="h-4 w-4" />
-            Transferir Igreja
-          </button>
-        )}
       </div>
 
       {error && (
@@ -213,6 +214,40 @@ export function PessoaFormPage() {
           {error}
         </div>
       )}
+
+      <div className="rounded-2xl bg-white p-5 border border-slate-200 flex flex-wrap items-center gap-4">
+        <UserAvatar
+          nome={form.nome_completo || 'Nova Pessoa'}
+          fotoUrl={form.foto_url || null}
+          size="lg"
+        />
+        <div className="space-y-2">
+          <p className="text-sm font-medium text-slate-800">Foto de Perfil</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700 cursor-pointer hover:bg-slate-50">
+              <Camera className="h-4 w-4" />
+              <span>{uploadingPhoto ? 'Enviando...' : 'Escolher Foto'}</span>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => void handlePhotoChange(e)}
+                disabled={uploadingPhoto}
+                className="sr-only"
+              />
+            </label>
+            {form.foto_url && (
+              <button
+                type="button"
+                onClick={() => setForm((prev) => ({ ...prev, foto_url: '' }))}
+                className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-red-200 px-3 text-sm font-medium text-red-700"
+              >
+                <Trash2 className="h-4 w-4" /> Remover
+              </button>
+            )}
+          </div>
+          <p className="text-xs text-slate-500">JPEG, PNG ou WebP até 2 MB.</p>
+        </div>
+      </div>
 
       <div className="rounded-2xl bg-white p-5 border border-slate-200 grid grid-cols-1 md:grid-cols-2 gap-4">
         {!isEdit && (
@@ -261,7 +296,7 @@ export function PessoaFormPage() {
 
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">
-                Célula / Grupo {(categoriaPessoa === 'MEMBRO' || perfilAcesso === 'MEMBRO' || isLiderCelula) ? '*' : ''}
+                Célula / Grupo (Opcional)
               </label>
               <select
                 value={celulaSelection}
@@ -442,50 +477,6 @@ export function PessoaFormPage() {
           <Save className="h-4 w-4" /> {saveMut.isPending ? 'Salvando...' : 'Salvar'}
         </button>
       </div>
-
-      {transferOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-5 space-y-4">
-            <h3 className="font-semibold text-slate-900">Transferir para outra Igreja</h3>
-            <select
-              value={transferDest}
-              onChange={(e) => setTransferDest(e.target.value)}
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-            >
-              <option value="">Selecione a igreja destino</option>
-              {(igrejasData?.data ?? []).map((ig) => (
-                <option key={ig.id} value={ig.id}>
-                  {ig.nome_juventude}
-                </option>
-              ))}
-            </select>
-            <textarea
-              rows={3}
-              value={transferMotivo}
-              onChange={(e) => setTransferMotivo(e.target.value)}
-              placeholder="Motivo da transferência (mínimo 5 caracteres)..."
-              className="w-full rounded-xl border border-slate-300 p-3 text-sm"
-            />
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setTransferOpen(false)}
-                className="min-h-[44px] px-4 rounded-xl border border-slate-300 text-sm"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={!transferDest || transferMotivo.length < 5}
-                onClick={() => transferMut.mutate()}
-                className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium"
-              >
-                Confirmar Transferência
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </form>
   );
 }

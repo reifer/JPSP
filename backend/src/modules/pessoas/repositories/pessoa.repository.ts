@@ -240,11 +240,11 @@ export async function findPessoaById(id: string): Promise<PessoaRow | null> {
   const res = await pool.query<PessoaRow>(
     `SELECT
        p.*,
-       il.nome_juventude AS igreja_nome,
+       COALESCE(il.nome_juventude, 'Presbitério') AS igreja_nome,
        EXTRACT(YEAR FROM AGE(p.data_nascimento))::int AS idade,
        ${FAIXA_ETARIA_SQL} AS faixa_etaria
      FROM pessoas p
-     INNER JOIN igrejas_locais il ON il.id = p.igreja_id
+     LEFT JOIN igrejas_locais il ON il.id = p.igreja_id
      WHERE p.id = $1
      LIMIT 1`,
     [id]
@@ -264,11 +264,24 @@ export async function isPessoaInCelulas(pessoaId: string, celulaIds: string[]): 
 export async function findPessoaByCpfGlobal(
   cpf: string,
   excludePessoaId?: string
-): Promise<{ id: string; igreja_id: string; igreja_nome: string } | null> {
-  const res = await pool.query<{ id: string; igreja_id: string; igreja_nome: string }>(
-    `SELECT p.id, p.igreja_id, il.nome_juventude AS igreja_nome
+): Promise<{
+  id: string;
+  igreja_id: string | null;
+  igreja_nome: string;
+  status: string;
+  deleted_at: Date | null;
+} | null> {
+  const res = await pool.query<{
+    id: string;
+    igreja_id: string | null;
+    igreja_nome: string;
+    status: string;
+    deleted_at: Date | null;
+  }>(
+    `SELECT p.id, p.igreja_id, COALESCE(il.nome_juventude, 'Presbitério') AS igreja_nome,
+            p.status::text AS status, p.deleted_at
      FROM pessoas p
-     INNER JOIN igrejas_locais il ON il.id = p.igreja_id
+     LEFT JOIN igrejas_locais il ON il.id = p.igreja_id
      WHERE p.cpf = $1 AND ($2::uuid IS NULL OR p.id <> $2)
      LIMIT 1`,
     [cpf, excludePessoaId ?? null]
@@ -424,6 +437,39 @@ export async function archiveOrRestorePessoa(
   }
 
   return res.rows[0] ?? null;
+}
+
+export async function isLastActiveAdminGlobal(client: PoolClient, pessoaId: string): Promise<boolean> {
+  const targetRes = await client.query<{ is_global: boolean }>(
+    `SELECT EXISTS (
+       SELECT 1
+       FROM usuarios u
+       INNER JOIN usuario_papeis up ON up.usuario_id = u.id AND up.ativo = TRUE
+       INNER JOIN papeis pa ON pa.id = up.papel_id AND pa.codigo = 'ADMIN_GLOBAL'
+       WHERE u.pessoa_id = $1 AND u.ativo = TRUE
+     ) AS is_global`,
+    [pessoaId]
+  );
+  if (!targetRes.rows[0]?.is_global) return false;
+
+  const othersRes = await client.query<{ total: string }>(
+    `SELECT COUNT(DISTINCT u.id)::text AS total
+     FROM usuarios u
+     INNER JOIN usuario_papeis up ON up.usuario_id = u.id AND up.ativo = TRUE
+     INNER JOIN papeis pa ON pa.id = up.papel_id AND pa.codigo = 'ADMIN_GLOBAL'
+     WHERE u.ativo = TRUE AND u.pessoa_id <> $1`,
+    [pessoaId]
+  );
+  return Number(othersRes.rows[0]?.total ?? '0') === 0;
+}
+
+export async function hardDeletePessoa(client: PoolClient, id: string): Promise<void> {
+  // 1. Remover usuário vinculado (ON DELETE RESTRICT em usuarios.pessoa_id; cascateia usuario_papeis, push e notificações)
+  await client.query(`DELETE FROM usuarios WHERE pessoa_id = $1`, [id]);
+  // 2. Remover histórico de transferências entre igrejas (ON DELETE RESTRICT em pessoa_transferencias.pessoa_id)
+  await client.query(`DELETE FROM pessoa_transferencias WHERE pessoa_id = $1`, [id]);
+  // 3. Remover pessoa (cascateia vínculos/células/presenças/ensino; preserva financeiro_transacoes via ON DELETE SET NULL)
+  await client.query(`DELETE FROM pessoas WHERE id = $1`, [id]);
 }
 
 export async function listAniversariantes(params: {

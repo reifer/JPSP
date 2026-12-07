@@ -112,6 +112,32 @@ export function arquivarPessoa(id: string, arquivar: boolean) {
   });
 }
 
+export function updateStatusPessoa(id: string, status: 'ATIVO' | 'INATIVO') {
+  return apiFetch<{ data: PessoaItem }>(`/pessoas/${id}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  });
+}
+
+export function hardDeletePessoa(id: string) {
+  return apiFetch<{ data: { deleted: boolean; id: string } }>(`/pessoas/${id}`, {
+    method: 'DELETE',
+  });
+}
+
+export function transferirCelula(
+  id: string,
+  body: { celula_destino_id: string; funcao?: string; motivo?: string }
+) {
+  return apiFetch<{ data: { pessoa_id: string; celula_destino_id: string; celula_destino_nome: string } }>(
+    `/pessoas/${id}/transferir-celula`,
+    {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }
+  );
+}
+
 export function transferirPessoa(id: string, body: { igreja_destino_id: string; motivo: string }) {
   return apiFetch<{ data: unknown }>(`/pessoas/${id}/transferir`, {
     method: 'POST',

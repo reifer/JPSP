@@ -1,15 +1,27 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, ArrowLeft, Pencil } from 'lucide-react';
+import { Archive, ArrowLeft, ArrowRightLeft, Pencil, Trash2 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
-import { arquivarPessoa, getPessoa } from './pessoasApi';
+import { UserAvatar } from '../../components/ui/UserAvatar';
+import { useAuth } from '../../contexts/AuthContext';
+import { getPessoa, hardDeletePessoa, updateStatusPessoa } from './pessoasApi';
+import { TransferirCelulaModal } from './TransferirCelulaModal';
 
 export function PessoaDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const [confirmOpen, setConfirmOpen] = useState(false);
+  const { contextoAtivo } = useAuth();
+  const [confirmStatusOpen, setConfirmStatusOpen] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [transferCelulaOpen, setTransferCelulaOpen] = useState(false);
+
+  const canHardDelete =
+    contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL' ||
+    contextoAtivo?.papel_codigo === 'ADMIN_LOCAL';
+  const canTransferCelula =
+    canHardDelete || contextoAtivo?.papel_codigo === 'LIDER_CELULA';
 
   const { data, isLoading } = useQuery({
     queryKey: ['pessoas', 'detail', id],
@@ -17,11 +29,20 @@ export function PessoaDetailPage() {
     enabled: Boolean(id),
   });
 
-  const archiveMut = useMutation({
-    mutationFn: (arquivar: boolean) => arquivarPessoa(id!, arquivar),
+  const statusMut = useMutation({
+    mutationFn: (nextStatus: 'ATIVO' | 'INATIVO') => updateStatusPessoa(id!, nextStatus),
     onSuccess: () => {
-      setConfirmOpen(false);
+      setConfirmStatusOpen(false);
       void qc.invalidateQueries({ queryKey: ['pessoas'] });
+    },
+  });
+
+  const hardDeleteMut = useMutation({
+    mutationFn: () => hardDeletePessoa(id!),
+    onSuccess: () => {
+      setConfirmDeleteOpen(false);
+      void qc.invalidateQueries({ queryKey: ['pessoas'] });
+      navigate('/pessoas');
     },
   });
 
@@ -39,11 +60,14 @@ export function PessoaDetailPage() {
   return (
     <div className="space-y-4 pb-16">
       <div className="rounded-2xl bg-white p-5 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold text-slate-900">{p.nome_completo}</h2>
-          <p className="text-xs text-slate-500">
-            {p.igreja_nome ?? 'Igreja'} • Status: <span className="font-semibold">{p.status}</span>
-          </p>
+        <div className="flex items-center gap-3.5">
+          <UserAvatar nome={p.nome_completo} fotoUrl={p.foto_url} size="lg" />
+          <div>
+            <h2 className="text-lg font-semibold text-slate-900">{p.nome_completo}</h2>
+            <p className="text-xs text-slate-500">
+              {p.igreja_nome ?? 'Igreja'} • Status: <span className="font-semibold">{p.status}</span>
+            </p>
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
@@ -59,13 +83,31 @@ export function PessoaDetailPage() {
           >
             <Pencil className="h-4 w-4" /> Editar
           </Link>
+          {canTransferCelula && p.igreja_id && (
+            <button
+              type="button"
+              onClick={() => setTransferCelulaOpen(true)}
+              className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 text-sm font-medium text-slate-700"
+            >
+              <ArrowRightLeft className="h-4 w-4" /> Transferir de Célula
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => setConfirmOpen(true)}
-            className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-red-200 px-3.5 text-sm font-medium text-red-700"
+            onClick={() => setConfirmStatusOpen(true)}
+            className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-amber-200 px-3.5 text-sm font-medium text-amber-800"
           >
-            <Archive className="h-4 w-4" /> {isInativo ? 'Reativar' : 'Arquivar'}
+            <Archive className="h-4 w-4" /> {isInativo ? 'Reativar' : 'Desativar'}
           </button>
+          {canHardDelete && (
+            <button
+              type="button"
+              onClick={() => setConfirmDeleteOpen(true)}
+              className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-red-200 px-3.5 text-sm font-medium text-red-700"
+            >
+              <Trash2 className="h-4 w-4" /> Excluir Definitivamente
+            </button>
+          )}
         </div>
       </div>
 
@@ -94,14 +136,35 @@ export function PessoaDetailPage() {
       </div>
 
       <ConfirmDeleteModal
-        open={confirmOpen}
-        title={isInativo ? 'Reativar pessoa' : 'Arquivar pessoa'}
-        description={`Deseja realmente ${isInativo ? 'reativar' : 'arquivar'} "${p.nome_completo}"?`}
-        confirmLabel={isInativo ? 'Reativar' : 'Arquivar'}
-        isLoading={archiveMut.isPending}
-        onCancel={() => setConfirmOpen(false)}
-        onConfirm={() => archiveMut.mutate(!isInativo)}
+        open={confirmStatusOpen}
+        title={isInativo ? 'Reativar pessoa' : 'Desativar pessoa'}
+        description={`Deseja realmente ${isInativo ? 'reativar' : 'desativar'} "${p.nome_completo}"? O histórico será mantido.`}
+        confirmLabel={isInativo ? 'Reativar' : 'Desativar'}
+        isLoading={statusMut.isPending}
+        onCancel={() => setConfirmStatusOpen(false)}
+        onConfirm={() => statusMut.mutate(isInativo ? 'ATIVO' : 'INATIVO')}
       />
+
+      <ConfirmDeleteModal
+        open={confirmDeleteOpen}
+        title="Excluir pessoa definitivamente"
+        description={`Esta ação é irreversível: remove "${p.nome_completo}" e seu usuário do banco de dados, liberando CPF e e-mail para novo cadastro.`}
+        confirmLabel="Excluir Definitivamente"
+        requireConfirmationText="EXCLUIR"
+        isLoading={hardDeleteMut.isPending}
+        onCancel={() => setConfirmDeleteOpen(false)}
+        onConfirm={() => hardDeleteMut.mutate()}
+      />
+
+      {p.igreja_id && (
+        <TransferirCelulaModal
+          open={transferCelulaOpen}
+          pessoaId={p.id}
+          pessoaNome={p.nome_completo}
+          igrejaId={p.igreja_id}
+          onClose={() => setTransferCelulaOpen(false)}
+        />
+      )}
     </div>
   );
 }

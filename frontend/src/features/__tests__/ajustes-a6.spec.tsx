@@ -17,9 +17,13 @@ vi.mock('../../contexts/AuthContext', () => ({
   useAuth: () => mocks.auth,
 }));
 
-vi.mock('../../lib/api-client', () => ({
-  apiFetch: (...args: unknown[]) => mocks.apiFetch(...args),
-}));
+vi.mock('../../lib/api-client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/api-client')>();
+  return {
+    ...actual,
+    apiFetch: (...args: unknown[]) => mocks.apiFetch(...args),
+  };
+});
 
 function renderWithProviders(ui: JSX.Element, client = new QueryClient()) {
   return {

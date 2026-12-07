@@ -19,7 +19,15 @@ const createIgrejaBaseSchema = z.object({
     .string()
     .regex(/^[a-z0-9-]+$/, 'Slug deve conter apenas letras minúsculas, números e hífen')
     .max(100),
-  logo_url: z.string().url().optional().nullable(),
+  logo_url: z
+    .string()
+    .trim()
+    .refine(
+      (val) => val.startsWith('/uploads/') || /^https?:\/\/.+/i.test(val),
+      { message: 'URL de logo inválida. Use /uploads/... ou http(s)://...' }
+    )
+    .optional()
+    .nullable(),
   cor_primaria: z
     .string()
     .regex(/^#[0-9A-Fa-f]{6}$/)

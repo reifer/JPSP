@@ -21,6 +21,7 @@ import {
   deleteVinculoFamiliarController,
   exportarPessoasController,
   getPessoaByIdController,
+  hardDeletePessoaController,
   historicoPessoasController,
   listCamposAdicionaisController,
   listCargosController,
@@ -28,11 +29,13 @@ import {
   listarPendentesController,
   listPessoasController,
   relatorioController,
+  transferirCelulaController,
   transferirPessoaController,
   updateCampoAdicionalController,
   updateCargoController,
   updateCategoriaController,
   updatePessoaController,
+  updateStatusPessoaController,
 } from './controllers/pessoa.controller';
 import {
   aniversariantesQuerySchema,
@@ -48,11 +51,13 @@ import {
   listPessoasQuerySchema,
   relatorioTipoParamSchema,
   slugParamSchema,
+  transferirCelulaSchema,
   transferirPessoaSchema,
   updateCampoAdicionalSchema,
   updateCargoSchema,
   updateCategoriaSchema,
   updatePessoaSchema,
+  updateStatusPessoaSchema,
   uuidParamSchema,
   vinculoParamSchema,
 } from './schemas/pessoa.schemas';
@@ -196,6 +201,24 @@ pessoasRouter.patch(
   roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
   validateDto({ params: uuidParamSchema, body: arquivarPessoaSchema }),
   asyncHandler(arquivarPessoaController)
+);
+pessoasRouter.patch(
+  '/:id/status',
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
+  validateDto({ params: uuidParamSchema, body: updateStatusPessoaSchema }),
+  asyncHandler(updateStatusPessoaController)
+);
+pessoasRouter.delete(
+  '/:id',
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
+  validateDto({ params: uuidParamSchema }),
+  asyncHandler(hardDeletePessoaController)
+);
+pessoasRouter.post(
+  '/:id/transferir-celula',
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL', 'LIDER_CELULA'),
+  validateDto({ params: uuidParamSchema, body: transferirCelulaSchema }),
+  asyncHandler(transferirCelulaController)
 );
 pessoasRouter.post(
   '/:id/transferir',

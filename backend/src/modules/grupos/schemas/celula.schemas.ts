@@ -49,6 +49,7 @@ const stringOrArray = <T extends z.ZodTypeAny>(schema: T) =>
     .optional();
 
 export const ListCelulasQuerySchema = z.object({
+  igrejaId: z.string().uuid().optional(),
   q: z.string().trim().max(120).optional(),
   categoria_ids: stringOrArray(z.string().uuid()),
   perfil_genero: stringOrArray(PerfilGeneroCelulaSchema),

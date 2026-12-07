@@ -17,11 +17,13 @@ import {
   CreatePessoaInput,
   CreateVinculoFamiliarInput,
   ListPessoasQuery,
+  TransferirCelulaInput,
   TransferirPessoaInput,
   UpdateCampoAdicionalInput,
   UpdateCargoInput,
   UpdateCategoriaInput,
   UpdatePessoaInput,
+  UpdateStatusPessoaInput,
 } from '../schemas/pessoa.schemas';
 
 export async function listPessoasController(req: Request, res: Response): Promise<void> {
@@ -52,6 +54,26 @@ export async function arquivarPessoaController(req: Request, res: Response): Pro
   const { arquivar } = req.body as { arquivar: boolean };
   const updated = await pessoaService.arquivarPessoa(req, String(req.params.id), arquivar);
   res.status(200).json({ data: updated });
+}
+
+export async function updateStatusPessoaController(req: Request, res: Response): Promise<void> {
+  const { status } = req.body as UpdateStatusPessoaInput;
+  const updated = await pessoaService.updateStatusPessoa(req, String(req.params.id), status);
+  res.status(200).json({ data: updated });
+}
+
+export async function hardDeletePessoaController(req: Request, res: Response): Promise<void> {
+  const result = await pessoaService.hardDeletePessoa(req, String(req.params.id));
+  res.status(200).json({ data: result });
+}
+
+export async function transferirCelulaController(req: Request, res: Response): Promise<void> {
+  const data = await pessoaService.transferirCelula(
+    req,
+    String(req.params.id),
+    req.body as TransferirCelulaInput
+  );
+  res.status(200).json({ data });
 }
 
 export async function transferirPessoaController(req: Request, res: Response): Promise<void> {

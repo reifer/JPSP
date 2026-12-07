@@ -84,3 +84,37 @@ export async function apiFetch<T>(
 
   return response.json() as Promise<T>;
 }
+
+export function resolveAssetUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  if (url.startsWith('/uploads/')) {
+    const apiOrigin = API_BASE_URL.replace(/\/api\/v1\/?$/, '');
+    return `${apiOrigin}${url}`;
+  }
+  return url;
+}
+
+export async function uploadImagem(
+  file: File,
+  categoria: 'avatars' | 'logos' = 'avatars'
+): Promise<{ data: { url: string; mimeType: string; size: number } }> {
+  const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+  if (!allowedTypes.includes(file.type)) {
+    throw new Error('Formato inválido. Use apenas imagens JPEG, PNG ou WebP.');
+  }
+  if (file.size > 2 * 1024 * 1024) {
+    throw new Error('A imagem deve ter no máximo 2 MB.');
+  }
+
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('Falha ao ler o arquivo de imagem.'));
+    reader.readAsDataURL(file);
+  });
+
+  return apiFetch<{ data: { url: string; mimeType: string; size: number } }>('/uploads/imagem', {
+    method: 'POST',
+    body: JSON.stringify({ dataUrl, categoria }),
+  });
+}

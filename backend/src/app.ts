@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -14,6 +15,7 @@ import { agendaRouter, publicAgendaRouter } from './modules/agenda/agenda.routes
 import { ensinoRouter } from './modules/ensino/ensino.routes';
 import { financeiroRouter } from './modules/financeiro/routes/financeiro.routes';
 import { dashboardRouter } from './modules/dashboard/routes/dashboard.routes';
+import { getUploadsRootDir, uploadsRouter } from './modules/uploads/uploads.routes';
 
 export const app = express();
 
@@ -63,10 +65,22 @@ app.get('/api/v1/health', async (_req, res) => {
   }
 });
 
+const uploadsRoot = getUploadsRootDir();
+fs.mkdirSync(uploadsRoot, { recursive: true });
+app.use(
+  '/uploads',
+  (_req, res, next) => {
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    next();
+  },
+  express.static(uploadsRoot, { maxAge: '7d' })
+);
+
 app.use('/api/v1/public', publicCoreRouter);
 app.use('/api/v1/public', publicPessoasRouter);
 app.use('/api/v1/public', publicAgendaRouter);
 app.use('/api/v1/auth', authRouter);
+app.use('/api/v1/uploads', uploadsRouter);
 app.use('/api/v1/igrejas', igrejasRouter);
 app.use('/api/v1/audit-logs', auditLogsRouter);
 app.use('/api/v1/notificacoes', notificacoesRouter);

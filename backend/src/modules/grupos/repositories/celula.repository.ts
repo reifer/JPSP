@@ -43,9 +43,10 @@ export async function listCelulas(params: {
   const values: unknown[] = [];
   let idx = 1;
 
-  if (tenantIgrejaId) {
+  const effectiveIgrejaId = tenantIgrejaId ?? query.igrejaId ?? null;
+  if (effectiveIgrejaId) {
     conditions.push(`c.igreja_id = $${idx++}`);
-    values.push(tenantIgrejaId);
+    values.push(effectiveIgrejaId);
   }
 
   if (restrictToAllowedCelulas) {

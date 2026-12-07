@@ -102,6 +102,14 @@ const normalizePessoaBody = (val: unknown) => {
   };
 };
 
+const imageUrlSchema = z
+  .string()
+  .trim()
+  .refine(
+    (val) => val.startsWith('/uploads/') || /^https?:\/\/.+/i.test(val),
+    { message: 'URL de imagem inválida. Use /uploads/... ou http(s)://...' }
+  );
+
 const createPessoaBaseSchema = z.object({
     igreja_id: z.string().uuid().optional(),
     categoriaPessoa: z.enum(['PASTOR', 'LIDER', 'MEMBRO', 'TESOUREIRO']),
@@ -109,7 +117,7 @@ const createPessoaBaseSchema = z.object({
       .enum(['ADMIN_GLOBAL', 'ADMIN_LOCAL', 'TESOUREIRO_LOCAL', 'LIDER_CELULA', 'MEMBRO'])
       .optional(),
     sem_celula: z.boolean().optional(),
-    foto_url: z.string().url().nullable().optional(),
+    foto_url: imageUrlSchema.nullable().optional(),
     nome_completo: z.string().trim().min(3).max(180),
     nome_social: z.string().trim().max(100).nullable().optional(),
     cpf: cpfSchema.nullable().optional(),
@@ -194,6 +202,26 @@ export const updatePessoaSchema = z.preprocess(
 export const arquivarPessoaSchema = z.object({
   arquivar: z.boolean().default(true),
 });
+
+export const updateStatusPessoaSchema = z.object({
+  status: z.enum(['ATIVO', 'INATIVO']),
+});
+
+export const transferirCelulaSchema = z.preprocess(
+  (val) => {
+    if (!val || typeof val !== 'object') return val;
+    const obj = val as Record<string, unknown>;
+    return {
+      ...obj,
+      celula_destino_id: obj.celula_destino_id ?? obj.celulaDestinoId,
+    };
+  },
+  z.object({
+    celula_destino_id: z.string().uuid(),
+    funcao: z.enum(['LIDER', 'CO_LIDER', 'ANFITRIAO', 'MEMBRO', 'VISITANTE']).default('MEMBRO'),
+    motivo: z.string().trim().max(500).optional(),
+  })
+);
 
 export const transferirPessoaSchema = z.object({
   igreja_destino_id: z.string().uuid(),
@@ -290,6 +318,8 @@ export const slugParamSchema = z.object({
 export type ListPessoasQuery = z.infer<typeof listPessoasQuerySchema>;
 export type CreatePessoaInput = z.infer<typeof createPessoaSchema>;
 export type UpdatePessoaInput = z.infer<typeof updatePessoaSchema>;
+export type UpdateStatusPessoaInput = z.infer<typeof updateStatusPessoaSchema>;
+export type TransferirCelulaInput = z.infer<typeof transferirCelulaSchema>;
 export type TransferirPessoaInput = z.infer<typeof transferirPessoaSchema>;
 export type AutocadastroPublicoInput = z.infer<typeof autocadastroPublicoSchema>;
 export type AprovarPendenteInput = z.infer<typeof aprovarPendenteSchema>;

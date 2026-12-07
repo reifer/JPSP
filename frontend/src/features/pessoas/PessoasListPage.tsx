@@ -2,20 +2,24 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Columns3, Filter, Phone, Plus, Search, Trash2, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
+import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useAuth } from '../../contexts/AuthContext';
 import {
   ALL_22_COLUMNS,
   aprovarPendente,
-  arquivarPessoa,
   batchPessoas,
+  hardDeletePessoa,
   listPessoas,
+  PessoaItem,
+  updateStatusPessoa,
 } from './pessoasApi';
 
 const STATUS_TABS = [
   { key: 'ATIVO', label: 'Ativos' },
   { key: 'VISITANTE', label: 'Visitantes' },
   { key: 'PENDENTE_REVISAO', label: 'Pendentes' },
-  { key: 'INATIVO', label: 'Arquivados' },
+  { key: 'INATIVO', label: 'Inativos' },
 ] as const;
 
 export function PessoasListPage() {
@@ -29,6 +33,10 @@ export function PessoasListPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
   const [colsOpen, setColsOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<PessoaItem | null>(null);
+  const canHardDelete =
+    contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL' ||
+    contextoAtivo?.papel_codigo === 'ADMIN_LOCAL';
   const [visibleCols, setVisibleCols] = useState<string[]>([
     'nome_completo',
     ...(contextoAtivo?.modo === 'PRESBITERIO' ? ['igreja_nome'] : []),
@@ -43,10 +51,18 @@ export function PessoasListPage() {
     queryFn: () => listPessoas({ status, q, genero, page, perPage }),
   });
 
-  const archiveMut = useMutation({
-    mutationFn: ({ id, arquivar }: { id: string; arquivar: boolean }) =>
-      arquivarPessoa(id, arquivar),
+  const statusMut = useMutation({
+    mutationFn: ({ id, status: nextStatus }: { id: string; status: 'ATIVO' | 'INATIVO' }) =>
+      updateStatusPessoa(id, nextStatus),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['pessoas'] }),
+  });
+
+  const hardDeleteMut = useMutation({
+    mutationFn: (id: string) => hardDeletePessoa(id),
+    onSuccess: () => {
+      setDeleteTarget(null);
+      void queryClient.invalidateQueries({ queryKey: ['pessoas'] });
+    },
   });
 
   const aprovarMut = useMutation({
@@ -183,13 +199,16 @@ export function PessoasListPage() {
             {items.map((p) => (
               <div key={p.id} className="rounded-2xl bg-white p-4 border border-slate-200 shadow-sm space-y-2">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <Link to={`/pessoas/${p.id}`} className="font-semibold text-slate-900 hover:text-primary">
-                      {p.nome_completo}
-                    </Link>
-                    <p className="text-xs text-slate-500">{p.igreja_nome}</p>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <UserAvatar nome={p.nome_completo} fotoUrl={p.foto_url} size="sm" />
+                    <div className="min-w-0">
+                      <Link to={`/pessoas/${p.id}`} className="font-semibold text-slate-900 hover:text-primary block truncate">
+                        {p.nome_completo}
+                      </Link>
+                      <p className="text-xs text-slate-500 truncate">{p.igreja_nome}</p>
+                    </div>
                   </div>
-                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700 shrink-0">
                     {p.status}
                   </span>
                 </div>
@@ -249,7 +268,16 @@ export function PessoasListPage() {
                     </td>
                     {ALL_22_COLUMNS.filter((c) => visibleCols.includes(c.key)).map((col) => (
                       <td key={col.key} className="p-3 text-slate-700">
-                        {String((p as unknown as Record<string, unknown>)[col.key] ?? '—')}
+                        {col.key === 'nome_completo' ? (
+                          <div className="flex items-center gap-2.5">
+                            <UserAvatar nome={p.nome_completo} fotoUrl={p.foto_url} size="sm" />
+                            <Link to={`/pessoas/${p.id}`} className="font-medium text-slate-900 hover:text-primary">
+                              {p.nome_completo}
+                            </Link>
+                          </div>
+                        ) : (
+                          String((p as unknown as Record<string, unknown>)[col.key] ?? '—')
+                        )}
                       </td>
                     ))}
                     <td className="p-3 text-right space-x-2">
@@ -271,12 +299,24 @@ export function PessoasListPage() {
                       <button
                         type="button"
                         onClick={() =>
-                          archiveMut.mutate({ id: p.id, arquivar: p.status !== 'INATIVO' })
+                          statusMut.mutate({
+                            id: p.id,
+                            status: p.status === 'INATIVO' ? 'ATIVO' : 'INATIVO',
+                          })
                         }
-                        className="text-xs text-slate-500 hover:text-red-600"
+                        className="text-xs text-slate-600 hover:text-amber-700"
                       >
-                        {p.status === 'INATIVO' ? 'Restaurar' : 'Arquivar'}
+                        {p.status === 'INATIVO' ? 'Reativar' : 'Desativar'}
                       </button>
+                      {canHardDelete && (
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(p)}
+                          className="text-xs text-red-600 hover:underline"
+                        >
+                          Excluir
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -339,6 +379,17 @@ export function PessoasListPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDeleteModal
+        open={Boolean(deleteTarget)}
+        title="Excluir pessoa definitivamente"
+        description={`Esta ação é irreversível: remove "${deleteTarget?.nome_completo ?? ''}" e seu usuário do banco de dados, liberando CPF e e-mail para novo cadastro.`}
+        confirmLabel="Excluir Definitivamente"
+        requireConfirmationText="EXCLUIR"
+        isLoading={hardDeleteMut.isPending}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => deleteTarget && hardDeleteMut.mutate(deleteTarget.id)}
+      />
     </div>
   );
 }

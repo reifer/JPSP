@@ -164,6 +164,23 @@ describe('Auth — Recuperação via Resend, Rate Limit e Troca Obrigatória (Fa
     expect(okRes.body.message).toBe(inexistenteRes.body.message);
     expect(capturedTempPassword.length).toBeGreaterThanOrEqual(12);
 
+    // T03: auditoria sem senha em texto puro e hash bcrypt persistido
+    const auditPwd = await pool.query<{ total: string }>(
+      `SELECT COUNT(*)::text AS total FROM audit_logs
+       WHERE usuario_id = $1 AND acao = 'PASSWORD_RESET_REQUESTED'
+         AND POSITION($2 IN COALESCE(dados_novos::text, '')) = 0`,
+      [usuarioId, capturedTempPassword]
+    );
+    expect(Number(auditPwd.rows[0]!.total)).toBeGreaterThanOrEqual(1);
+    const dbAfterOk = await pool.query<{ senha_hash: string; precisa_trocar_senha: boolean; senha_redefinida_em: string | null }>(
+      `SELECT senha_hash, precisa_trocar_senha, senha_redefinida_em FROM usuarios WHERE id = $1`,
+      [usuarioId]
+    );
+    expect(dbAfterOk.rows[0]!.senha_hash).not.toBe(capturedTempPassword);
+    expect(dbAfterOk.rows[0]!.senha_hash.startsWith('$2')).toBe(true);
+    expect(dbAfterOk.rows[0]!.precisa_trocar_senha).toBe(true);
+    expect(dbAfterOk.rows[0]!.senha_redefinida_em).not.toBeNull();
+
     // 4. Login com senha provisória retorna mustChangePassword: true e bloqueia /api/v1/pessoas com 403
     const loginTempRes = await request(app).post('/api/v1/auth/login').send({
       email_login: emailTeste,

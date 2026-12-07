@@ -8,14 +8,34 @@ export async function listCategorias(req: Request) {
 }
 
 export async function createCategoria(req: Request, input: CreateCategoriaCelulaInput) {
-  const isGlobal = req.activeRoles?.includes('ADMIN_GLOBAL');
-  if (input.escopo === 'PRESBITERIO' && !isGlobal) {
+  const isGlobal = Boolean(req.activeRoles?.includes('ADMIN_GLOBAL'));
+  const resolvedEscopo: 'PRESBITERIO' | 'LOCAL' =
+    input.escopo ??
+    (isGlobal && req.contextModo === 'PRESBITERIO' && !req.tenantIgrejaId
+      ? 'PRESBITERIO'
+      : 'LOCAL');
+
+  if (resolvedEscopo === 'PRESBITERIO' && !isGlobal) {
     throw new AppError(403, 'Apenas ADMIN_GLOBAL pode criar categoria do Presbitério.', 'FORBIDDEN_SCOPE');
+  }
+  if (resolvedEscopo === 'PRESBITERIO' && !req.presbiterioId) {
+    throw new AppError(
+      400,
+      'Contexto de presbitério não identificado para criar categoria.',
+      'INVALID_CONTEXT'
+    );
+  }
+  if (resolvedEscopo === 'LOCAL' && !req.tenantIgrejaId) {
+    throw new AppError(
+      400,
+      'Selecione uma igreja para criar uma categoria local.',
+      'TENANT_REQUIRED'
+    );
   }
 
   return auxRepo.createCategoria({
-    presbiterioId: input.escopo === 'PRESBITERIO' ? (req.presbiterioId ?? null) : null,
-    igrejaId: input.escopo === 'LOCAL' ? (req.tenantIgrejaId ?? null) : null,
+    presbiterioId: resolvedEscopo === 'PRESBITERIO' ? req.presbiterioId! : null,
+    igrejaId: resolvedEscopo === 'LOCAL' ? req.tenantIgrejaId! : null,
     nome: input.nome,
     descricao: input.descricao ?? null,
   });

@@ -332,7 +332,14 @@ export async function forgotPassword(
 ) {
   const user = await findUsuarioByEmail(input.email);
 
-  if (user && user.ativo) {
+  if (!user || !user.ativo) {
+    if (env.NODE_ENV === 'development') {
+      console.info(
+        '[AuthService.forgotPassword] E-mail não encontrado ou usuário inativo; nenhum e-mail disparado:',
+        { email: input.email }
+      );
+    }
+  } else {
     const senhaProvisoria = generateTemporaryPassword(14);
     const senhaHash = await bcrypt.hash(senhaProvisoria, 10);
 
@@ -354,11 +361,18 @@ export async function forgotPassword(
         client
       );
 
-      await getEmailService().sendTemporaryPasswordEmail({
+      const sendResult = await getEmailService().sendTemporaryPasswordEmail({
         to: user.email_login,
         nomeCompleto: user.nome_completo,
         senhaProvisoria,
       });
+
+      if (env.NODE_ENV === 'development') {
+        console.info('[AuthService.forgotPassword] E-mail de recuperação aceito pelo Resend:', {
+          to: user.email_login,
+          messageId: sendResult && typeof sendResult === 'object' ? sendResult.id ?? null : null,
+        });
+      }
     });
   }
 

@@ -6,7 +6,7 @@ export interface EmailService {
     to: string;
     nomeCompleto: string;
     senhaProvisoria: string;
-  }): Promise<void>;
+  }): Promise<{ id?: string } | void>;
 }
 
 export class ResendEmailService implements EmailService {
@@ -20,7 +20,7 @@ export class ResendEmailService implements EmailService {
     to: string;
     nomeCompleto: string;
     senhaProvisoria: string;
-  }): Promise<void> {
+  }): Promise<{ id?: string }> {
     const bodyText = [
       `Olá, ${params.nomeCompleto},`,
       '',
@@ -37,16 +37,24 @@ export class ResendEmailService implements EmailService {
       'Se você não solicitou esta alteração, ignore este e-mail ou comunique a liderança da sua igreja.',
     ].join('\n');
 
-    const result = await this.client.emails.send({
+    const { data, error } = await this.client.emails.send({
       from: env.RESEND_FROM_EMAIL,
       to: params.to,
       subject: 'Sua senha provisória de acesso — Sistema Jovens PSP',
       text: bodyText,
     });
 
-    if (result.error) {
-      throw new Error(`Falha ao enviar e-mail via Resend: ${result.error.message}`);
+    if (error) {
+      console.error('[ResendEmailService] Falha ao enviar e-mail via Resend:', {
+        to: params.to,
+        from: env.RESEND_FROM_EMAIL,
+        name: error.name,
+        message: error.message,
+      });
+      throw new Error(`Falha ao enviar e-mail via Resend: ${error.message}`);
     }
+
+    return { id: data?.id };
   }
 }
 

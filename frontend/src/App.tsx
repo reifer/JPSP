@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell } from './components/layout/AppShell';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
@@ -5,47 +6,152 @@ import { TenantThemeProvider } from './contexts/TenantThemeContext';
 import { ForceChangePasswordPage } from './features/auth/ForceChangePasswordPage';
 import { ForgotPasswordPage } from './features/auth/ForgotPasswordPage';
 import { LoginPage } from './features/auth/LoginPage';
-import { IgrejasAdminPage } from './features/core/IgrejasAdminPage';
-import { AniversariantesPage } from './features/pessoas/AniversariantesPage';
-import { AutocadastroPublicoPage } from './features/pessoas/AutocadastroPublicoPage';
-import { PessoaFormPage } from './features/pessoas/PessoaFormPage';
-import { PessoaHistoricoPage } from './features/pessoas/PessoaHistoricoPage';
-import { PessoaRelatoriosPage } from './features/pessoas/PessoaRelatoriosPage';
-import { PessoaTaxonomiasPage } from './features/pessoas/PessoaTaxonomiasPage';
-import { PessoasLayout } from './features/pessoas/PessoasLayout';
-import { PessoasListPage } from './features/pessoas/PessoasListPage';
-import { CelulaCategoriasPage } from './features/grupos/CelulaCategoriasPage';
-import { CelulaDetailPage } from './features/grupos/CelulaDetailPage';
-import { CelulaFormPage } from './features/grupos/CelulaFormPage';
-import { CelulaRelatoriosPage } from './features/grupos/CelulaRelatoriosPage';
-import { CelulasLayout } from './features/grupos/CelulasLayout';
-import { CelulasListPage } from './features/grupos/CelulasListPage';
-import { AgendaLayout } from './features/agenda/AgendaLayout';
-import { CalendarioPage } from './features/agenda/CalendarioPage';
-import { EventoDetailPage } from './features/agenda/EventoDetailPage';
-import { EventosHubPage } from './features/agenda/EventosHubPage';
-import { MuraisPage } from './features/agenda/MuraisPage';
-import { AcompanhamentosPage } from './features/ensino/AcompanhamentosPage';
-import { EnsinoLayout } from './features/ensino/EnsinoLayout';
-import { EscolasPage } from './features/ensino/EscolasPage';
-import { EstudosPage } from './features/ensino/EstudosPage';
-import { TurmaDetailPage } from './features/ensino/TurmaDetailPage';
-import { TurmasPage } from './features/ensino/TurmasPage';
-import {
-  CategoriasPage,
-  CentrosCustosPage,
-  ContasPage,
-  ContatosPage,
-} from './features/financeiro/CadastrosFinanceirosPages';
-import { FinanceiroHistoricoPage } from './features/financeiro/FinanceiroHistoricoPage';
-import { FinanceiroLayout } from './features/financeiro/FinanceiroLayout';
-import { FinanceiroOverviewPage } from './features/financeiro/FinanceiroOverviewPage';
-import { FinanceiroRelatoriosPage } from './features/financeiro/FinanceiroRelatoriosPage';
-import { MeusComprovantesPage } from './features/financeiro/MeusComprovantesPage';
-import { OrcamentosPage } from './features/financeiro/OrcamentosPage';
-import { TransacoesPage } from './features/financeiro/TransacoesPage';
-import { DashboardCelulaPage } from './features/dashboard/DashboardCelulaPage';
-import { DashboardRouterPage } from './features/dashboard/DashboardRouterPage';
+
+const IgrejasAdminPage = lazy(() =>
+  import('./features/core/IgrejasAdminPage').then((m) => ({ default: m.IgrejasAdminPage }))
+);
+const AniversariantesPage = lazy(() =>
+  import('./features/pessoas/AniversariantesPage').then((m) => ({ default: m.AniversariantesPage }))
+);
+const AutocadastroPublicoPage = lazy(() =>
+  import('./features/pessoas/AutocadastroPublicoPage').then((m) => ({
+    default: m.AutocadastroPublicoPage,
+  }))
+);
+const PessoaFormPage = lazy(() =>
+  import('./features/pessoas/PessoaFormPage').then((m) => ({ default: m.PessoaFormPage }))
+);
+const PessoaHistoricoPage = lazy(() =>
+  import('./features/pessoas/PessoaHistoricoPage').then((m) => ({ default: m.PessoaHistoricoPage }))
+);
+const PessoaRelatoriosPage = lazy(() =>
+  import('./features/pessoas/PessoaRelatoriosPage').then((m) => ({ default: m.PessoaRelatoriosPage }))
+);
+const PessoaTaxonomiasPage = lazy(() =>
+  import('./features/pessoas/PessoaTaxonomiasPage').then((m) => ({ default: m.PessoaTaxonomiasPage }))
+);
+const PessoasLayout = lazy(() =>
+  import('./features/pessoas/PessoasLayout').then((m) => ({ default: m.PessoasLayout }))
+);
+const PessoasListPage = lazy(() =>
+  import('./features/pessoas/PessoasListPage').then((m) => ({ default: m.PessoasListPage }))
+);
+const CelulaCategoriasPage = lazy(() =>
+  import('./features/grupos/CelulaCategoriasPage').then((m) => ({
+    default: m.CelulaCategoriasPage,
+  }))
+);
+const CelulaDetailPage = lazy(() =>
+  import('./features/grupos/CelulaDetailPage').then((m) => ({ default: m.CelulaDetailPage }))
+);
+const CelulaFormPage = lazy(() =>
+  import('./features/grupos/CelulaFormPage').then((m) => ({ default: m.CelulaFormPage }))
+);
+const CelulaRelatoriosPage = lazy(() =>
+  import('./features/grupos/CelulaRelatoriosPage').then((m) => ({
+    default: m.CelulaRelatoriosPage,
+  }))
+);
+const CelulasLayout = lazy(() =>
+  import('./features/grupos/CelulasLayout').then((m) => ({ default: m.CelulasLayout }))
+);
+const CelulasListPage = lazy(() =>
+  import('./features/grupos/CelulasListPage').then((m) => ({ default: m.CelulasListPage }))
+);
+const AgendaLayout = lazy(() =>
+  import('./features/agenda/AgendaLayout').then((m) => ({ default: m.AgendaLayout }))
+);
+const CalendarioPage = lazy(() =>
+  import('./features/agenda/CalendarioPage').then((m) => ({ default: m.CalendarioPage }))
+);
+const EventoDetailPage = lazy(() =>
+  import('./features/agenda/EventoDetailPage').then((m) => ({ default: m.EventoDetailPage }))
+);
+const EventosHubPage = lazy(() =>
+  import('./features/agenda/EventosHubPage').then((m) => ({ default: m.EventosHubPage }))
+);
+const MuraisPage = lazy(() =>
+  import('./features/agenda/MuraisPage').then((m) => ({ default: m.MuraisPage }))
+);
+const AcompanhamentosPage = lazy(() =>
+  import('./features/ensino/AcompanhamentosPage').then((m) => ({
+    default: m.AcompanhamentosPage,
+  }))
+);
+const EnsinoLayout = lazy(() =>
+  import('./features/ensino/EnsinoLayout').then((m) => ({ default: m.EnsinoLayout }))
+);
+const EscolasPage = lazy(() =>
+  import('./features/ensino/EscolasPage').then((m) => ({ default: m.EscolasPage }))
+);
+const EstudosPage = lazy(() =>
+  import('./features/ensino/EstudosPage').then((m) => ({ default: m.EstudosPage }))
+);
+const TurmaDetailPage = lazy(() =>
+  import('./features/ensino/TurmaDetailPage').then((m) => ({ default: m.TurmaDetailPage }))
+);
+const TurmasPage = lazy(() =>
+  import('./features/ensino/TurmasPage').then((m) => ({ default: m.TurmasPage }))
+);
+const CategoriasPage = lazy(() =>
+  import('./features/financeiro/CadastrosFinanceirosPages').then((m) => ({
+    default: m.CategoriasPage,
+  }))
+);
+const CentrosCustosPage = lazy(() =>
+  import('./features/financeiro/CadastrosFinanceirosPages').then((m) => ({
+    default: m.CentrosCustosPage,
+  }))
+);
+const ContasPage = lazy(() =>
+  import('./features/financeiro/CadastrosFinanceirosPages').then((m) => ({
+    default: m.ContasPage,
+  }))
+);
+const ContatosPage = lazy(() =>
+  import('./features/financeiro/CadastrosFinanceirosPages').then((m) => ({
+    default: m.ContatosPage,
+  }))
+);
+const FinanceiroHistoricoPage = lazy(() =>
+  import('./features/financeiro/FinanceiroHistoricoPage').then((m) => ({
+    default: m.FinanceiroHistoricoPage,
+  }))
+);
+const FinanceiroLayout = lazy(() =>
+  import('./features/financeiro/FinanceiroLayout').then((m) => ({ default: m.FinanceiroLayout }))
+);
+const FinanceiroOverviewPage = lazy(() =>
+  import('./features/financeiro/FinanceiroOverviewPage').then((m) => ({
+    default: m.FinanceiroOverviewPage,
+  }))
+);
+const FinanceiroRelatoriosPage = lazy(() =>
+  import('./features/financeiro/FinanceiroRelatoriosPage').then((m) => ({
+    default: m.FinanceiroRelatoriosPage,
+  }))
+);
+const MeusComprovantesPage = lazy(() =>
+  import('./features/financeiro/MeusComprovantesPage').then((m) => ({
+    default: m.MeusComprovantesPage,
+  }))
+);
+const OrcamentosPage = lazy(() =>
+  import('./features/financeiro/OrcamentosPage').then((m) => ({ default: m.OrcamentosPage }))
+);
+const TransacoesPage = lazy(() =>
+  import('./features/financeiro/TransacoesPage').then((m) => ({ default: m.TransacoesPage }))
+);
+const DashboardCelulaPage = lazy(() =>
+  import('./features/dashboard/DashboardCelulaPage').then((m) => ({
+    default: m.DashboardCelulaPage,
+  }))
+);
+const DashboardRouterPage = lazy(() =>
+  import('./features/dashboard/DashboardRouterPage').then((m) => ({
+    default: m.DashboardRouterPage,
+  }))
+);
 
 function ProtectedRoute({ children }: { children: JSX.Element }) {
   const { isAuthenticated, isLoading, mustChangePassword } = useAuth();
@@ -66,27 +172,10 @@ function ProtectedRoute({ children }: { children: JSX.Element }) {
   return children;
 }
 
-function DashboardHome() {
-  const { contextoAtivo } = useAuth();
+function RouteFallback() {
   return (
-    <div className="rounded-2xl bg-white p-6 border border-slate-200 shadow-sm space-y-2">
-      <h2 className="text-lg font-semibold text-slate-900">
-        {contextoAtivo?.modo === 'PRESBITERIO'
-          ? 'Visão Presbitério (13 Igrejas)'
-          : contextoAtivo?.nome_juventude ?? 'Painel Local'}
-      </h2>
-      <p className="text-sm text-slate-600">
-        Papel ativo: <span className="font-medium">{contextoAtivo?.papel_codigo}</span>
-      </p>
-    </div>
-  );
-}
-
-function ModulePlaceholder({ title }: { title: string }) {
-  return (
-    <div className="rounded-2xl bg-white p-6 border border-slate-200 shadow-sm">
-      <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
-      <p className="text-sm text-slate-600 mt-1">Módulo em construção nas próximas fases.</p>
+    <div className="min-h-[40vh] flex items-center justify-center text-sm text-slate-500">
+      Carregando módulo...
     </div>
   );
 }
@@ -95,7 +184,8 @@ export default function App() {
   return (
     <AuthProvider>
       <TenantThemeProvider>
-        <Routes>
+        <Suspense fallback={<RouteFallback />}>
+          <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/esqueci-minha-senha" element={<ForgotPasswordPage />} />
           <Route
@@ -166,6 +256,7 @@ export default function App() {
             <Route path="igrejas" element={<IgrejasAdminPage />} />
           </Route>
         </Routes>
+        </Suspense>
       </TenantThemeProvider>
     </AuthProvider>
   );

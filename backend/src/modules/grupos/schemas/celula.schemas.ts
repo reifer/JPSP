@@ -139,7 +139,7 @@ export const CreateReuniaoCelulaSchema = z.object({
 export const UpdateReuniaoCelulaSchema = CreateReuniaoCelulaSchema.partial();
 
 export const CreateCategoriaCelulaSchema = z.object({
-  escopo: z.enum(['PRESBITERIO', 'LOCAL']).default('LOCAL'),
+  escopo: z.enum(['PRESBITERIO', 'LOCAL']).optional(),
   nome: z.string().trim().min(2).max(100),
   descricao: z.string().trim().max(255).nullable().optional(),
 });

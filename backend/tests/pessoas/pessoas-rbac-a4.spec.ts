@@ -139,6 +139,17 @@ describe('Fase A4 — Pessoas: Categoria, Igreja, Célula Obrigatória e Hierarq
     expect(escLider.status).toBe(403);
     expect(escLider.body.error).toBe('RBAC_HIERARCHY_VIOLATION');
 
+    // T09: tentativa de escalonamento registrada em audit_logs sem expor senha
+    const auditRes = await pool.query<{ total: string }>(
+      `SELECT COUNT(*)::text AS total FROM audit_logs
+       WHERE acao = 'RBAC_HIERARCHY_VIOLATION'
+         AND usuario_id = ANY($1::uuid[])
+         AND dados_novos->>'perfilSolicitado' = 'LIDER_CELULA'
+         AND dados_novos::text NOT ILIKE '%senha%'`,
+      [createdUserIds]
+    );
+    expect(Number(auditRes.rows[0]!.total)).toBeGreaterThanOrEqual(1);
+
     // ADMIN_LOCAL tentando cadastrar para outra igreja -> 403 CROSS_TENANT_FORBIDDEN
     const crossIgreja = await request(app)
       .post('/api/v1/pessoas')
@@ -212,5 +223,47 @@ describe('Fase A4 — Pessoas: Categoria, Igreja, Célula Obrigatória e Hierarq
     expect(okComCel.status).toBe(201);
     expect(okComCel.body.data.sem_celula).toBe(false);
     createdPessoaIds.push(okComCel.body.data.id);
+
+    // T15: vínculo ativo gravado em celula_membros
+    const vinculo = await pool.query<{ funcao: string; ativo: boolean }>(
+      `SELECT funcao::text, ativo FROM celula_membros WHERE celula_id = $1 AND pessoa_id = $2`,
+      [celulaAId, okComCel.body.data.id]
+    );
+    expect(vinculo.rows).toHaveLength(1);
+    expect(vinculo.rows[0]!.ativo).toBe(true);
+  });
+
+  it('T06: ADMIN_GLOBAL cria usuários Admin Global, Admin Local, Líder e Membro (201)', async () => {
+    const perfis = [
+      { perfil: 'ADMIN_GLOBAL', categoria: 'PASTOR', extra: {} },
+      { perfil: 'ADMIN_LOCAL', categoria: 'LIDER', extra: {} },
+      { perfil: 'LIDER_CELULA', categoria: 'LIDER', extra: { celulaId: celulaAId } },
+      { perfil: 'MEMBRO', categoria: 'MEMBRO', extra: { semCelula: true } },
+    ];
+
+    for (const p of perfis) {
+      const res = await request(app)
+        .post('/api/v1/pessoas')
+        .set('Authorization', `Bearer ${adminGlobalToken}`)
+        .set('X-Context-Modo', 'PRESBITERIO')
+        .send({
+          nomeCompleto: `Criado Global ${p.perfil}`,
+          email: `a4.global.${p.perfil.toLowerCase()}@teste.org`,
+          igrejaId: igrejaAId,
+          categoriaPessoa: p.categoria,
+          perfilAcesso: p.perfil,
+          criarAcesso: true,
+          lgpdConsent: true,
+          ...p.extra,
+        });
+      expect(res.status, `${p.perfil}: ${JSON.stringify(res.body)}`).toBe(201);
+      createdPessoaIds.push(res.body.data.id);
+
+      const user = await pool.query<{ precisa_trocar_senha: boolean }>(
+        `SELECT precisa_trocar_senha FROM usuarios WHERE pessoa_id = $1`,
+        [res.body.data.id]
+      );
+      expect(user.rows[0]!.precisa_trocar_senha).toBe(true);
+    }
   });
 });

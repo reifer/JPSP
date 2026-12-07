@@ -34,4 +34,15 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'react-vendor': ['react', 'react-dom', 'react-router-dom', '@tanstack/react-query'],
+          recharts: ['recharts'],
+          'lucide-react': ['lucide-react'],
+        },
+      },
+    },
+  },
 });

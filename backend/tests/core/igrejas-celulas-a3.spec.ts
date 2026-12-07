@@ -149,6 +149,27 @@ describe('Fase A3 — CRUD de Igrejas (ADMIN_GLOBAL) e Células por Igreja (LIDE
     const novaCelulaId = (liderCreate.body.data?.id ?? liderCreate.body.id) as string;
     createdCelulaIds.push(novaCelulaId);
 
+    // T16: vínculo automático de liderança em celula_membros e usuario_papeis
+    const membroLider = await pool.query<{ funcao: string; ativo: boolean }>(
+      `SELECT cm.funcao::text, cm.ativo FROM celula_membros cm
+       JOIN pessoas p ON p.id = cm.pessoa_id
+       WHERE cm.celula_id = $1 AND p.email = 'a3.lider@teste.org'`,
+      [novaCelulaId]
+    );
+    expect(membroLider.rows).toHaveLength(1);
+    expect(membroLider.rows[0]!.funcao).toBe('LIDER');
+    expect(membroLider.rows[0]!.ativo).toBe(true);
+
+    const papelLider = await pool.query<{ total: string }>(
+      `SELECT COUNT(*)::text AS total FROM usuario_papeis up
+       JOIN papeis pa ON pa.id = up.papel_id
+       JOIN usuarios u ON u.id = up.usuario_id
+       WHERE up.celula_id = $1 AND pa.codigo = 'LIDER_CELULA'
+         AND u.email_login = 'a3.lider@teste.org' AND up.ativo = TRUE`,
+      [novaCelulaId]
+    );
+    expect(Number(papelLider.rows[0]!.total)).toBe(1);
+
     // Líder consegue editar imediatamente a célula recém-criada
     const editRes = await request(app)
       .patch(`/api/v1/celulas/${novaCelulaId}`)

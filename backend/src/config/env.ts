@@ -5,6 +5,20 @@ import { z } from 'zod';
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 dotenv.config();
 
+export function normalizeVapidSubject(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return 'mailto:contato@jovenspsp.org.br';
+  }
+  if (/^(mailto:|https?:\/\/)/i.test(trimmed)) {
+    return trimmed;
+  }
+  if (z.string().email().safeParse(trimmed).success) {
+    return `mailto:${trimmed}`;
+  }
+  return trimmed;
+}
+
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -22,7 +36,10 @@ const envSchema = z
     CORS_ORIGIN: z.string().default('http://localhost:5173'),
     VAPID_PUBLIC_KEY: z.string().default(''),
     VAPID_PRIVATE_KEY: z.string().default(''),
-    VAPID_SUBJECT: z.string().default('mailto:contato@jovenspsp.org.br'),
+    VAPID_SUBJECT: z
+      .string()
+      .default('mailto:contato@jovenspsp.org.br')
+      .transform(normalizeVapidSubject),
     RESEND_API_KEY: z.string().optional(),
     RESEND_FROM_EMAIL: z.string().optional(),
     APP_WEB_URL: z.string().optional(),

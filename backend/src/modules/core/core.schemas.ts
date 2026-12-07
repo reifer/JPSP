@@ -1,6 +1,18 @@
 import { z } from 'zod';
 
-export const createIgrejaSchema = z.object({
+const normalizeIgrejaBody = (val: unknown) => {
+  if (!val || typeof val !== 'object') return val;
+  const obj = val as Record<string, unknown>;
+  return {
+    ...obj,
+    nome_igreja: obj.nome_igreja ?? obj.nomeIgreja,
+    nome_juventude: obj.nome_juventude ?? obj.nomeJuventude,
+    cor_primaria: obj.cor_primaria ?? obj.corPrimaria,
+    logo_url: obj.logo_url ?? obj.logoUrl,
+  };
+};
+
+const createIgrejaBaseSchema = z.object({
   nome_igreja: z.string().min(3).max(150),
   nome_juventude: z.string().min(3).max(150),
   slug: z
@@ -16,9 +28,14 @@ export const createIgrejaSchema = z.object({
   bairro: z.string().max(100).optional(),
 });
 
-export const updateIgrejaSchema = createIgrejaSchema.partial().extend({
-  ativo: z.boolean().optional(),
-});
+export const createIgrejaSchema = z.preprocess(normalizeIgrejaBody, createIgrejaBaseSchema);
+
+export const updateIgrejaSchema = z.preprocess(
+  normalizeIgrejaBody,
+  createIgrejaBaseSchema.partial().extend({
+    ativo: z.boolean().optional(),
+  })
+);
 
 export const atribuirPapelSchema = z
   .object({

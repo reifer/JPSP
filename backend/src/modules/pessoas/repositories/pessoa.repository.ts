@@ -57,6 +57,7 @@ export interface PessoaRow {
   endereco_pais: string | null;
   anotacoes_publicas: string | null;
   anotacoes_privadas?: string | null;
+  sem_celula?: boolean;
   lgpd_consent: boolean;
   status: string;
   created_at: Date;

@@ -69,7 +69,7 @@ export async function listCelulas(req: Request, query: ListCelulasQuery) {
     query,
     tenantIgrejaId: req.tenantIgrejaId ?? null,
     allowedCelulaIds: req.allowedCelulaIds ?? [],
-    restrictToAllowedCelulas: isLiderOnly(req),
+    restrictToAllowedCelulas: false,
     membroPessoaId: isMembroOnly(req) ? req.user!.pessoa_id : null,
   });
 }
@@ -120,6 +120,25 @@ export async function createCelula(req: Request, input: CreateCelulaInput) {
         pessoa_id: m.pessoa_id,
         funcao: m.funcao,
       });
+    }
+
+    if (isLiderOnly(req)) {
+      const alreadyIncluded = input.membros_iniciais.some(
+        (m) => m.pessoa_id === req.user!.pessoa_id
+      );
+      if (!alreadyIncluded) {
+        await membroRepo.addMembro(client, igrejaId, celula.id, {
+          pessoa_id: req.user!.pessoa_id,
+          funcao: 'LIDER',
+        });
+      }
+      await client.query(
+        `INSERT INTO usuario_papeis (usuario_id, papel_id, igreja_id, celula_id, ativo)
+         SELECT $1, id, $2, $3, TRUE
+         FROM papeis
+         WHERE codigo = 'LIDER_CELULA'`,
+        [req.user!.id, igrejaId, celula.id]
+      );
     }
 
     await recordAuditLog(

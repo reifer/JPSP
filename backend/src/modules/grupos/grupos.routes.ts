@@ -62,7 +62,7 @@ celulasRouter.get(
 );
 celulasRouter.post(
   '/',
-  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL', 'LIDER_CELULA'),
   validateDto({ body: CreateCelulaSchema }),
   asyncHandler(createCelulaController)
 );

@@ -33,6 +33,11 @@ export async function updateIgrejaController(req: Request, res: Response): Promi
   res.status(200).json({ data: updated });
 }
 
+export async function deleteIgrejaController(req: Request, res: Response): Promise<void> {
+  const deleted = await coreService.deleteIgreja(req, String(req.params.id));
+  res.status(200).json({ success: true, data: deleted });
+}
+
 export async function listPapeisController(req: Request, res: Response): Promise<void> {
   const data = await coreService.listPapeisByIgreja(req, String(req.params.igrejaId));
   res.status(200).json({ data });

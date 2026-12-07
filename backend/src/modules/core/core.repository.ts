@@ -43,25 +43,39 @@ export async function findIgrejaById(id: string): Promise<IgrejaRow | null> {
   return res.rows[0] ?? null;
 }
 
-export async function listIgrejas(igrejaIds?: string[]): Promise<IgrejaRow[]> {
+export async function listIgrejas(igrejaIds?: string[], ativo?: boolean): Promise<IgrejaRow[]> {
+  const conditions: string[] = ['deleted_at IS NULL'];
+  const params: unknown[] = [];
+
   if (igrejaIds && igrejaIds.length > 0) {
-    const res = await pool.query<IgrejaRow>(
-      `SELECT id, presbiterio_id, nome_igreja, nome_juventude, slug, logo_url, cor_primaria, cidade, bairro, ativo, created_at, updated_at
-       FROM igrejas_locais
-       WHERE deleted_at IS NULL AND id = ANY($1::uuid[])
-       ORDER BY nome_igreja ASC`,
-      [igrejaIds]
-    );
-    return res.rows;
+    params.push(igrejaIds);
+    conditions.push(`id = ANY($${params.length}::uuid[])`);
+  }
+
+  if (ativo !== undefined) {
+    params.push(ativo);
+    conditions.push(`ativo = $${params.length}`);
   }
 
   const res = await pool.query<IgrejaRow>(
     `SELECT id, presbiterio_id, nome_igreja, nome_juventude, slug, logo_url, cor_primaria, cidade, bairro, ativo, created_at, updated_at
      FROM igrejas_locais
-     WHERE deleted_at IS NULL
-     ORDER BY nome_igreja ASC`
+     WHERE ${conditions.join(' AND ')}
+     ORDER BY nome_igreja ASC`,
+    params
   );
   return res.rows;
+}
+
+export async function softDeleteIgreja(id: string): Promise<IgrejaRow | null> {
+  const res = await pool.query<IgrejaRow>(
+    `UPDATE igrejas_locais
+     SET ativo = FALSE, deleted_at = NOW(), updated_at = NOW()
+     WHERE id = $1 AND deleted_at IS NULL
+     RETURNING id, presbiterio_id, nome_igreja, nome_juventude, slug, logo_url, cor_primaria, cidade, bairro, ativo, created_at, updated_at`,
+    [id]
+  );
+  return res.rows[0] ?? null;
 }
 
 export async function getDefaultPresbiterioId(): Promise<string | null> {

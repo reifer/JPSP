@@ -7,6 +7,7 @@ import { asyncHandler } from '../../shared/utils/async-handler';
 import {
   atribuirPapelController,
   createIgrejaController,
+  deleteIgrejaController,
   getManifestController,
   listAuditLogsController,
   listIgrejasController,
@@ -39,9 +40,15 @@ igrejasRouter.post(
 );
 igrejasRouter.patch(
   '/:id',
-  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
+  roleGuard('ADMIN_GLOBAL'),
   validateDto({ params: uuidParamSchema, body: updateIgrejaSchema }),
   asyncHandler(updateIgrejaController)
+);
+igrejasRouter.delete(
+  '/:id',
+  roleGuard('ADMIN_GLOBAL'),
+  validateDto({ params: uuidParamSchema }),
+  asyncHandler(deleteIgrejaController)
 );
 igrejasRouter.get(
   '/:igrejaId/papeis',

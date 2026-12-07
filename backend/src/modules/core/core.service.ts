@@ -42,8 +42,11 @@ export async function listIgrejas(req: Request) {
     req.activeRoles?.includes('ADMIN_GLOBAL') ||
     req.activeRoles?.includes('DIRETORIA_PRESBITERIO');
 
+  const ativoParam =
+    req.query.ativo === 'true' ? true : req.query.ativo === 'false' ? false : undefined;
+
   if (isGlobal) {
-    return coreRepo.listIgrejas();
+    return coreRepo.listIgrejas(undefined, ativoParam);
   }
 
   const allowedIds = Array.from(
@@ -53,7 +56,7 @@ export async function listIgrejas(req: Request) {
         .filter((id): id is string => Boolean(id))
     )
   );
-  return coreRepo.listIgrejas(allowedIds);
+  return coreRepo.listIgrejas(allowedIds, ativoParam);
 }
 
 export async function createIgreja(req: Request, input: CreateIgrejaInput) {
@@ -102,6 +105,28 @@ export async function updateIgreja(req: Request, id: string, input: UpdateIgreja
   });
 
   return updated;
+}
+
+export async function deleteIgreja(req: Request, id: string) {
+  const before = await coreRepo.findIgrejaById(id);
+  if (!before) {
+    throw new AppError(404, 'Igreja local não encontrada.', 'NOT_FOUND');
+  }
+
+  const deleted = await coreRepo.softDeleteIgreja(id);
+  await recordAuditLog({
+    usuario_id: req.user!.id,
+    presbiterio_id: before.presbiterio_id,
+    igreja_id: id,
+    entidade: 'igrejas_locais',
+    entidade_id: id,
+    acao: 'DELETE',
+    dados_anteriores: before,
+    dados_novos: deleted,
+    ip_address: req.ip ?? null,
+  });
+
+  return deleted;
 }
 
 export async function listPapeisByIgreja(req: Request, igrejaId: string) {

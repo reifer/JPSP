@@ -10,7 +10,7 @@ Este documento consolida os ajustes evolutivos do **Sistema Jovens PSP** em **fa
 | :--- | :--- | :--- | :--- | :--- |
 | **Fase A1** | Banco de Dados (Prisma/SQL) e Variáveis de Ambiente | **Concluída** | Mapeamento `mustChangePassword`, coluna `senha_redefinida_em`, categorias padrão (`Pastor`, `Líder`, `Membro`) e validação Zod de `RESEND_*` | Nenhuma |
 | **Fase A2** | Backend Auth — Recuperação via Resend e Troca Obrigatória | **Concluída** | `POST /auth/forgot-password` (rate limit, senha provisória segura, transação com Resend), `POST /auth/change-password` e bloqueio `PASSWORD_CHANGE_REQUIRED` | Fase A1 |
-| **Fase A3** | Backend Core & Grupos — CRUD de Igrejas (`ADMIN_GLOBAL`) e Células por Igreja (`ADMIN_LOCAL` / `LIDER_CELULA`) | Pendente | Endpoints CRUD completo de `/api/v1/igrejas` (incluindo inativação/soft delete), criação/gestão de células por `ADMIN_LOCAL` e `LIDER_CELULA` e coluna `sem_celula` em `pessoas` | Fase A1 |
+| **Fase A3** | Backend Core & Grupos — CRUD de Igrejas (`ADMIN_GLOBAL`) e Células por Igreja (`ADMIN_LOCAL` / `LIDER_CELULA`) | **Concluída** | Endpoints CRUD completo de `/api/v1/igrejas` (incluindo inativação/soft delete), criação/gestão de células por `ADMIN_LOCAL` e `LIDER_CELULA` e coluna `sem_celula` em `pessoas` | Fase A1 |
 | **Fase A4** | Backend Pessoas — Categoria, Igreja, Célula Obrigatória e Hierarquia RBAC (`/pessoas/novo`) | Pendente | Validação estrita no servidor de `categoriaPessoa`, `perfilAcesso`, `igrejaId` obrigatório (`ADMIN_GLOBAL` escolhe; local herda `tenantIgrejaId`) e vínculo obrigatório de `celulaId` ou opção explícita `"Não possui célula/grupo"` | Fases A1 e A3 |
 | **Fase A5** | Frontend — Login, Resend, Seletor Dinâmico, CRUD Igrejas, Células e `/pessoas/novo` | Pendente | Botão de olho acessível (`>= 44px`), `/esqueci-minha-senha`, `/alterar-senha-obrigatoria`, remoção de `"(13 Igrejas)"` no `TenantSwitcher`, tela de Gestão de Igrejas, criação de células e `/pessoas/novo` completo | Fases A2, A3 e A4 |
 | **Fase A6** | Testes Automatizados e Validação Ponta a Ponta | Pendente | Suíte completa cobrindo Login/Resend, CRUD de Igrejas, criação de células por `LIDER_CELULA`, obrigatoriedade de igreja/célula e hierarquia RBAC (`T01` a `T16`) | Fases A2–A5 |
@@ -19,7 +19,7 @@ Este documento consolida os ajustes evolutivos do **Sistema Jovens PSP** em **fa
 
 - [x] **Fase A1** — Banco de Dados (Prisma/SQL) e Variáveis de Ambiente *(Concluída)*
 - [x] **Fase A2** — Backend Auth: Recuperação via Resend e Troca Obrigatória *(Concluída)*
-- [ ] **Fase A3** — Backend Core & Grupos: CRUD de Igrejas e Células por Igreja *(Pendente)*
+- [x] **Fase A3** — Backend Core & Grupos: CRUD de Igrejas e Células por Igreja *(Concluída)*
 - [ ] **Fase A4** — Backend Pessoas: Categoria, Igreja, Célula Obrigatória e Hierarquia RBAC (`/pessoas/novo`) *(Pendente)*
 - [ ] **Fase A5** — Frontend: Login, Resend, Seletor Dinâmico, CRUD Igrejas, Células e `/pessoas/novo` *(Pendente)*
 - [ ] **Fase A6** — Testes Automatizados e Validação Ponta a Ponta *(Pendente)*

@@ -1,5 +1,7 @@
+import crypto from 'node:crypto';
 import bcrypt from 'bcrypt';
 import jwt, { SignOptions } from 'jsonwebtoken';
+import { withTransaction } from '../../config/database';
 import { env } from '../../config/env';
 import { AppError } from '../../shared/errors/AppError';
 import { recordAuditLog } from '../../shared/middlewares/audit-log.interceptor';
@@ -9,9 +11,17 @@ import {
   findUsuarioByEmail,
   findUsuarioById,
   getContextosDisponiveis,
+  updatePasswordAndClearResetFlag,
+  updatePasswordWithResetFlag,
   updateUltimoAcesso,
 } from './auth.repository';
-import { LoginInput, SwitchContextInput } from './auth.schemas';
+import {
+  ChangePasswordInput,
+  ForgotPasswordInput,
+  LoginInput,
+  SwitchContextInput,
+} from './auth.schemas';
+import { getEmailService } from './resend-email.service';
 
 function signAccessToken(payload: JwtPayload): string {
   return jwt.sign(
@@ -82,6 +92,7 @@ export async function login(input: LoginInput, ipAddress: string | null) {
       email_login: user.email_login,
       foto_url: user.foto_url,
       precisa_trocar_senha: user.precisa_trocar_senha,
+      mustChangePassword: user.precisa_trocar_senha,
       is_global_admin: isGlobalAdmin,
     },
     contextos_disponiveis: contextos,
@@ -125,6 +136,7 @@ export async function refresh(refreshToken: string | undefined) {
       email_login: user.email_login,
       foto_url: user.foto_url,
       precisa_trocar_senha: user.precisa_trocar_senha,
+      mustChangePassword: user.precisa_trocar_senha,
       is_global_admin: isGlobalAdmin,
     },
     contextos_disponiveis: contextos,
@@ -178,7 +190,17 @@ export async function getMe(
       email_login: user.email_login,
       foto_url: user.foto_url,
       precisa_trocar_senha: user.precisa_trocar_senha,
+      mustChangePassword: user.precisa_trocar_senha,
       is_global_admin: context.active_roles.includes('ADMIN_GLOBAL'),
+    },
+    data: {
+      user: {
+        id: user.usuario_id,
+        pessoaId: user.pessoa_id,
+        nomeCompleto: user.nome_completo,
+        emailLogin: user.email_login,
+        mustChangePassword: user.precisa_trocar_senha,
+      },
     },
     contexto_ativo: {
       modo: context.modo,
@@ -270,5 +292,120 @@ export async function switchContext(
     igreja_id: igreja.id,
     papel_codigo: papelCodigo,
     igreja,
+  };
+}
+
+function generateTemporaryPassword(length = 14): string {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnopqrstuvwxyz';
+  const digits = '23456789';
+  const symbols = '!@#$%&*';
+  const all = upper + lower + digits + symbols;
+
+  const chars: string[] = [
+    upper[crypto.randomInt(upper.length)]!,
+    lower[crypto.randomInt(lower.length)]!,
+    digits[crypto.randomInt(digits.length)]!,
+    symbols[crypto.randomInt(symbols.length)]!,
+  ];
+
+  for (let i = chars.length; i < length; i++) {
+    chars.push(all[crypto.randomInt(all.length)]!);
+  }
+
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(i + 1);
+    const tmp = chars[i]!;
+    chars[i] = chars[j]!;
+    chars[j] = tmp;
+  }
+
+  return chars.join('');
+}
+
+const GENERIC_FORGOT_PASSWORD_MESSAGE =
+  'Se o e-mail informado estiver cadastrado, você receberá as instruções com uma senha provisória em instantes.';
+
+export async function forgotPassword(
+  input: ForgotPasswordInput,
+  ipAddress: string | null
+) {
+  const user = await findUsuarioByEmail(input.email);
+
+  if (user && user.ativo) {
+    const senhaProvisoria = generateTemporaryPassword(14);
+    const senhaHash = await bcrypt.hash(senhaProvisoria, 10);
+
+    await withTransaction(async (client) => {
+      await updatePasswordWithResetFlag(client, user.usuario_id, senhaHash);
+
+      await recordAuditLog(
+        {
+          usuario_id: user.usuario_id,
+          entidade: 'usuarios',
+          entidade_id: user.usuario_id,
+          acao: 'PASSWORD_RESET_REQUESTED',
+          dados_novos: {
+            email_login: user.email_login,
+            mustChangePassword: true,
+          },
+          ip_address: ipAddress,
+        },
+        client
+      );
+
+      await getEmailService().sendTemporaryPasswordEmail({
+        to: user.email_login,
+        nomeCompleto: user.nome_completo,
+        senhaProvisoria,
+      });
+    });
+  }
+
+  return {
+    success: true,
+    message: GENERIC_FORGOT_PASSWORD_MESSAGE,
+  };
+}
+
+export async function changePassword(
+  usuarioId: string,
+  input: ChangePasswordInput,
+  ipAddress: string | null
+) {
+  const user = await findUsuarioById(usuarioId);
+  if (!user || !user.ativo) {
+    throw new AppError(401, 'Usuário inativo ou não encontrado.', 'UNAUTHORIZED');
+  }
+
+  const valid = await bcrypt.compare(input.currentPassword, user.senha_hash);
+  if (!valid) {
+    throw new AppError(401, 'Senha atual inválida.', 'INVALID_CREDENTIALS');
+  }
+
+  const newHash = await bcrypt.hash(input.newPassword, 10);
+
+  await withTransaction(async (client) => {
+    await updatePasswordAndClearResetFlag(client, usuarioId, newHash);
+
+    await recordAuditLog(
+      {
+        usuario_id: usuarioId,
+        entidade: 'usuarios',
+        entidade_id: usuarioId,
+        acao: 'PASSWORD_CHANGED',
+        dados_novos: { mustChangePassword: false },
+        ip_address: ipAddress,
+      },
+      client
+    );
+  });
+
+  return {
+    success: true,
+    message: 'Senha atualizada com sucesso. Seu acesso completo foi liberado.',
+    data: {
+      mustChangePassword: false,
+    },
   };
 }

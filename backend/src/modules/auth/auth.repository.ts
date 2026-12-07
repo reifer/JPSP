@@ -1,3 +1,4 @@
+import { PoolClient } from 'pg';
 import { pool } from '../../config/database';
 import { ContextoDisponivel, PapelCodigo } from '../../shared/types/auth.types';
 
@@ -57,6 +58,37 @@ export async function findUsuarioById(usuarioId: string): Promise<UsuarioAuthRow
 
 export async function updateUltimoAcesso(usuarioId: string): Promise<void> {
   await pool.query(`UPDATE usuarios SET ultimo_acesso = NOW() WHERE id = $1`, [usuarioId]);
+}
+
+export async function updatePasswordWithResetFlag(
+  client: PoolClient,
+  usuarioId: string,
+  senhaHash: string
+): Promise<void> {
+  await client.query(
+    `UPDATE usuarios
+     SET senha_hash = $2,
+         precisa_trocar_senha = TRUE,
+         senha_redefinida_em = NOW(),
+         updated_at = NOW()
+     WHERE id = $1`,
+    [usuarioId, senhaHash]
+  );
+}
+
+export async function updatePasswordAndClearResetFlag(
+  client: PoolClient,
+  usuarioId: string,
+  senhaHash: string
+): Promise<void> {
+  await client.query(
+    `UPDATE usuarios
+     SET senha_hash = $2,
+         precisa_trocar_senha = FALSE,
+         updated_at = NOW()
+     WHERE id = $1`,
+    [usuarioId, senhaHash]
+  );
 }
 
 export async function getContextosDisponiveis(usuarioId: string): Promise<ContextoDisponivel[]> {

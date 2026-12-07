@@ -12,6 +12,24 @@ export async function tenantGuard(req: Request, _res: Response, next: NextFuncti
       throw new AppError(401, 'Usuário não autenticado.', 'UNAUTHORIZED');
     }
 
+    const userStatusRes = await pool.query<{ precisa_trocar_senha: boolean }>(
+      `SELECT precisa_trocar_senha FROM usuarios WHERE id = $1 LIMIT 1`,
+      [req.user.id]
+    );
+    const mustChange = Boolean(userStatusRes.rows[0]?.precisa_trocar_senha);
+    const allowedWhenMustChange =
+      req.originalUrl.startsWith('/api/v1/auth/me') ||
+      req.originalUrl.startsWith('/api/v1/auth/change-password') ||
+      req.originalUrl.startsWith('/api/v1/auth/logout');
+
+    if (mustChange && !allowedWhenMustChange) {
+      throw new AppError(
+        403,
+        'É obrigatório redefinir sua senha antes de acessar o sistema.',
+        'PASSWORD_CHANGE_REQUIRED'
+      );
+    }
+
     const papeisResult = await pool.query<UsuarioPapelAtivo>(
       `SELECT
          up.id AS usuario_papel_id,

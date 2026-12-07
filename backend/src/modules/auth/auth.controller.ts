@@ -1,7 +1,12 @@
 import { Request, Response } from 'express';
 import { env } from '../../config/env';
 import * as authService from './auth.service';
-import { LoginInput, SwitchContextInput } from './auth.schemas';
+import {
+  ChangePasswordInput,
+  ForgotPasswordInput,
+  LoginInput,
+  SwitchContextInput,
+} from './auth.schemas';
 
 const REFRESH_COOKIE_NAME = 'jpsp_refresh_token';
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -19,9 +24,21 @@ export async function loginController(req: Request, res: Response): Promise<void
   });
 
   res.status(200).json({
+    success: true,
     access_token: result.access_token,
     usuario: result.usuario,
     contextos_disponiveis: result.contextos_disponiveis,
+    data: {
+      accessToken: result.access_token,
+      user: {
+        id: result.usuario.id,
+        pessoaId: result.usuario.pessoa_id,
+        nomeCompleto: result.usuario.nome_completo,
+        emailLogin: result.usuario.email_login,
+        mustChangePassword: result.usuario.mustChangePassword,
+      },
+      contextosDisponiveis: result.contextos_disponiveis,
+    },
   });
 }
 
@@ -56,5 +73,17 @@ export async function meController(req: Request, res: Response): Promise<void> {
 export async function switchContextController(req: Request, res: Response): Promise<void> {
   const input = req.body as SwitchContextInput;
   const result = await authService.switchContext(req.user!.id, input, req.ip ?? null);
+  res.status(200).json(result);
+}
+
+export async function forgotPasswordController(req: Request, res: Response): Promise<void> {
+  const input = req.body as ForgotPasswordInput;
+  const result = await authService.forgotPassword(input, req.ip ?? null);
+  res.status(200).json(result);
+}
+
+export async function changePasswordController(req: Request, res: Response): Promise<void> {
+  const input = req.body as ChangePasswordInput;
+  const result = await authService.changePassword(req.user!.id, input, req.ip ?? null);
   res.status(200).json(result);
 }

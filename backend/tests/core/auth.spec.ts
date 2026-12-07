@@ -1,13 +1,15 @@
+import bcrypt from 'bcrypt';
 import request from 'supertest';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { app } from '../../src/app';
 import { pool } from '../../src/config/database';
+import { resetForgotPasswordRateLimit } from '../../src/modules/auth/forgot-password-rate-limit';
+import {
+  resetEmailServiceForTests,
+  setEmailServiceForTests,
+} from '../../src/modules/auth/resend-email.service';
 
 describe('Auth & Public Manifest Core', () => {
-  afterAll(async () => {
-    await pool.end();
-  });
-
   it('deve autenticar ADMIN_GLOBAL, renovar token via cookie HttpOnly e alternar contexto', async () => {
     const agent = request.agent(app);
 
@@ -68,5 +70,147 @@ describe('Auth & Public Manifest Core', () => {
     expect(res.status).toBe(200);
     expect(res.body.theme_color).toBe('#0F766E');
     expect(res.body.name).toBe('Juventude Vila Mariana');
+  });
+});
+
+describe('Auth — Recuperação via Resend, Rate Limit e Troca Obrigatória (Fase A2)', () => {
+  let igrejaId: string;
+  let pessoaId: string;
+  let usuarioId: string;
+  const emailTeste = 'a2.reset@teste.org';
+
+  beforeEach(() => {
+    resetForgotPasswordRateLimit();
+    resetEmailServiceForTests();
+  });
+
+  afterAll(async () => {
+    if (usuarioId) {
+      await pool.query(`DELETE FROM audit_logs WHERE usuario_id = $1`, [usuarioId]);
+      await pool.query(`DELETE FROM usuario_papeis WHERE usuario_id = $1`, [usuarioId]);
+      await pool.query(`DELETE FROM usuarios WHERE id = $1`, [usuarioId]);
+    }
+    if (pessoaId) {
+      await pool.query(`DELETE FROM pessoas WHERE id = $1`, [pessoaId]);
+    }
+    await pool.end();
+  });
+
+  it('deve executar forgot-password com resposta genérica, rollback em falha do Resend, rate limit 429 e bloqueio PASSWORD_CHANGE_REQUIRED até change-password', async () => {
+    const igRes = await pool.query<{ id: string }>(
+      `SELECT id FROM igrejas_locais WHERE slug = 'igreja-01' LIMIT 1`
+    );
+    igrejaId = igRes.rows[0]!.id;
+
+    const senhaHash = await bcrypt.hash('SenhaOriginal@123', 10);
+    const pRes = await pool.query<{ id: string }>(
+      `INSERT INTO pessoas (igreja_id, nome_completo, email, genero, status, lgpd_consent)
+       VALUES ($1, 'Usuário Teste A2', $2, 'NAO_INFORMADO', 'ATIVO', TRUE) RETURNING id`,
+      [igrejaId, emailTeste]
+    );
+    pessoaId = pRes.rows[0]!.id;
+
+    const uRes = await pool.query<{ id: string }>(
+      `INSERT INTO usuarios (pessoa_id, email_login, senha_hash, ativo, precisa_trocar_senha)
+       VALUES ($1, $2, $3, TRUE, FALSE) RETURNING id`,
+      [pessoaId, emailTeste, senhaHash]
+    );
+    usuarioId = uRes.rows[0]!.id;
+
+    await pool.query(
+      `INSERT INTO usuario_papeis (usuario_id, papel_id, igreja_id, ativo)
+       SELECT $1, id, $2, TRUE FROM papeis WHERE codigo = 'ADMIN_LOCAL'`,
+      [usuarioId, igrejaId]
+    );
+
+    // 1. E-mail inexistente retorna 200 OK genérico e não chama Resend
+    const sendMock = vi.fn().mockResolvedValue(undefined);
+    setEmailServiceForTests({ sendTemporaryPasswordEmail: sendMock });
+
+    const inexistenteRes = await request(app)
+      .post('/api/v1/auth/forgot-password')
+      .send({ email: 'nao.existe@teste.org' });
+    expect(inexistenteRes.status).toBe(200);
+    expect(sendMock).not.toHaveBeenCalled();
+
+    // 2. Falha do Resend faz ROLLBACK preservando senha_hash e precisa_trocar_senha = false
+    setEmailServiceForTests({
+      sendTemporaryPasswordEmail: vi.fn().mockRejectedValue(new Error('Resend unavailable')),
+    });
+    const failRes = await request(app)
+      .post('/api/v1/auth/forgot-password')
+      .send({ email: emailTeste });
+    expect(failRes.status).toBe(500);
+
+    const dbAfterFail = await pool.query<{ senha_hash: string; precisa_trocar_senha: boolean }>(
+      `SELECT senha_hash, precisa_trocar_senha FROM usuarios WHERE id = $1`,
+      [usuarioId]
+    );
+    expect(dbAfterFail.rows[0]!.senha_hash).toBe(senhaHash);
+    expect(dbAfterFail.rows[0]!.precisa_trocar_senha).toBe(false);
+
+    // 3. Sucesso no forgot-password envia senha provisória e marca precisa_trocar_senha = true
+    let capturedTempPassword = '';
+    setEmailServiceForTests({
+      sendTemporaryPasswordEmail: vi.fn().mockImplementation(async ({ senhaProvisoria }) => {
+        capturedTempPassword = senhaProvisoria;
+      }),
+    });
+
+    const okRes = await request(app)
+      .post('/api/v1/auth/forgot-password')
+      .send({ email: emailTeste });
+    expect(okRes.status).toBe(200);
+    expect(okRes.body.message).toBe(inexistenteRes.body.message);
+    expect(capturedTempPassword.length).toBeGreaterThanOrEqual(12);
+
+    // 4. Login com senha provisória retorna mustChangePassword: true e bloqueia /api/v1/pessoas com 403
+    const loginTempRes = await request(app).post('/api/v1/auth/login').send({
+      email_login: emailTeste,
+      senha: capturedTempPassword,
+    });
+    expect(loginTempRes.status).toBe(200);
+    expect(loginTempRes.body.data.user.mustChangePassword).toBe(true);
+    const tempToken = loginTempRes.body.access_token as string;
+
+    const blockedRes = await request(app)
+      .get('/api/v1/pessoas')
+      .set('Authorization', `Bearer ${tempToken}`);
+    expect(blockedRes.status).toBe(403);
+    expect(blockedRes.body.error).toBe('PASSWORD_CHANGE_REQUIRED');
+
+    const meAllowedRes = await request(app)
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${tempToken}`);
+    expect(meAllowedRes.status).toBe(200);
+    expect(meAllowedRes.body.data.user.mustChangePassword).toBe(true);
+
+    // 5. Troca obrigatória de senha libera acesso
+    const changeRes = await request(app)
+      .post('/api/v1/auth/change-password')
+      .set('Authorization', `Bearer ${tempToken}`)
+      .send({
+        currentPassword: capturedTempPassword,
+        newPassword: 'NovaSenhaForte@2026',
+        confirmNewPassword: 'NovaSenhaForte@2026',
+      });
+    expect(changeRes.status).toBe(200);
+    expect(changeRes.body.data.mustChangePassword).toBe(false);
+
+    const allowedAfterChange = await request(app)
+      .get('/api/v1/pessoas')
+      .set('Authorization', `Bearer ${tempToken}`);
+    expect(allowedAfterChange.status).toBe(200);
+
+    // 6. Rate limit 429 após exceder FORGOT_PASSWORD_RATE_LIMIT_MAX (5)
+    resetForgotPasswordRateLimit();
+    for (let i = 0; i < 5; i++) {
+      await request(app).post('/api/v1/auth/forgot-password').send({ email: 'rate@teste.org' });
+    }
+    const rateRes = await request(app)
+      .post('/api/v1/auth/forgot-password')
+      .send({ email: 'rate@teste.org' });
+    expect(rateRes.status).toBe(429);
+    expect(rateRes.body.error.code).toBe('RATE_LIMIT_EXCEEDED');
   });
 });

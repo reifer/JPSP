@@ -1,19 +1,46 @@
 import { z } from 'zod';
 
 export const loginSchema = z.object({
-  email_login: z.string().email('E-mail inválido').max(180),
-  senha: z.string().min(6, 'Senha deve ter no mínimo 6 caracteres'),
+  email_login: z.string().trim().email('E-mail inválido'),
+  senha: z.string().min(6, 'Senha deve ter ao menos 6 caracteres'),
 });
 
-export const switchContextSchema = z
+export const switchContextSchema = z.object({
+  modo: z.enum(['PRESBITERIO', 'LOCAL']),
+  igreja_id: z.string().uuid().nullable().optional(),
+  papel_codigo: z
+    .enum([
+      'ADMIN_GLOBAL',
+      'DIRETORIA_PRESBITERIO',
+      'ADMIN_LOCAL',
+      'TESOUREIRO_LOCAL',
+      'LIDER_CELULA',
+      'PROFESSOR_ENSINO',
+      'MEMBRO',
+    ])
+    .optional(),
+});
+
+export const forgotPasswordSchema = z.object({
+  email: z.string().trim().email('E-mail inválido'),
+});
+
+export const changePasswordSchema = z
   .object({
-    modo: z.enum(['PRESBITERIO', 'LOCAL']),
-    igreja_id: z.string().uuid().optional().nullable(),
-    papel_codigo: z.string().max(50).optional(),
+    currentPassword: z.string().min(1, 'Senha atual é obrigatória'),
+    newPassword: z.string().min(8, 'A nova senha deve ter no mínimo 8 caracteres'),
+    confirmNewPassword: z.string().min(1, 'Confirmação da nova senha é obrigatória'),
   })
-  .refine((data) => data.modo === 'PRESBITERIO' || Boolean(data.igreja_id), {
-    message: 'igreja_id é obrigatório quando modo = LOCAL',
+  .refine((data) => data.newPassword === data.confirmNewPassword, {
+    message: 'A confirmação da nova senha não confere.',
+    path: ['confirmNewPassword'],
+  })
+  .refine((data) => data.newPassword !== data.currentPassword, {
+    message: 'A nova senha deve ser diferente da senha atual.',
+    path: ['newPassword'],
   });
 
 export type LoginInput = z.infer<typeof loginSchema>;
 export type SwitchContextInput = z.infer<typeof switchContextSchema>;
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

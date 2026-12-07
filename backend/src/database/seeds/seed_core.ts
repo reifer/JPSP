@@ -147,12 +147,17 @@ async function seedCore(): Promise<void> {
 
       const userRes = await client.query<{ id: string }>(
         `INSERT INTO usuarios (pessoa_id, email_login, senha_hash, ativo, precisa_trocar_senha)
-         VALUES ($1, $2, $3, TRUE, TRUE)
+         VALUES ($1, $2, $3, TRUE, FALSE)
          RETURNING id`,
         [pessoaId, adminEmail, senhaHash]
       );
       usuarioId = userRes.rows[0]!.id;
     }
+
+    await client.query(
+      `UPDATE usuarios SET precisa_trocar_senha = FALSE WHERE id = $1 AND precisa_trocar_senha = TRUE`,
+      [usuarioId]
+    );
 
     const adminPapelRes = await client.query<{ id: string }>(
       `SELECT id FROM papeis WHERE codigo = 'ADMIN_GLOBAL' LIMIT 1`

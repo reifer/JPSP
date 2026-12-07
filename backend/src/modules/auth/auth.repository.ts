@@ -28,7 +28,7 @@ export async function findUsuarioByEmail(email: string): Promise<UsuarioAuthRow 
        p.foto_url
      FROM usuarios u
      INNER JOIN pessoas p ON p.id = u.pessoa_id
-     WHERE LOWER(u.email_login) = LOWER($1) AND p.deleted_at IS NULL
+     WHERE LOWER(TRIM(u.email_login)) = LOWER(TRIM($1)) AND p.deleted_at IS NULL
      LIMIT 1`,
     [email]
   );

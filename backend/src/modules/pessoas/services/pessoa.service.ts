@@ -1,9 +1,12 @@
 import crypto from 'node:crypto';
 import bcrypt from 'bcrypt';
 import { Request } from 'express';
+import { PoolClient } from 'pg';
 import { pool, withTransaction } from '../../../config/database';
+import { env } from '../../../config/env';
 import { AppError } from '../../../shared/errors/AppError';
 import { recordAuditLog } from '../../../shared/middlewares/audit-log.interceptor';
+import { getEmailService, isEmailServiceMocked } from '../../auth/resend-email.service';
 import * as pessoaRepo from '../repositories/pessoa.repository';
 import * as auxRepo from '../repositories/pessoa-aux.repository';
 import {
@@ -103,6 +106,96 @@ export async function listPessoas(req: Request, query: ListPessoasQuery) {
   };
 }
 
+function generateSecureTemporaryPassword(length = 14): string {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnopqrstuvwxyz';
+  const digits = '23456789';
+  const symbols = '!@#$%&*';
+  const all = upper + lower + digits + symbols;
+
+  const chars: string[] = [
+    upper[crypto.randomInt(upper.length)]!,
+    lower[crypto.randomInt(lower.length)]!,
+    digits[crypto.randomInt(digits.length)]!,
+    symbols[crypto.randomInt(symbols.length)]!,
+  ];
+
+  for (let i = chars.length; i < length; i++) {
+    chars.push(all[crypto.randomInt(all.length)]!);
+  }
+
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(i + 1);
+    const tmp = chars[i]!;
+    chars[i] = chars[j]!;
+    chars[j] = tmp;
+  }
+
+  return chars.join('');
+}
+
+async function provisionUserAccessForPessoa(
+  client: PoolClient,
+  params: {
+    pessoaId: string;
+    nomeCompleto: string;
+    email: string;
+    targetIgrejaId: string | null;
+    presbiterioId: string | null;
+    perfilAcesso: 'ADMIN_GLOBAL' | 'ADMIN_LOCAL' | 'TESOUREIRO_LOCAL' | 'LIDER_CELULA' | 'MEMBRO';
+    celulaId?: string | null;
+    senhaInicial?: string;
+  }
+): Promise<void> {
+  const emailLogin = params.email.trim().toLowerCase();
+  const rawPassword = params.senhaInicial ?? generateSecureTemporaryPassword(14);
+  const senhaHash = await bcrypt.hash(rawPassword, 10);
+
+  const userRes = await client.query<{ id: string }>(
+    `INSERT INTO usuarios (pessoa_id, email_login, senha_hash, ativo, precisa_trocar_senha, senha_redefinida_em)
+     VALUES ($1, $2, $3, TRUE, TRUE, NOW())
+     RETURNING id`,
+    [params.pessoaId, emailLogin, senhaHash]
+  );
+  const newUserId = userRes.rows[0]!.id;
+
+  if (params.perfilAcesso === 'ADMIN_GLOBAL') {
+    let presbId = params.presbiterioId;
+    if (!presbId && params.targetIgrejaId) {
+      const presbRes = await client.query<{ presbiterio_id: string }>(
+        `SELECT presbiterio_id FROM igrejas_locais WHERE id = $1 LIMIT 1`,
+        [params.targetIgrejaId]
+      );
+      presbId = presbRes.rows[0]?.presbiterio_id ?? null;
+    }
+    await client.query(
+      `INSERT INTO usuario_papeis (usuario_id, papel_id, presbiterio_id, igreja_id, ativo)
+       SELECT $1, id, $2, NULL, TRUE FROM papeis WHERE codigo = 'ADMIN_GLOBAL'`,
+      [newUserId, presbId]
+    );
+  } else if (params.perfilAcesso === 'LIDER_CELULA') {
+    await client.query(
+      `INSERT INTO usuario_papeis (usuario_id, papel_id, igreja_id, celula_id, ativo)
+       SELECT $1, id, $2, $3, TRUE FROM papeis WHERE codigo = 'LIDER_CELULA'`,
+      [newUserId, params.targetIgrejaId, params.celulaId ?? null]
+    );
+  } else {
+    await client.query(
+      `INSERT INTO usuario_papeis (usuario_id, papel_id, igreja_id, ativo)
+       SELECT $1, id, $2, TRUE FROM papeis WHERE codigo = $3`,
+      [newUserId, params.targetIgrejaId, params.perfilAcesso]
+    );
+  }
+
+  if (env.NODE_ENV !== 'test' || isEmailServiceMocked()) {
+    await getEmailService().sendTemporaryPasswordEmail({
+      to: emailLogin,
+      nomeCompleto: params.nomeCompleto,
+      senhaProvisoria: rawPassword,
+    });
+  }
+}
+
 export async function getPessoaById(req: Request, id: string) {
   const pessoa = await pessoaRepo.findPessoaById(id);
   if (!pessoa) {
@@ -129,13 +222,37 @@ export async function getPessoaById(req: Request, id: string) {
     }
   }
 
-  const [vinculosFamiliares, transferencias] = await Promise.all([
+  const [vinculosFamiliares, transferencias, usuarioRes] = await Promise.all([
     auxRepo.listVinculosFamiliares(id),
     auxRepo.listTransferenciasByPessoa(id),
+    pool.query<{
+      id: string;
+      email_login: string;
+      ativo: boolean;
+      papel_codigo: string | null;
+    }>(
+      `SELECT u.id, u.email_login, u.ativo, pa.codigo AS papel_codigo
+       FROM usuarios u
+       LEFT JOIN usuario_papeis up ON up.usuario_id = u.id AND up.ativo = TRUE
+       LEFT JOIN papeis pa ON pa.id = up.papel_id
+       WHERE u.pessoa_id = $1
+       LIMIT 1`,
+      [id]
+    ),
   ]);
+
+  const usuarioRow = usuarioRes.rows[0] ?? null;
 
   return {
     ...sanitizePessoaForRole(pessoa, req),
+    possui_usuario: Boolean(usuarioRow),
+    possuiUsuario: Boolean(usuarioRow),
+    usuario_email: usuarioRow?.email_login ?? null,
+    usuarioEmail: usuarioRow?.email_login ?? null,
+    usuario_ativo: usuarioRow?.ativo ?? null,
+    usuarioAtivo: usuarioRow?.ativo ?? null,
+    perfil_acesso: usuarioRow?.papel_codigo ?? null,
+    perfilAcesso: usuarioRow?.papel_codigo ?? null,
     vinculos_familiares: vinculosFamiliares,
     transferencias,
   };
@@ -228,8 +345,10 @@ export async function createPessoa(req: Request, input: CreatePessoaInput) {
   }
 
   const created = await withTransaction(async (client) => {
+    const normalizedEmail = input.email ? input.email.trim().toLowerCase() : null;
     const pessoa = await pessoaRepo.createPessoaRecord(client, {
       ...input,
+      email: normalizedEmail,
       igreja_id: targetIgrejaId,
       sem_celula: input.celula_id ? false : Boolean(input.sem_celula),
       status: liderOnly && !input.criar_usuario ? 'VISITANTE' : input.status,
@@ -266,41 +385,17 @@ export async function createPessoa(req: Request, input: CreatePessoaInput) {
       );
     }
 
-    if (input.criar_usuario && input.email) {
-      const rawPassword = input.senha_inicial ?? crypto.randomBytes(12).toString('base64url');
-      const senhaHash = await bcrypt.hash(rawPassword, 10);
-      const userRes = await client.query<{ id: string }>(
-        `INSERT INTO usuarios (pessoa_id, email_login, senha_hash, ativo, precisa_trocar_senha)
-         VALUES ($1, $2, $3, TRUE, TRUE)
-         RETURNING id`,
-        [pessoa.id, input.email, senhaHash]
-      );
-      const newUserId = userRes.rows[0]!.id;
-      const papelCodigo = perfilAcessoEfetivo ?? 'MEMBRO';
-
-      if (papelCodigo === 'ADMIN_GLOBAL') {
-        const presbRes = await client.query<{ presbiterio_id: string }>(
-          `SELECT presbiterio_id FROM igrejas_locais WHERE id = $1 LIMIT 1`,
-          [targetIgrejaId]
-        );
-        await client.query(
-          `INSERT INTO usuario_papeis (usuario_id, papel_id, presbiterio_id, igreja_id, ativo)
-           SELECT $1, id, $2, NULL, TRUE FROM papeis WHERE codigo = 'ADMIN_GLOBAL'`,
-          [newUserId, presbRes.rows[0]?.presbiterio_id ?? req.presbiterioId ?? null]
-        );
-      } else if (papelCodigo === 'LIDER_CELULA') {
-        await client.query(
-          `INSERT INTO usuario_papeis (usuario_id, papel_id, igreja_id, celula_id, ativo)
-           SELECT $1, id, $2, $3, TRUE FROM papeis WHERE codigo = 'LIDER_CELULA'`,
-          [newUserId, targetIgrejaId, input.celula_id ?? null]
-        );
-      } else {
-        await client.query(
-          `INSERT INTO usuario_papeis (usuario_id, papel_id, igreja_id, ativo)
-           SELECT $1, id, $2, TRUE FROM papeis WHERE codigo = $3`,
-          [newUserId, targetIgrejaId, papelCodigo]
-        );
-      }
+    if (input.criar_usuario && normalizedEmail) {
+      await provisionUserAccessForPessoa(client, {
+        pessoaId: pessoa.id,
+        nomeCompleto: pessoa.nome_completo,
+        email: normalizedEmail,
+        targetIgrejaId,
+        presbiterioId: req.presbiterioId ?? null,
+        perfilAcesso: perfilAcessoEfetivo ?? 'MEMBRO',
+        celulaId: input.celula_id ?? null,
+        senhaInicial: input.senha_inicial,
+      });
     }
 
     await recordAuditLog(
@@ -370,8 +465,47 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
     }
   }
 
+  let grantAccessEmail: string | null = null;
+  let grantAccessPerfil: 'ADMIN_GLOBAL' | 'ADMIN_LOCAL' | 'TESOUREIRO_LOCAL' | 'LIDER_CELULA' | 'MEMBRO' | null = null;
+  if (input.criar_usuario === true) {
+    const existingUser = await pool.query<{ id: string }>(
+      `SELECT id FROM usuarios WHERE pessoa_id = $1 LIMIT 1`,
+      [id]
+    );
+    if (existingUser.rows[0]) {
+      throw new AppError(409, 'Esta pessoa já possui acesso ao sistema.', 'USER_ALREADY_EXISTS');
+    }
+    const rawEmail = (typeof payload.email === 'string' ? payload.email : before.email) ?? null;
+    if (!rawEmail || !rawEmail.trim()) {
+      throw new AppError(
+        400,
+        'E-mail é obrigatório para conceder acesso ao sistema.',
+        'VALIDATION_ERROR'
+      );
+    }
+    grantAccessEmail = rawEmail.trim().toLowerCase();
+    grantAccessPerfil = input.perfilAcesso ?? 'MEMBRO';
+    await assertCanAssignPerfilAcesso(req, grantAccessPerfil, before.igreja_id);
+  }
+
+  if (typeof payload.email === 'string') {
+    payload.email = payload.email.trim().toLowerCase();
+  }
+
   const updated = await withTransaction(async (client) => {
     const p = await pessoaRepo.updatePessoaRecord(client, id, payload);
+    if (grantAccessEmail && grantAccessPerfil && p) {
+      await provisionUserAccessForPessoa(client, {
+        pessoaId: id,
+        nomeCompleto: p.nome_completo,
+        email: grantAccessEmail,
+        targetIgrejaId: p.igreja_id,
+        presbiterioId: req.presbiterioId ?? null,
+        perfilAcesso: grantAccessPerfil,
+        celulaId: input.celula_id ?? null,
+        senhaInicial: input.senha_inicial,
+      });
+    }
     if (input.categoria_ids) {
       await auxRepo.syncPessoaCategorias(client, id, input.categoria_ids);
     }

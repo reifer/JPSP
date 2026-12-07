@@ -89,6 +89,12 @@ export function PessoaFormPage() {
     enabled: !isEdit && Boolean(effectiveIgrejaId),
   });
 
+  const possuiUsuario = Boolean(
+    pessoaData?.data?.possuiUsuario ?? pessoaData?.data?.possui_usuario
+  );
+  const canGrantAccess =
+    isGlobalAdmin || contextoAtivo?.papel_codigo === 'ADMIN_LOCAL' || isLiderCelula;
+
   useEffect(() => {
     if (pessoaData?.data) {
       const p = pessoaData.data;
@@ -163,6 +169,9 @@ export function PessoaFormPage() {
         } else if (celulaSelection) {
           payload.celulaId = celulaSelection;
         }
+      } else if (criarAcesso && !possuiUsuario) {
+        payload.criarAcesso = true;
+        payload.perfilAcesso = perfilAcesso;
       }
       return isEdit ? updatePessoa(id!, payload) : createPessoa(payload);
     },
@@ -197,6 +206,10 @@ export function PessoaFormPage() {
         setError('Selecione uma igreja.');
         return;
       }
+    }
+    if (criarAcesso && !possuiUsuario && !form.email.trim()) {
+      setError('Informe um e-mail válido para conceder acesso ao sistema.');
+      return;
     }
     saveMut.mutate();
   }
@@ -417,6 +430,49 @@ export function PessoaFormPage() {
           />
         </div>
       </div>
+
+      {isEdit && canGrantAccess && (
+        <div className="rounded-2xl bg-white p-5 border border-slate-200 space-y-3">
+          <h3 className="text-sm font-semibold text-slate-900">Acesso ao Sistema</h3>
+          {possuiUsuario ? (
+            <p className="text-xs text-slate-600">
+              Usuário já ativo: <strong>{pessoaData?.data?.usuarioEmail}</strong> (Perfil:{' '}
+              <strong>{pessoaData?.data?.perfilAcesso ?? 'MEMBRO'}</strong>).
+            </p>
+          ) : (
+            <div className="space-y-3">
+              <label className="min-h-[44px] flex items-center gap-2 text-sm font-medium text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={criarAcesso}
+                  onChange={(e) => setCriarAcesso(e.target.checked)}
+                  className="h-5 w-5"
+                />
+                Conceder acesso ao sistema (envia senha provisória por e-mail)
+              </label>
+              {criarAcesso && (
+                <div className="max-w-xs">
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    Perfil de Acesso
+                  </label>
+                  <select
+                    aria-label="Perfil de Acesso"
+                    value={perfilAcesso}
+                    onChange={(e) => setPerfilAcesso(e.target.value)}
+                    className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm bg-white"
+                  >
+                    {perfilOptions.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="rounded-2xl bg-white p-5 border border-slate-200 space-y-3">
         <div className="flex gap-2 border-b border-slate-100 pb-2">

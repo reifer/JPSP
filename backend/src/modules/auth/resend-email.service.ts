@@ -73,3 +73,7 @@ export function setEmailServiceForTests(mockService: EmailService): void {
 export function resetEmailServiceForTests(): void {
   activeEmailService = resendEmailService;
 }
+
+export function isEmailServiceMocked(): boolean {
+  return activeEmailService !== resendEmailService;
+}

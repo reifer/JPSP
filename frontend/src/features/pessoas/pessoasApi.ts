@@ -28,6 +28,11 @@ export interface PessoaItem {
   anotacoes_privadas?: string | null;
   lgpd_consent: boolean;
   status: 'ATIVO' | 'INATIVO' | 'VISITANTE' | 'TRANSFERIDO' | 'PENDENTE_REVISAO';
+  possuiUsuario?: boolean;
+  possui_usuario?: boolean;
+  usuarioEmail?: string | null;
+  usuarioAtivo?: boolean | null;
+  perfilAcesso?: string | null;
   vinculos_familiares?: Array<{
     id: string;
     pessoa_relacionada_id: string;

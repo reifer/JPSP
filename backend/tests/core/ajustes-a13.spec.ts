@@ -6,6 +6,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { app } from '../../src/app';
 import { pool } from '../../src/config/database';
 import { getUploadsRootDir } from '../../src/modules/uploads/uploads.routes';
+import {
+  resetEmailServiceForTests,
+  setEmailServiceForTests,
+} from '../../src/modules/auth/resend-email.service';
 
 const VALID_PNG_1X1_BASE64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
@@ -414,5 +418,109 @@ describe('Fase A13 — Testes Automatizados e Validação Final (T26–T30)', ()
       .set('X-Context-Modo', 'LOCAL')
       .set('X-Context-Igreja-Id', igreja2Id);
     expect(finLocalCross.status).toBe(403);
+  });
+
+  it('Provisionamento de acesso (criação e edição) normaliza e-mail, dispara Resend, faz rollback em erro e login aceita espaços/maiúsculas', async () => {
+    const ts = Date.now();
+    const sentEmails: Array<{ to: string; senhaProvisoria: string }> = [];
+
+    try {
+      // 1. Falha no Resend deve fazer rollback completo na criação com acesso
+      setEmailServiceForTests({
+        async sendTemporaryPasswordEmail() {
+          throw new Error('Resend unavailable');
+        },
+      });
+
+      const emailRollback = `  Rollback.User.${ts}@JovensPSP.ORG.BR `;
+      const failCreate = await request(app)
+        .post('/api/v1/pessoas')
+        .set('Authorization', `Bearer ${adminLocal1Token}`)
+        .set('X-Context-Modo', 'LOCAL')
+        .set('X-Context-Igreja-Id', igreja1Id)
+        .send({
+          categoriaPessoa: 'MEMBRO',
+          nomeCompleto: 'Pessoa Rollback Resend',
+          email: emailRollback,
+          criarAcesso: true,
+          perfilAcesso: 'MEMBRO',
+          lgpdConsent: true,
+        });
+      expect(failCreate.status).toBe(500);
+
+      const checkRollback = await pool.query(
+        `SELECT id FROM pessoas WHERE LOWER(TRIM(email)) = LOWER(TRIM($1))`,
+        [emailRollback]
+      );
+      expect(checkRollback.rowCount).toBe(0);
+
+      // 2. Sucesso: cria pessoa sem usuário, depois concede acesso via PATCH
+      setEmailServiceForTests({
+        async sendTemporaryPasswordEmail(params) {
+          sentEmails.push({ to: params.to, senhaProvisoria: params.senhaProvisoria });
+          return { id: 'mock-msg-id' };
+        },
+      });
+
+      const rawEmail = `  Conceder.Acesso.${ts}@JovensPSP.ORG.BR  `;
+      const expectedEmail = `conceder.acesso.${ts}@jovenspsp.org.br`;
+
+      const createNoUser = await request(app)
+        .post('/api/v1/pessoas')
+        .set('Authorization', `Bearer ${adminLocal1Token}`)
+        .set('X-Context-Modo', 'LOCAL')
+        .set('X-Context-Igreja-Id', igreja1Id)
+        .send({
+          categoriaPessoa: 'LIDER',
+          nomeCompleto: 'Pessoa Sem Usuario Inicial',
+          email: rawEmail.trim(),
+          criarAcesso: false,
+          lgpdConsent: true,
+        });
+      expect(createNoUser.status).toBe(201);
+      const pessoaId = createNoUser.body.data.id as string;
+      createdPessoaIds.push(pessoaId);
+
+      const detailBefore = await request(app)
+        .get(`/api/v1/pessoas/${pessoaId}`)
+        .set('Authorization', `Bearer ${adminLocal1Token}`)
+        .set('X-Context-Modo', 'LOCAL')
+        .set('X-Context-Igreja-Id', igreja1Id);
+      expect(detailBefore.status).toBe(200);
+      expect(detailBefore.body.data.possuiUsuario).toBe(false);
+
+      const grantRes = await request(app)
+        .patch(`/api/v1/pessoas/${pessoaId}`)
+        .set('Authorization', `Bearer ${adminLocal1Token}`)
+        .set('X-Context-Modo', 'LOCAL')
+        .set('X-Context-Igreja-Id', igreja1Id)
+        .send({
+          criarAcesso: true,
+          perfilAcesso: 'LIDER_CELULA',
+        });
+      expect(grantRes.status).toBe(200);
+      expect(sentEmails.length).toBe(1);
+      expect(sentEmails[0]!.to).toBe(expectedEmail);
+      expect(sentEmails[0]!.senhaProvisoria.length).toBeGreaterThanOrEqual(14);
+
+      const detailAfter = await request(app)
+        .get(`/api/v1/pessoas/${pessoaId}`)
+        .set('Authorization', `Bearer ${adminLocal1Token}`)
+        .set('X-Context-Modo', 'LOCAL')
+        .set('X-Context-Igreja-Id', igreja1Id);
+      expect(detailAfter.status).toBe(200);
+      expect(detailAfter.body.data.possuiUsuario).toBe(true);
+      expect(detailAfter.body.data.usuarioEmail).toBe(expectedEmail);
+
+      // 3. Login com espaços e maiúsculas deve funcionar via LOWER(TRIM(...))
+      const loginRes = await request(app).post('/api/v1/auth/login').send({
+        email_login: `  ${expectedEmail.toUpperCase()}  `,
+        senha: sentEmails[0]!.senhaProvisoria,
+      });
+      expect(loginRes.status).toBe(200);
+      expect(loginRes.body.usuario.mustChangePassword).toBe(true);
+    } finally {
+      resetEmailServiceForTests();
+    }
   });
 });

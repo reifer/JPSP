@@ -5,24 +5,55 @@ import { z } from 'zod';
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 dotenv.config();
 
-const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().positive().default(3001),
-  DB_HOST: z.string().min(1),
-  DB_PORT: z.coerce.number().int().positive().default(5432),
-  DB_USER: z.string().min(1),
-  DB_PASSWORD: z.string().min(1),
-  DB_NAME: z.string().min(1),
-  DATABASE_URL: z.string().min(1),
-  JWT_ACCESS_SECRET: z.string().min(32),
-  JWT_REFRESH_SECRET: z.string().min(32),
-  JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
-  JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
-  CORS_ORIGIN: z.string().default('http://localhost:5173'),
-  VAPID_PUBLIC_KEY: z.string().default(''),
-  VAPID_PRIVATE_KEY: z.string().default(''),
-  VAPID_SUBJECT: z.string().default('mailto:contato@jovenspsp.org.br'),
-});
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().positive().default(3001),
+    DB_HOST: z.string().min(1),
+    DB_PORT: z.coerce.number().int().positive().default(5432),
+    DB_USER: z.string().min(1),
+    DB_PASSWORD: z.string().min(1),
+    DB_NAME: z.string().min(1),
+    DATABASE_URL: z.string().min(1),
+    JWT_ACCESS_SECRET: z.string().min(32),
+    JWT_REFRESH_SECRET: z.string().min(32),
+    JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
+    JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
+    CORS_ORIGIN: z.string().default('http://localhost:5173'),
+    VAPID_PUBLIC_KEY: z.string().default(''),
+    VAPID_PRIVATE_KEY: z.string().default(''),
+    VAPID_SUBJECT: z.string().default('mailto:contato@jovenspsp.org.br'),
+    RESEND_API_KEY: z.string().optional(),
+    RESEND_FROM_EMAIL: z.string().optional(),
+    APP_WEB_URL: z.string().optional(),
+    FORGOT_PASSWORD_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(5),
+    FORGOT_PASSWORD_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900000),
+  })
+  .superRefine((data, ctx) => {
+    if (data.NODE_ENV !== 'test') {
+      if (!data.RESEND_API_KEY || data.RESEND_API_KEY.trim().length === 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['RESEND_API_KEY'],
+          message: 'RESEND_API_KEY é obrigatória fora do ambiente de teste.',
+        });
+      }
+      if (!data.RESEND_FROM_EMAIL || data.RESEND_FROM_EMAIL.trim().length === 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['RESEND_FROM_EMAIL'],
+          message: 'RESEND_FROM_EMAIL é obrigatória fora do ambiente de teste.',
+        });
+      }
+      if (!data.APP_WEB_URL || !z.string().url().safeParse(data.APP_WEB_URL).success) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['APP_WEB_URL'],
+          message: 'APP_WEB_URL válida é obrigatória fora do ambiente de teste.',
+        });
+      }
+    }
+  });
 
 const parsed = envSchema.safeParse(process.env);
 
@@ -31,4 +62,10 @@ if (!parsed.success) {
   process.exit(1);
 }
 
-export const env = parsed.data;
+export const env = {
+  ...parsed.data,
+  RESEND_API_KEY: parsed.data.RESEND_API_KEY || 're_test_mock_key',
+  RESEND_FROM_EMAIL:
+    parsed.data.RESEND_FROM_EMAIL || 'Sistema Jovens PSP <no-reply@jovenspsp.org.br>',
+  APP_WEB_URL: parsed.data.APP_WEB_URL || 'http://localhost:5173',
+};

@@ -198,7 +198,7 @@ async function seedCore(): Promise<void> {
     }
 
     // 5. Taxonomias globais de Pessoas (escopo = 'PRESBITERIO')
-    for (const nome of ['Membro', 'Líder Ministerial', 'Visitante']) {
+    for (const nome of ['Pastor', 'Líder', 'Membro', 'Líder Ministerial', 'Visitante']) {
       const exists = await client.query(
         `SELECT 1 FROM pessoa_categorias
          WHERE escopo = 'PRESBITERIO' AND presbiterio_id = $1 AND nome = $2 AND deleted_at IS NULL

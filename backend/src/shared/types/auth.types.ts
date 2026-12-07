@@ -7,6 +7,19 @@ export type PapelCodigo =
   | 'PROFESSOR_ENSINO'
   | 'MEMBRO';
 
+export type CategoriaPadraoPessoa = 'PASTOR' | 'LIDER' | 'MEMBRO';
+
+export interface UsuarioConta {
+  id: string;
+  pessoa_id: string;
+  email_login: string;
+  ativo: boolean;
+  precisa_trocar_senha: boolean;
+  mustChangePassword: boolean;
+  senha_redefinida_em: string | null;
+  passwordResetAt: string | null;
+}
+
 export type ContextModo = 'PRESBITERIO' | 'LOCAL';
 
 export interface JwtPayload {

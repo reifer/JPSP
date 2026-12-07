@@ -37,6 +37,9 @@ jobs:
       JWT_ACCESS_SECRET: ci-access-secret-with-at-least-32-chars-123456
       JWT_REFRESH_SECRET: ci-refresh-secret-with-at-least-32-chars-123456
       CORS_ORIGIN: http://localhost:5173
+      RESEND_API_KEY: re_ci_mock_key
+      RESEND_FROM_EMAIL: Sistema Jovens PSP <no-reply@jovenspsp.org.br>
+      APP_WEB_URL: http://localhost:5173
 
     steps:
       - uses: actions/checkout@v4

@@ -8,6 +8,7 @@ export interface UsuarioAuthRow {
   senha_hash: string;
   ativo: boolean;
   precisa_trocar_senha: boolean;
+  senha_redefinida_em: string | null;
   nome_completo: string;
   foto_url: string | null;
 }
@@ -21,6 +22,7 @@ export async function findUsuarioByEmail(email: string): Promise<UsuarioAuthRow 
        u.senha_hash,
        u.ativo,
        u.precisa_trocar_senha,
+       u.senha_redefinida_em::text,
        p.nome_completo,
        p.foto_url
      FROM usuarios u
@@ -41,6 +43,7 @@ export async function findUsuarioById(usuarioId: string): Promise<UsuarioAuthRow
        u.senha_hash,
        u.ativo,
        u.precisa_trocar_senha,
+       u.senha_redefinida_em::text,
        p.nome_completo,
        p.foto_url
      FROM usuarios u

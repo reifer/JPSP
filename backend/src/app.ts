@@ -48,8 +48,9 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json({ limit: '2mb' }));
 app.use(cookieParser());
+app.use('/api/v1/uploads', uploadsRouter);
+app.use(express.json({ limit: '2mb' }));
 
 app.get('/api/v1/health', async (_req, res) => {
   try {
@@ -85,7 +86,6 @@ app.use('/api/v1/public', publicCoreRouter);
 app.use('/api/v1/public', publicPessoasRouter);
 app.use('/api/v1/public', publicAgendaRouter);
 app.use('/api/v1/auth', authRouter);
-app.use('/api/v1/uploads', uploadsRouter);
 app.use('/api/v1/igrejas', igrejasRouter);
 app.use('/api/v1/presbiterio', presbiterioRouter);
 app.use('/api/v1/audit-logs', auditLogsRouter);

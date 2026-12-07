@@ -4,6 +4,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TenantSwitcher } from '../../components/layout/TenantSwitcher';
 import { LoginPage } from '../auth/LoginPage';
+import { CelulaFormPage } from '../grupos/CelulaFormPage';
+import { CelulasListPage } from '../grupos/CelulasListPage';
 import { PessoaFormPage } from '../pessoas/PessoaFormPage';
 
 const mocks = vi.hoisted(() => ({
@@ -169,5 +171,39 @@ describe('T12 — TenantSwitcher: "Visão Presbitério" dinâmico', () => {
     igrejas = [...igrejas, { id: 'i3', nome_juventude: 'Jovens Gama', ativo: true }];
     await client.invalidateQueries({ queryKey: ['core', 'igrejas'] });
     expect(await screen.findByRole('option', { name: 'Jovens Gama' })).toBeTruthy();
+  });
+});
+
+describe('T19 — Células em Visão Presbitério (UI)', () => {
+  it('CelulasListPage mantém link "Nova Célula" ativo em Visão Presbitério', async () => {
+    mocks.auth = { contextoAtivo: contexto('ADMIN_GLOBAL', 'PRESBITERIO') };
+    mocks.apiFetch.mockResolvedValue({
+      data: [],
+      meta: { total: 0, page: 1, total_pages: 1 },
+    });
+
+    renderWithProviders(<CelulasListPage />);
+    const link = screen.getByRole('link', { name: /Nova Célula/i });
+    expect(link.getAttribute('href')).toBe('/celulas/nova');
+    expect(screen.queryByText('Selecione uma igreja para criar')).toBeNull();
+  });
+
+  it('CelulaFormPage exibe select obrigatório de Igreja para ADMIN_GLOBAL em Visão Presbitério', async () => {
+    mocks.auth = { contextoAtivo: contexto('ADMIN_GLOBAL', 'PRESBITERIO') };
+    mocks.apiFetch.mockImplementation(async (path: string) =>
+      path.startsWith('/igrejas')
+        ? {
+            data: [
+              { id: 'ig-1', nome_igreja: 'IPR Alfa', nome_juventude: 'Jovens Alfa' },
+            ],
+          }
+        : { data: [] }
+    );
+
+    renderWithProviders(<CelulaFormPage />);
+    const opt = await screen.findByRole('option', { name: 'IPR Alfa (Jovens Alfa)' });
+    const select = opt.closest('select') as HTMLSelectElement;
+    expect(select.required).toBe(true);
+    expect(select.value).toBe('');
   });
 });

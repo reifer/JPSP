@@ -1,6 +1,6 @@
-# Ajustes.md (v3) — Especificação Técnica e Plano em Fases (Login, Resend, Igrejas, Células, RBAC e CRUD Completo)
+# Ajustes.md (v4) — Especificação Técnica e Plano em Fases (Seed Limpo, Pessoas/Células, Múltiplos Líderes e Isolamento Financeiro)
 
-Este documento consolida os ajustes evolutivos do **Sistema Jovens PSP** em **fases sequenciais e independentes**, atualizadas após o diagnóstico real do repositório. As Fases **A1 a A5** estão concluídas; as novas fases **A7, A8 e A9** resolvem os bugs de runtime, o desbloqueio na Visão Presbitério e as lacunas de CRUD nos 6 módulos, encerrando com a **Fase A6** (suíte de testes e validação final).
+Este documento consolida os ajustes evolutivos do **Sistema Jovens PSP**. As Fases **A1 a A9** e **A6** foram concluídas e validadas; a nova **Fase A10** implementa a remoção das igrejas fixas do `db:seed`, o ajuste do cadastro de **Nova Pessoa** (4 categorias e célula não obrigatória), a seleção de **múltiplos líderes por célula** isolada por igreja e o **isolamento financeiro estrito** (`ADMIN_GLOBAL` sem acesso às finanças das igrejas).
 
 ---
 
@@ -17,6 +17,7 @@ Este documento consolida os ajustes evolutivos do **Sistema Jovens PSP** em **fa
 | **Fase A8** | Desbloqueio Visão Presbitério & Lacunas CRUD no Backend | **Concluída** | `POST /celulas` aceitando `igrejaId` para `ADMIN_GLOBAL` + endpoints faltantes (`GET /igrejas/:id`, `PATCH/DELETE` taxonomias Pessoas, `DELETE /agenda/eventos/:id`, `DELETE /financeiro/orcamentos/:id`) | Fases A3–A5 |
 | **Fase A9** | Frontend — CRUD Completo nos 6 Módulos + Criação em Visão Presbitério | **Concluída** | Desbloqueio `+ Nova Célula` em `PRESBITERIO` + ações de Visualizar/Editar/Excluir (com confirmação) em Igrejas, Pessoas, Células, Agenda, Ensino e Financeiro | Fases A7 e A8 |
 | **Fase A6** | Testes Automatizados e Validação Ponta a Ponta (`T01` a `T20`) | **Concluída** | Suíte completa cobrindo Login/Resend, RBAC, Igrejas, Células, CRUD completo, `typecheck` e builds de produção | Fases A7–A9 |
+| **Fase A10** | Seed Limpo, Cadastro Flexível de Pessoas, Múltiplos Líderes em Células e Isolamento Financeiro Estrito | **Concluída** | Remoção das 13 igrejas fixas do `db:seed`, 4 categorias (`Pastor`, `Líder`, `Membro`, `Tesoureiro`), remoção da obrigatoriedade de célula em `/pessoas/novo`, múltiplos líderes filtrados por igreja em `/celulas/nova` e bloqueio total do `ADMIN_GLOBAL` no Financeiro | Fases A6–A9 |
 
 ## Checklist de Acompanhamento
 
@@ -29,118 +30,62 @@ Este documento consolida os ajustes evolutivos do **Sistema Jovens PSP** em **fa
 - [x] **Fase A8** — Desbloqueio Visão Presbitério & Lacunas CRUD no Backend *(Concluída)*
 - [x] **Fase A9** — Frontend: CRUD Completo nos 6 Módulos + Criação em Visão Presbitério *(Concluída)*
 - [x] **Fase A6** — Testes Automatizados e Validação Ponta a Ponta (`T01` a `T20`) *(Concluída)*
+- [x] **Fase A10** — Seed Limpo, Cadastro Flexível de Pessoas, Múltiplos Líderes em Células e Isolamento Financeiro Estrito *(Concluída)*
 
 ---
 
-## Fases A1 a A5 *(Concluídas)*
+## Fases A1 a A9 e A6 *(Concluídas)*
 *(Mantidas integralmente conforme entregas validadas no repositório.)*
 
 ---
 
-## Fase A7 — Correções Críticas de Runtime, Resend Logs, VAPID e Code-Splitting
+## Fase A10 — Seed Limpo, Cadastro Flexível de Pessoas, Múltiplos Líderes em Células e Isolamento Financeiro Estrito
 
 ### Objetivo
-Resolver os três erros/avisos de runtime identificados em ambiente local sem alterar regras de segurança ou remover constraints do banco.
+Garantir que o banco inicial suba sem igrejas ou grupos fixos, simplificar o cadastro de **Nova Pessoa** (4 categorias e sem exigir célula), suportar **múltiplos líderes** isolados por igreja na criação de células e impor **isolamento financeiro estrito** (somente `ADMIN_LOCAL` e `TESOUREIRO_LOCAL` da própria igreja acessam o módulo Financeiro; `ADMIN_GLOBAL` recebe `403 Forbidden`).
 
 ### Entregas Obrigatórias
-1. **Fix `chk_celula_cat_sistema` em `celula_categorias`:**
-   - **Causa raiz diagnosticada:** `CelulaCategoriasPage.tsx` envia `{ nome }` sem `escopo`; `CreateCategoriaCelulaSchema` aplica `.default('LOCAL')`; em `Visão Presbitério` (`req.tenantIgrejaId = null`), `celula-categoria.service.ts` envia `presbiterioId = null` e `igrejaId = null`, violando `chk_celula_cat_sistema`.
-   - **Correção:** Em `celula.schemas.ts` e `celula-categoria.service.ts`, não forçar `LOCAL` quando `req.contextModo === 'PRESBITERIO'` e `req.tenantIgrejaId === null`. Se o usuário for `ADMIN_GLOBAL` em modo `PRESBITERIO`, resolver `escopo = 'PRESBITERIO'` com `presbiterioId = req.presbiterioId` (e `igrejaId = null`). Em modo `LOCAL`, manter `escopo = 'LOCAL'` com `igrejaId = req.tenantIgrejaId`. **Não remover nem alterar a constraint `chk_celula_cat_sistema`.**
-2. **Tratamento Explícito e Logs Seguros no Resend (`ResendEmailService` e `AuthService`):**
-   - **Causa raiz diagnosticada:** `gaaj.iprsm@gmail.com` não existia em `usuarios` (havia apenas `admin@jovenspsp.org.br`), fazendo o `forgotPassword` retornar `200 OK` silenciosamente sem logs; além disso, o SDK `resend.emails.send(...)` retorna `{ data, error }` sem lançar exceção automática.
-   - **Correção:**
-     - Em `resend-email.service.ts`, inspecionar `const { data, error } = await resend.emails.send(...)`; se `error` existir, registrar erro estruturado no logger/console e lançar exceção para acionar `ROLLBACK` na transação.
-     - Em `auth.service.ts` (`forgotPassword`), adicionar logs diagnósticos seguros em ambiente `development` (informando quando o e-mail não foi encontrado/está inativo ou quando o envio foi aceito pelo Resend com `data.id`) — **nunca** logar a senha provisória em texto puro.
-     - Manter a resposta HTTP `200 OK` genérica ao cliente para prevenir enumeração de contas.
-3. **Normalização de `VAPID_SUBJECT` (`backend/src/config/env.ts`):**
-   - Atualizar `.env` e `.env.example` para `mailto:gaaj.iprsm@gmail.com` (ou equivalente).
-   - No Zod schema de `env.ts`, se `VAPID_SUBJECT` for um e-mail válido sem esquema `mailto:` / `http://` / `https://`, prefixar automaticamente com `mailto:`, evitando `ERR_INVALID_URL` no `web-push`.
-4. **Code-Splitting no Frontend (`frontend/src/App.tsx` e `frontend/vite.config.ts`):**
-   - Aplicar `React.lazy` + `Suspense` nas páginas dos módulos principais (`Pessoas`, `Grupos`, `Agenda`, `Ensino`, `Financeiro`, `Dashboards`, `IgrejasAdminPage`).
-   - Configurar `build.rollupOptions.output.manualChunks` no `vite.config.ts` separando `react-vendor`, `recharts` e `lucide-react` para eliminar o aviso de chunk `> 500 kB`, preservando o `injectManifest` (`dist/sw.js`).
 
-### Critérios de Aceite da Fase A7
-- Criar categoria `"Amplie I"` em modo `PRESBITERIO` funciona (`201 Created`) com `presbiterio_id` preenchido.
-- `npm run dev` no backend sobe sem erro de `VAPID_SUBJECT`.
-- `forgotPassword` loga diagnóstico seguro no terminal em `development` e trata `{ data, error }` do Resend.
-- `npm run build:frontend` gera chunks `< 500 kB` sem warnings.
+#### 1. Seed Limpo (Zero Igrejas e Grupos Fixos em `seed_core.ts`)
+- **Migration `008_pessoas_igreja_nullable_admin_global.sql`:**
+  - Permitir `pessoas.igreja_id NULL` para pessoas de escopo `PRESBITERIO` (`ADMIN_GLOBAL`), mantendo `igreja_id` obrigatório na API (`POST /api/v1/pessoas`) para cadastros locais.
+- **Refatoração de `seed_core.ts`:**
+  - Remover completamente o array `IGREJAS_INICIAIS` (as 13 igrejas fixas) e qualquer criação automática de células/grupos fictícios.
+  - Manter apenas os dados estruturais: Presbitério raiz, os **7 papéis RBAC**, as **4 categorias padrão de pessoas** (`Pastor`, `Líder`, `Membro`, `Tesoureiro`), as **6 categorias nativas de células** (`is_sistema = TRUE`) e o usuário inicial `ADMIN_GLOBAL` (`env.SEED_ADMIN_EMAIL`) com `igreja_id = NULL`.
+  - Mover eventuais massas de teste exclusivamente para `tests/global-setup.ts` (`NODE_ENV=test`) ou script opcional `db:seed:demo`.
 
----
+#### 2. Tela e API de "Nova Pessoa" (`/pessoas/novo` e `POST /api/v1/pessoas`)
+- **4 Categorias Obrigatórias:**
+  - Atualizar seed, validação Zod e `<select>` de **Categoria** no frontend para contemplar exatamente 4 opções: **`Pastor`**, **`Líder`**, **`Membro`** e **`Tesoureiro`**.
+- **Remoção da Obrigatoriedade de Célula/Grupo:**
+  - Em `POST /api/v1/pessoas` e `PessoaFormPage.tsx`, **não exigir** mais `celulaId` nem `semCelula: true` ao cadastrar `Membro` ou criar usuário (remover erro `400 CELULA_REQUIRED`).
+  - Manter vínculo obrigatório de **`igrejaId`** (selecionado pelo `ADMIN_GLOBAL`; travado em `req.tenantIgrejaId` para `ADMIN_LOCAL` e `LIDER_CELULA`).
+- **Hierarquia RBAC de Perfis (incluindo `TESOUREIRO_LOCAL`):**
+  - `ADMIN_GLOBAL`: cria `ADMIN_GLOBAL`, `ADMIN_LOCAL`, `TESOUREIRO_LOCAL`, `LIDER_CELULA`, `MEMBRO`.
+  - `ADMIN_LOCAL`: cria apenas `TESOUREIRO_LOCAL`, `LIDER_CELULA` e `MEMBRO` (`403 RBAC_HIERARCHY_VIOLATION` para `ADMIN_GLOBAL` ou `ADMIN_LOCAL`).
+  - `LIDER_CELULA`: cria apenas `MEMBRO`.
 
-## Fase A8 — Desbloqueio Visão Presbitério & Lacunas CRUD no Backend
+#### 3. Tela e API de "Nova Célula" (`/celulas/nova` e `POST /api/v1/celulas`)
+- **Seleção de Múltiplos Líderes (`liderIds: string[]`):**
+  - Atualizar `CreateCelulaSchema` e `celula.service.ts` para aceitar `liderIds?: string[]` (além de retrocompatibilidade se `liderId` único for enviado).
+  - Validar no backend que **todos** os `liderIds` pertencem à mesma `igrejaId` da célula (`403 CROSS_TENANT_FORBIDDEN` se algum pertencer a outra igreja) e inseri-los em `celula_membros` (`funcao = 'LIDER'`) + `usuario_papeis` (`LIDER_CELULA` quando possuírem usuário ativo).
+- **Busca Assíncrona Isolada por Igreja e Categoria `Líder`:**
+  - Endpoint de busca de líderes (`GET /api/v1/pessoas?categoria=LIDER&igrejaId=...` ou dedicado) deve filtrar estritamente por `categoria = 'Líder'` **e** `igreja_id = <igreja_selecionada>` (nunca retornando líderes de outras igrejas).
+  - Em `CelulaFormPage.tsx`, substituir o campo de líder único por seleção múltipla (chips/tags removíveis). Ao trocar a `Igreja` no formulário (`ADMIN_GLOBAL`), limpar os líderes selecionados e recarregar apenas os líderes da nova igreja.
 
-### Objetivo
-Permitir criação de células pelo `ADMIN_GLOBAL` mesmo em `Visão Presbitério` (informando `igrejaId` no body) e preencher todas as rotas de API faltantes identificadas no inventário CRUD dos 6 módulos.
+#### 4. Isolamento Financeiro Estrito (`ADMIN_GLOBAL` Bloqueado)
+- **Backend (`financeiro.routes.ts` e middlewares/services do módulo Financeiro):**
+  - Restringir todas as rotas `/api/v1/financeiro/*` exclusivamente a **`ADMIN_LOCAL`** e **`TESOUREIRO_LOCAL`** (sempre filtrando por `req.tenantIgrejaId`).
+  - **Bloquear `ADMIN_GLOBAL` com `403 Forbidden`** em todos os endpoints financeiros (inclusive na `Visão Presbitério` ou ao selecionar uma igreja no `TenantSwitcher`).
+- **Frontend (`Sidebar.tsx`, `App.tsx`, `Dashboard`):**
+  - Ocultar o item **Financeiro** na navegação lateral/mobile para `ADMIN_GLOBAL`, `LIDER_CELULA` e `MEMBRO` (exibir apenas para `ADMIN_LOCAL` e `TESOUREIRO_LOCAL`).
+  - Proteger as rotas `/financeiro/*` no roteador frontend e garantir que o Dashboard do `ADMIN_GLOBAL` não exiba nem busque KPIs financeiros das igrejas.
 
-### Entregas Obrigatórias (Backend)
-1. **Células — Criação em `Visão Presbitério` (`celula.schemas.ts`, `celula.service.ts`):**
-   - Permitir `igrejaId` (opcional no schema, obrigatório em runtime quando `ADMIN_GLOBAL` estiver em `PRESBITERIO`) em `POST /api/v1/celulas`.
-   - Para `ADMIN_LOCAL` e `LIDER_CELULA`, continuar forçando `req.tenantIgrejaId` (`403 CROSS_TENANT_FORBIDDEN` se tentar enviar outra igreja).
-2. **Igrejas (`core.routes.ts`, `core.controller.ts`, `core.service.ts`):**
-   - Adicionar `GET /api/v1/igrejas/:id` respeitando isolamento (`ADMIN_GLOBAL` lê qualquer igreja; perfis locais leem apenas a própria).
-3. **Pessoas — CRUD Completo de Taxonomias (`pessoas.routes.ts`, controllers/services/repos):**
-   - Adicionar `PATCH` e `DELETE` (soft delete + `audit_logs`) para:
-     - `/api/v1/pessoas/categorias/:id`
-     - `/api/v1/pessoas/cargos/:id`
-     - `/api/v1/pessoas/campos-adicionais/:id`
-4. **Agenda — Exclusão Lógica de Eventos (`agenda.routes.ts`, `evento.service.ts`):**
-   - Adicionar `DELETE /api/v1/agenda/eventos/:id` (soft delete / cancelamento em `deleted_at` ou `ARCHIVED` + `audit_logs`), respeitando escopo (`ADMIN_GLOBAL` para `PRESBITERIO`/`LOCAL`; `ADMIN_LOCAL` apenas `LOCAL` da própria igreja).
-5. **Financeiro — Exclusão Lógica de Orçamentos (`financeiro.routes.ts`, `orcamento.service.ts`):**
-   - Adicionar `DELETE /api/v1/financeiro/orcamentos/:id` (soft delete + `audit_logs`) respeitando segregação estrita (`PRESBITERIO` vs. `LOCAL` por `igreja_id`).
-
-### Critérios de Aceite da Fase A8
-- `POST /api/v1/celulas` aceita `igrejaId` no modo `PRESBITERIO` para `ADMIN_GLOBAL` e bloqueia cross-tenant (`403`) para locais.
-- Todas as novas rotas (`GET /igrejas/:id`, `PATCH/DELETE` taxonomias Pessoas, `DELETE /agenda/eventos/:id`, `DELETE /financeiro/orcamentos/:id`) protegem escopo via `TenantGuard` + `RoleGuard` e gravam `audit_logs`.
-
----
-
-## Fase A9 — Frontend: CRUD Completo nos 6 Módulos + Criação em Visão Presbitério
-
-### Objetivo
-Eliminar o bloqueio de criação na Visão Presbitério e entregar botões consistentes de **Visualizar**, **Editar** e **Excluir/Inativar** (com modal de confirmação) em todas as listagens e sub-recursos dos 6 módulos.
-
-### Entregas Obrigatórias (Frontend)
-1. **Células (`CelulasListPage.tsx`, `CelulaFormPage.tsx`, `CelulaDetailPage.tsx`, `CelulaCategoriasPage.tsx`, `App.tsx`):**
-   - Remover o estado desabilitado `"Selecione uma igreja para criar"` em `CelulasListPage.tsx`; manter `[+ Nova Célula]` sempre ativo para `ADMIN_GLOBAL`, `ADMIN_LOCAL` e `LIDER_CELULA`.
-   - Em `CelulaFormPage.tsx`, exibir `<select>` obrigatório **`Igreja`** quando `ADMIN_GLOBAL` estiver em `Visão Presbitério` (ou pré-preenchido em modo `LOCAL`).
-   - Adicionar rota `/celulas/:id/editar` e botões **Editar** e **Excluir/Inativar** (modal de confirmação) nos cards/detalhes da célula.
-   - Em `CelulaCategoriasPage.tsx`, adicionar ações **Editar** e **Excluir** para categorias customizadas (`is_sistema === false`, mantendo cadeado nas nativas).
-   - Em `CelulaDetailPage.tsx` (aba Participantes), adicionar fluxo direto para **Adicionar** e **Remover** membro da célula.
-2. **Pessoas (`PessoasListPage.tsx`, `PessoaDetailPage.tsx`, `PessoaTaxonomiasPage.tsx`):**
-   - Adicionar visualização read-only de detalhe (`/pessoas/:id` ou modal completo) antes da edição.
-   - Em `PessoaTaxonomiasPage.tsx`, adicionar ações **Editar** e **Excluir** para Categorias, Cargos e Campos Adicionais.
-3. **Agenda (`EventosHubPage.tsx`, `CalendarioPage.tsx`, `MuraisPage.tsx`):**
-   - Adicionar ações **Visualizar**, **Editar** e **Excluir** (modal de confirmação) em **Eventos**, **Atividades** e **Murais**, além de UI para editar/excluir categorias de agenda (bloqueando mutação local em itens `PRESBITERIO`).
-4. **Ensino (`EstudosPage.tsx`, `EscolasPage.tsx`, `TurmasPage.tsx`, `TurmaDetailPage.tsx`, `AcompanhamentosPage.tsx`):**
-   - Adicionar modais/formulários de **Criar Turma** e **Criar Acompanhamento**.
-   - Adicionar ações **Visualizar**, **Editar** e **Excluir** (modal de confirmação) em **Estudos**, **Escolas**, **Turmas**, **Matrículas** e **Acompanhamentos**.
-5. **Financeiro (`TransacoesPage.tsx`, `OrcamentosPage.tsx`, `CadastrosFinanceirosPages.tsx`):**
-   - Adicionar ação **Editar** (modal preenchido) em **Transações**, **Contas**, **Categorias**, **Centros de Custo**, **Contatos** e **Orçamentos**.
-   - Adicionar ação **Excluir** (modal de confirmação) em **Orçamentos**.
-
-### Critérios de Aceite da Fase A9
-- `ADMIN_GLOBAL` em `Visão Presbitério` consegue clicar em `[+ Nova Célula]` e criar célula escolhendo a igreja no formulário.
-- Todos os 6 módulos exibem **Criar**, **Visualizar**, **Editar** e **Excluir/Inativar** (respeitando visibilidade por perfil RBAC e mobile-first `>= 44px`).
-
----
-
-## Fase A6 — Testes Automatizados e Validação Ponta a Ponta (`T01` a `T20`)
-
-### Plano de Testes Consolidado
-
+#### 5. Plano de Testes Adicional (`T21` a `T25`)
 | ID | Camada | Cenário | Resultado Esperado |
 | :--- | :--- | :--- | :--- |
-| `T01`–`T05` | Front / Back | Olho de senha acessível, `forgot-password` genérico, rate limit `429`, `mustChangePassword = true` e bloqueio `403 PASSWORD_CHANGE_REQUIRED` | Fluxo validado sem vazamento de senha |
-| `T06`–`T10` | Front / Back | Hierarquia RBAC em `/pessoas/novo` (`ADMIN_GLOBAL`, `ADMIN_LOCAL`, `LIDER_CELULA`) | Escalonamento bloqueado com `403` + `audit_logs` |
-| `T11`–`T12` | Back / Front | CRUD de `/api/v1/igrejas` (`ADMIN_GLOBAL`) + `TenantSwitcher` sem contagem fixa | `201`/`200` para `ADMIN_GLOBAL`, `403` para locais; UI lista dinamicamente |
-| `T13`–`T15` | Backend | `igrejaId` obrigatório (`400`), bloqueio `403 CROSS_TENANT_FORBIDDEN`, `400 CELULA_REQUIRED`, `semCelula: true` e `celulaId` | Isolamento e obrigatoriedade garantidos |
-| `T16` | Backend | `LIDER_CELULA` cria nova célula na própria igreja | `201 Created` + vínculo automático em `celula_membros` e `usuario_papeis` |
-| `T17` | Backend | Criar categoria customizada (`"Amplie I"`) em modo `PRESBITERIO` e em modo `LOCAL` | `201 Created` sem violar `chk_celula_cat_sistema` |
-| `T18` | Backend | `ResendEmailService` tratando `{ data, error }` e logs seguros | Erro do Resend aciona `ROLLBACK`; logs sem senha em texto puro |
-| `T19` | Back / Front | `ADMIN_GLOBAL` em `Visão Presbitério` cria célula selecionando `igrejaId` no form | `201 Created` na igreja escolhida; locais não forjam `igrejaId` (`403`) |
-| `T20` | Backend | Novos `DELETE` (`eventos`, `orcamentos`, taxonomias de `pessoas`) e `GET /igrejas/:id` | Soft delete + `audit_logs` + isolamento multi-tenant |
-
-### Critérios de Aceite da Fase A6
-- `npm run typecheck` com 0 erros em `@jpsp/backend` e `@jpsp/frontend`.
-- `npm run test:backend` com 100% de aprovação.
-- `npm run build:backend` e `npm run build:frontend` sem erros nem warnings de chunk `> 500 kB`.
+| `T21` | DB / Seed | Executar `npm run db:seed` em banco limpo | 0 igrejas e 0 células fixas criadas; 4 categorias padrão (`Pastor`, `Líder`, `Membro`, `Tesoureiro`) e `ADMIN_GLOBAL` com `igreja_id = NULL` |
+| `T22` | Back / Front | Criar `MEMBRO` em `/pessoas/novo` sem `celulaId` e sem `semCelula` | Retorna `201 Created` (sem `400 CELULA_REQUIRED`) e vincula `igrejaId` corretamente |
+| `T23` | Backend | `ADMIN_LOCAL` tenta criar `ADMIN_LOCAL` vs. `TESOUREIRO_LOCAL` | `403 RBAC_HIERARCHY_VIOLATION` para `ADMIN_LOCAL`; `201 Created` para `TESOUREIRO_LOCAL` |
+| `T24` | Back / Front | Criar célula com múltiplos líderes (`liderIds`) filtrados por igreja | Lista apenas líderes (`categoria = Líder`) da igreja selecionada; `403` se enviar líder de outra igreja |
+| `T25` | Back / Front | `ADMIN_GLOBAL` tenta acessar `/api/v1/financeiro/*` (mesmo com igreja selecionada) | Retorna `403 Forbidden` no backend e menu/rotas ocultos no frontend; `ADMIN_LOCAL` e `TESOUREIRO_LOCAL` acessam apenas a própria igreja |

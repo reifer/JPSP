@@ -71,10 +71,13 @@ export function DashboardIgrejaPage() {
           <p className="text-xs text-slate-500">Alunos em Ensino</p>
           <p className="text-lg font-bold text-slate-900 mt-1">{d?.kpis.alunos_ensino_ativos ?? 0}</p>
         </div>
-        <div className="rounded-2xl bg-white p-4 border border-slate-200">
-          <p className="text-xs text-slate-500">Saldo Atual Caixa Local</p>
-          <p className="text-lg font-bold text-emerald-700 mt-1">{formatBRL(d?.kpis.saldo_atual)}</p>
-        </div>
+        {(contextoAtivo?.papel_codigo === 'ADMIN_LOCAL' ||
+          contextoAtivo?.papel_codigo === 'TESOUREIRO_LOCAL') && (
+          <div className="rounded-2xl bg-white p-4 border border-slate-200">
+            <p className="text-xs text-slate-500">Saldo Atual Caixa Local</p>
+            <p className="text-lg font-bold text-emerald-700 mt-1">{formatBRL(d?.kpis.saldo_atual)}</p>
+          </div>
+        )}
       </div>
 
       <div className="rounded-2xl bg-white p-4 border border-slate-200 shadow-sm">

@@ -80,6 +80,8 @@ export const CreateCelulaSchema = z.object({
   longitude: z.number().min(-180).max(180).nullable().optional(),
   anotacoes: z.string().max(4000).nullable().optional(),
   categoria_ids: z.array(z.string().uuid()).default([]),
+  liderId: z.string().uuid().optional(),
+  liderIds: z.array(z.string().uuid()).default([]),
   membros_iniciais: z
     .array(
       z.object({

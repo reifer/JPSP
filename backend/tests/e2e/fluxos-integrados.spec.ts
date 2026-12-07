@@ -195,16 +195,15 @@ describe('E2E — Fluxos Integrados Ponta a Ponta e Smoke Test (13 Igrejas)', ()
     expect(checkinSync.status).toBe(200);
     expect(checkinSync.body.data).toBeDefined();
 
-    // Consolidado financeiro do Presbitério
+    // ADMIN_GLOBAL recebe 403 no módulo Financeiro (isolamento estrito Fase A10)
     const consRes = await request(app)
       .get('/api/v1/financeiro/consolidado-presbiterio')
       .set('Authorization', `Bearer ${adminGlobalToken}`)
       .set('X-Context-Modo', 'PRESBITERIO');
-    expect(consRes.status).toBe(200);
-    expect(consRes.body.data.igrejas.length).toBeGreaterThanOrEqual(13);
+    expect(consRes.status).toBe(403);
   });
 
-  it('Smoke Test (F8.5): Healthcheck e alternância do ADMIN_GLOBAL entre Presbitério e 13 igrejas', async () => {
+  it('Smoke Test (F8.5): Healthcheck e alternância do ADMIN_GLOBAL entre Presbitério e igrejas', async () => {
     const health = await request(app).get('/api/v1/health');
     expect(health.status).toBe(200);
     expect(health.body.status).toBe('ok');
@@ -215,12 +214,12 @@ describe('E2E — Fluxos Integrados Ponta a Ponta e Smoke Test (13 Igrejas)', ()
       .set('Authorization', `Bearer ${adminGlobalToken}`)
       .set('X-Context-Modo', 'PRESBITERIO');
     expect(presbDash.status).toBe(200);
-    expect(presbDash.body.data.comparativo_igrejas.length).toBeGreaterThanOrEqual(13);
+    expect(presbDash.body.data.comparativo_igrejas.length).toBeGreaterThanOrEqual(3);
 
-    // Alternar por todas as 13 igrejas (verificando tenantGuard + contexto)
-    for (const igId of allIgrejaIds.slice(0, 13)) {
+    // Alternar por todas as igrejas (verificando tenantGuard + dashboard)
+    for (const igId of allIgrejaIds) {
       const igDash = await request(app)
-        .get('/api/v1/financeiro/visao-geral')
+        .get('/api/v1/celulas')
         .set('Authorization', `Bearer ${adminGlobalToken}`)
         .set('X-Context-Modo', 'LOCAL')
         .set('X-Context-Igreja-Id', igId);

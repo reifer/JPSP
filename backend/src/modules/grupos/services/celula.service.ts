@@ -139,12 +139,54 @@ export async function createCelula(req: Request, input: CreateCelulaInput) {
     }
   }
 
+  const requestedLiderIds = Array.from(
+    new Set([...(input.liderIds ?? []), ...(input.liderId ? [input.liderId] : [])])
+  );
+
+  if (requestedLiderIds.length > 0) {
+    const lideresRes = await pool.query<{ id: string; igreja_id: string | null }>(
+      `SELECT id, igreja_id FROM pessoas WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL`,
+      [requestedLiderIds]
+    );
+    if (lideresRes.rows.length !== requestedLiderIds.length) {
+      throw new AppError(400, 'Um ou mais líderes informados não foram encontrados.', 'VALIDATION_ERROR');
+    }
+    const crossTenant = lideresRes.rows.some((l) => l.igreja_id !== igrejaId);
+    if (crossTenant) {
+      throw new AppError(
+        403,
+        'Todos os líderes devem pertencer à mesma igreja da célula.',
+        'CROSS_TENANT_FORBIDDEN'
+      );
+    }
+  }
+
   return withTransaction(async (client) => {
     const celula = await celulaRepo.createCelula(client, igrejaId, input);
     if (input.categoria_ids.length > 0) {
       await celulaRepo.syncCelulaCategorias(client, celula.id, input.categoria_ids);
     }
+    const liderSet = new Set(requestedLiderIds);
+    for (const liderPessoaId of requestedLiderIds) {
+      await membroRepo.addMembro(client, igrejaId, celula.id, {
+        pessoa_id: liderPessoaId,
+        funcao: 'LIDER',
+      });
+      await client.query(
+        `INSERT INTO usuario_papeis (usuario_id, papel_id, igreja_id, celula_id, ativo)
+         SELECT u.id, p.id, $2, $3, TRUE
+         FROM usuarios u
+         CROSS JOIN papeis p
+         WHERE u.pessoa_id = $1 AND u.ativo = TRUE AND p.codigo = 'LIDER_CELULA'
+           AND NOT EXISTS (
+             SELECT 1 FROM usuario_papeis up
+             WHERE up.usuario_id = u.id AND up.papel_id = p.id AND up.igreja_id = $2 AND up.celula_id = $3 AND up.ativo = TRUE
+           )`,
+        [liderPessoaId, igrejaId, celula.id]
+      );
+    }
     for (const m of input.membros_iniciais) {
+      if (liderSet.has(m.pessoa_id) && m.funcao === 'LIDER') continue;
       await membroRepo.addMembro(client, igrejaId, celula.id, {
         pessoa_id: m.pessoa_id,
         funcao: m.funcao,

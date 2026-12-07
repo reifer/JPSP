@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Save } from 'lucide-react';
+import { ArrowLeft, Save, X } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiFetch } from '../../lib/api-client';
@@ -29,8 +29,10 @@ export function CelulaFormPage() {
   const [turno, setTurno] = useState('NAO_DEFINIDO');
   const [bairro, setBairro] = useState('');
   const [liderQuery, setLiderQuery] = useState('');
-  const [liderId, setLiderId] = useState('');
+  const [selectedLideres, setSelectedLideres] = useState<Array<{ id: string; nome: string }>>([]);
   const [error, setError] = useState<string | null>(null);
+
+  const effectiveIgrejaId = isGlobalAdmin ? igrejaId : (contextoAtivo?.igreja_id ?? '');
 
   const { data: igrejasData } = useQuery({
     queryKey: ['igrejas', 'ativas', 'celula-form'],
@@ -54,13 +56,25 @@ export function CelulaFormPage() {
       setHorario(c.horario ? c.horario.slice(0, 5) : '');
       setTurno(c.turno ?? 'NAO_DEFINIDO');
       setBairro(c.bairro ?? '');
+      setSelectedLideres(
+        c.membros
+          .filter((m) => m.funcao === 'LIDER')
+          .map((m) => ({ id: m.pessoa_id, nome: m.nome_completo }))
+      );
     }
   }, [detailData]);
 
   const { data: pessoasData } = useQuery({
-    queryKey: ['pessoas', 'autocomplete', liderQuery],
-    queryFn: () => listPessoas({ q: liderQuery, status: 'ATIVO', perPage: 25 }),
-    enabled: !isEditing && liderQuery.length >= 2,
+    queryKey: ['pessoas', 'lideres-select', effectiveIgrejaId, liderQuery],
+    queryFn: () =>
+      listPessoas({
+        q: liderQuery || undefined,
+        categoria: 'LIDER',
+        igrejaId: effectiveIgrejaId,
+        status: 'ATIVO',
+        perPage: 50,
+      }),
+    enabled: !isEditing && Boolean(effectiveIgrejaId),
   });
 
   const mut = useMutation({
@@ -83,7 +97,7 @@ export function CelulaFormPage() {
         horario: horario || null,
         turno,
         bairro: bairro || null,
-        membros_iniciais: liderId ? [{ pessoa_id: liderId, funcao: 'LIDER' }] : [],
+        liderIds: selectedLideres.map((l) => l.id),
       });
     },
     onSuccess: () => {
@@ -92,6 +106,25 @@ export function CelulaFormPage() {
     },
     onError: (err: Error) => setError(err.message),
   });
+
+  function handleIgrejaChange(nextIgrejaId: string) {
+    setIgrejaId(nextIgrejaId);
+    setSelectedLideres([]);
+    setLiderQuery('');
+  }
+
+  function handleAddLider(pessoaId: string) {
+    if (!pessoaId) return;
+    const found = (pessoasData?.data ?? []).find((p) => p.id === pessoaId);
+    if (!found) return;
+    setSelectedLideres((prev) =>
+      prev.some((l) => l.id === found.id) ? prev : [...prev, { id: found.id, nome: found.nome_completo }]
+    );
+  }
+
+  function handleRemoveLider(pessoaId: string) {
+    setSelectedLideres((prev) => prev.filter((l) => l.id !== pessoaId));
+  }
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -107,6 +140,10 @@ export function CelulaFormPage() {
     mut.mutate();
   }
 
+  const availableLideres = (pessoasData?.data ?? []).filter(
+    (p) => !selectedLideres.some((sel) => sel.id === p.id)
+  );
+
   return (
     <form onSubmit={handleSubmit} className="space-y-5 pb-24">
       <h2 className="text-lg font-semibold text-slate-900">
@@ -121,7 +158,7 @@ export function CelulaFormPage() {
             <select
               required
               value={igrejaId}
-              onChange={(e) => setIgrejaId(e.target.value)}
+              onChange={(e) => handleIgrejaChange(e.target.value)}
               className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
             >
               <option value="">Selecione uma igreja...</option>
@@ -200,26 +237,58 @@ export function CelulaFormPage() {
             className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
           />
         </div>
+
         {!isEditing && (
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Líder Inicial (Busca Assíncrona)</label>
-            <input
-              value={liderQuery}
-              onChange={(e) => setLiderQuery(e.target.value)}
-              placeholder="Digite 2+ letras para buscar..."
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-            />
-            {(pessoasData?.data ?? []).length > 0 && (
-              <select
-                value={liderId}
-                onChange={(e) => setLiderId(e.target.value)}
-                className="mt-2 w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-              >
-                <option value="">Selecione o líder...</option>
-                {(pessoasData?.data ?? []).map((p) => (
-                  <option key={p.id} value={p.id}>{p.nome_completo}</option>
-                ))}
-              </select>
+          <div className="md:col-span-2 space-y-2">
+            <label className="block text-sm font-medium text-slate-700">
+              Líderes da Célula (apenas categoria Líder da igreja selecionada)
+            </label>
+            {!effectiveIgrejaId ? (
+              <p className="text-xs text-slate-500">Selecione uma igreja primeiro para listar os líderes.</p>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input
+                    value={liderQuery}
+                    onChange={(e) => setLiderQuery(e.target.value)}
+                    placeholder="Filtrar líder por nome..."
+                    className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+                  />
+                  <select
+                    value=""
+                    onChange={(e) => handleAddLider(e.target.value)}
+                    className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm bg-white"
+                  >
+                    <option value="">Adicionar líder...</option>
+                    {availableLideres.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nome_completo}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {selectedLideres.length > 0 && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {selectedLideres.map((l) => (
+                      <span
+                        key={l.id}
+                        className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-slate-100 px-3 text-xs font-medium text-slate-800"
+                      >
+                        {l.nome}
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveLider(l.id)}
+                          aria-label={`Remover líder ${l.nome}`}
+                          className="min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded-lg hover:bg-slate-200"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </>
             )}
           </div>
         )}

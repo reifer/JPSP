@@ -29,7 +29,7 @@ const SORT_WHITELIST: Record<string, string> = {
 
 export interface PessoaRow {
   id: string;
-  igreja_id: string;
+  igreja_id: string | null;
   igreja_nome?: string;
   foto_url: string | null;
   nome_completo: string;
@@ -95,10 +95,31 @@ export async function listPessoas(params: {
     values.push(query.status);
   }
 
-  const targetIgrejaId = tenantIgrejaId ?? query.igrejaIdFilter ?? null;
+  const targetIgrejaId = tenantIgrejaId ?? query.igrejaId ?? query.igrejaIdFilter ?? null;
   if (targetIgrejaId) {
     baseConditions.push(`p.igreja_id = $${idx++}`);
     values.push(targetIgrejaId);
+  }
+
+  if (query.categoria) {
+    const catMap: Record<string, string> = {
+      PASTOR: 'Pastor',
+      LIDER: 'Líder',
+      MEMBRO: 'Membro',
+      TESOUREIRO: 'Tesoureiro',
+    };
+    const catName = catMap[query.categoria.toUpperCase()] ?? query.categoria;
+    baseConditions.push(
+      `EXISTS (
+         SELECT 1
+         FROM pessoa_categoria_vinculos pcv
+         INNER JOIN pessoa_categorias pc ON pc.id = pcv.categoria_id
+         WHERE pcv.pessoa_id = p.id
+           AND pc.deleted_at IS NULL
+           AND LOWER(pc.nome) = LOWER($${idx++})
+       )`
+    );
+    values.push(catName);
   }
 
   if (isLiderCelulaOnly) {

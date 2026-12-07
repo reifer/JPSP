@@ -161,7 +161,11 @@ export async function createMatricula(
     );
   }
 
-  const created = await repo.createMatricula(turmaId, pessoa.igreja_id, input);
+  const targetIgrejaId = pessoa.igreja_id ?? req.tenantIgrejaId;
+  if (!targetIgrejaId) {
+    throw new AppError(400, 'Pessoa sem igreja local vinculada para matrícula.', 'VALIDATION_ERROR');
+  }
+  const created = await repo.createMatricula(turmaId, targetIgrejaId, input);
   await recordAuditLog({
     usuario_id: req.user!.id,
     presbiterio_id: req.presbiterioId ?? null,

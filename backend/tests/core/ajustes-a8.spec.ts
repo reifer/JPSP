@@ -272,28 +272,32 @@ describe('Fase A8 — Visão Presbitério em Células & Lacunas CRUD no Backend 
     expect(globalDel.body.data.deleted).toBe(true);
   });
 
-  it('T20d: DELETE /api/v1/financeiro/orcamentos/:id realiza soft delete e respeita segregação', async () => {
-    const orcGlobal = await request(app)
+  it('T20d: DELETE /api/v1/financeiro/orcamentos/:id realiza soft delete para ADMIN_LOCAL e bloqueia ADMIN_GLOBAL (403)', async () => {
+    const orcGlobalBlock = await request(app)
       .post('/api/v1/financeiro/orcamentos')
       .set('Authorization', `Bearer ${adminGlobalToken}`)
       .set('X-Context-Modo', 'PRESBITERIO')
       .send({
         ano_fiscal: 2026,
-        nome: 'Orçamento Global A8',
+        nome: 'Orçamento Global Bloqueado',
         metodo_contabil: 'CAIXA',
       });
-    expect(orcGlobal.status).toBe(201);
-    createdOrcamentoIds.push(orcGlobal.body.data.id);
+    expect(orcGlobalBlock.status).toBe(403);
 
-    const localDelGlobal = await request(app)
-      .delete(`/api/v1/financeiro/orcamentos/${orcGlobal.body.data.id}`)
+    const orcLocal = await request(app)
+      .post('/api/v1/financeiro/orcamentos')
+      .set('Authorization', `Bearer ${adminLocal1Token}`)
+      .send({
+        ano_fiscal: 2026,
+        nome: 'Orçamento Local A8',
+        metodo_contabil: 'CAIXA',
+      });
+    expect(orcLocal.status).toBe(201);
+    createdOrcamentoIds.push(orcLocal.body.data.id);
+
+    const localDel = await request(app)
+      .delete(`/api/v1/financeiro/orcamentos/${orcLocal.body.data.id}`)
       .set('Authorization', `Bearer ${adminLocal1Token}`);
-    expect(localDelGlobal.status).toBe(403);
-
-    const globalDel = await request(app)
-      .delete(`/api/v1/financeiro/orcamentos/${orcGlobal.body.data.id}`)
-      .set('Authorization', `Bearer ${adminGlobalToken}`)
-      .set('X-Context-Modo', 'PRESBITERIO');
-    expect(globalDel.status).toBe(204);
+    expect(localDel.status).toBe(204);
   });
 });

@@ -23,18 +23,20 @@ export function PessoaFormPage() {
     ? [
         { value: 'ADMIN_GLOBAL', label: 'Admin Global' },
         { value: 'ADMIN_LOCAL', label: 'Admin Local' },
+        { value: 'TESOUREIRO_LOCAL', label: 'Tesoureiro' },
         { value: 'LIDER_CELULA', label: 'Líder' },
         { value: 'MEMBRO', label: 'Membro' },
       ]
     : contextoAtivo?.papel_codigo === 'ADMIN_LOCAL'
     ? [
+        { value: 'TESOUREIRO_LOCAL', label: 'Tesoureiro' },
         { value: 'LIDER_CELULA', label: 'Líder' },
         { value: 'MEMBRO', label: 'Membro' },
       ]
     : [{ value: 'MEMBRO', label: 'Membro' }];
 
   const [igrejaId, setIgrejaId] = useState<string>(contextoAtivo?.igreja_id ?? '');
-  const [categoriaPessoa, setCategoriaPessoa] = useState<'PASTOR' | 'LIDER' | 'MEMBRO'>('MEMBRO');
+  const [categoriaPessoa, setCategoriaPessoa] = useState<'PASTOR' | 'LIDER' | 'MEMBRO' | 'TESOUREIRO'>('MEMBRO');
   const [criarAcesso, setCriarAcesso] = useState(false);
   const [perfilAcesso, setPerfilAcesso] = useState<string>('MEMBRO');
   const [celulaSelection, setCelulaSelection] = useState<string>('');
@@ -184,11 +186,6 @@ export function PessoaFormPage() {
         setError('Selecione uma igreja.');
         return;
       }
-      const exigeCelula = categoriaPessoa === 'MEMBRO' || perfilAcesso === 'MEMBRO' || isLiderCelula;
-      if (exigeCelula && !celulaSelection) {
-        setError('Selecione uma célula/grupo ou marque "Não possui célula/grupo".');
-        return;
-      }
     }
     saveMut.mutate();
   }
@@ -250,12 +247,15 @@ export function PessoaFormPage() {
               <select
                 required
                 value={categoriaPessoa}
-                onChange={(e) => setCategoriaPessoa(e.target.value as 'PASTOR' | 'LIDER' | 'MEMBRO')}
+                onChange={(e) =>
+                  setCategoriaPessoa(e.target.value as 'PASTOR' | 'LIDER' | 'MEMBRO' | 'TESOUREIRO')
+                }
                 className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm bg-white"
               >
                 <option value="PASTOR">Pastor</option>
                 <option value="LIDER">Líder</option>
                 <option value="MEMBRO">Membro</option>
+                <option value="TESOUREIRO">Tesoureiro</option>
               </select>
             </div>
 

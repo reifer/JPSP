@@ -8,15 +8,16 @@ export interface FinanceiroScope {
 }
 
 export function resolveFinanceiroScope(req: Request): FinanceiroScope {
+  const roles = req.activeRoles ?? [];
+  if (roles.includes('ADMIN_GLOBAL') || roles.includes('DIRETORIA_PRESBITERIO')) {
+    throw new AppError(
+      403,
+      'Acesso ao módulo financeiro é restrito a ADMIN_LOCAL e TESOUREIRO_LOCAL.',
+      'FORBIDDEN'
+    );
+  }
   if (req.contextModo === 'PRESBITERIO') {
-    if (!req.presbiterioId) {
-      throw new AppError(400, 'Presbitério não identificado no contexto.', 'INVALID_CONTEXT');
-    }
-    return {
-      escopo: 'PRESBITERIO',
-      presbiterioId: req.presbiterioId,
-      igrejaId: null,
-    };
+    throw new AppError(403, 'Acesso financeiro não permitido no modo PRESBITERIO.', 'FORBIDDEN');
   }
 
   if (!req.tenantIgrejaId) {

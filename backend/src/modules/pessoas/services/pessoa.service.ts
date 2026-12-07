@@ -18,15 +18,16 @@ function canViewPrivateNotes(req: Request): boolean {
   return roles.includes('ADMIN_GLOBAL') || roles.includes('ADMIN_LOCAL');
 }
 
-const CATEGORIA_PADRAO_NOME: Record<'PASTOR' | 'LIDER' | 'MEMBRO', string> = {
+const CATEGORIA_PADRAO_NOME: Record<'PASTOR' | 'LIDER' | 'MEMBRO' | 'TESOUREIRO', string> = {
   PASTOR: 'Pastor',
   LIDER: 'Líder',
   MEMBRO: 'Membro',
+  TESOUREIRO: 'Tesoureiro',
 };
 
 async function assertCanAssignPerfilAcesso(
   req: Request,
-  perfilSolicitado: 'ADMIN_GLOBAL' | 'ADMIN_LOCAL' | 'LIDER_CELULA' | 'MEMBRO',
+  perfilSolicitado: 'ADMIN_GLOBAL' | 'ADMIN_LOCAL' | 'TESOUREIRO_LOCAL' | 'LIDER_CELULA' | 'MEMBRO',
   targetIgrejaId: string | null
 ): Promise<void> {
   const roles = req.activeRoles ?? [];
@@ -35,7 +36,10 @@ async function assertCanAssignPerfilAcesso(
   if (roles.includes('ADMIN_GLOBAL')) {
     allowed = true;
   } else if (roles.includes('ADMIN_LOCAL')) {
-    allowed = perfilSolicitado === 'LIDER_CELULA' || perfilSolicitado === 'MEMBRO';
+    allowed =
+      perfilSolicitado === 'TESOUREIRO_LOCAL' ||
+      perfilSolicitado === 'LIDER_CELULA' ||
+      perfilSolicitado === 'MEMBRO';
   } else if (roles.includes('LIDER_CELULA')) {
     allowed = perfilSolicitado === 'MEMBRO';
   }
@@ -175,25 +179,13 @@ export async function createPessoa(req: Request, input: CreatePessoaInput) {
     await assertCanAssignPerfilAcesso(req, perfilAcessoEfetivo, targetIgrejaId);
   }
 
-  // 3. Validar Célula obrigatória ao criar Membro (celulaId ou semCelula: true)
-  const exigeCelulaOuSemCelula =
-    perfilAcessoEfetivo === 'MEMBRO' || input.categoriaPessoa === 'MEMBRO' || liderOnly;
-
-  if (exigeCelulaOuSemCelula) {
-    if (input.celula_id && input.sem_celula === true) {
-      throw new AppError(
-        400,
-        'Não é permitido informar celulaId e semCelula=true simultaneamente.',
-        'VALIDATION_ERROR'
-      );
-    }
-    if (!input.celula_id && input.sem_celula !== true) {
-      throw new AppError(
-        400,
-        'Informe uma célula/grupo ou selecione "Não possui célula/grupo".',
-        'CELULA_REQUIRED'
-      );
-    }
+  // 3. Célula opcional no cadastro de Pessoa (apenas valida conflito se ambos forem enviados)
+  if (input.celula_id && input.sem_celula === true) {
+    throw new AppError(
+      400,
+      'Não é permitido informar celulaId e semCelula=true simultaneamente.',
+      'VALIDATION_ERROR'
+    );
   }
 
   if (input.celula_id) {

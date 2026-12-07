@@ -26,28 +26,23 @@ import {
 
 export const financeiroRouter = Router();
 
-financeiroRouter.use(authMiddleware, tenantGuard);
+financeiroRouter.use(authMiddleware, tenantGuard, roleGuard('ADMIN_LOCAL', 'TESOUREIRO_LOCAL'));
 
-const READ_ROLES = roleGuard(
-  'ADMIN_GLOBAL',
-  'DIRETORIA_PRESBITERIO',
-  'ADMIN_LOCAL',
-  'TESOUREIRO_LOCAL'
-);
-const WRITE_ROLES = roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL', 'TESOUREIRO_LOCAL');
+const READ_ROLES = roleGuard('ADMIN_LOCAL', 'TESOUREIRO_LOCAL');
+const WRITE_ROLES = roleGuard('ADMIN_LOCAL', 'TESOUREIRO_LOCAL');
 
 // Visão Geral & Consolidado
 financeiroRouter.get('/visao-geral', READ_ROLES, ctrl.visaoGeral);
 financeiroRouter.get(
   '/consolidado-presbiterio',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO'),
+  roleGuard('ADMIN_LOCAL', 'TESOUREIRO_LOCAL'),
   ctrl.consolidadoPresbiterio
 );
 
 // Transações (rotas estáticas antes de /:id)
 financeiroRouter.get(
   '/transacoes/meus-comprovantes',
-  roleGuard('MEMBRO', 'ADMIN_LOCAL', 'TESOUREIRO_LOCAL', 'ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO'),
+  roleGuard('ADMIN_LOCAL', 'TESOUREIRO_LOCAL'),
   ctrl.meusComprovantes
 );
 financeiroRouter.get('/transacoes', READ_ROLES, ctrl.listTransacoes);

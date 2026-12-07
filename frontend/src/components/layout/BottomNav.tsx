@@ -12,7 +12,7 @@ export function BottomNav() {
     { to: '/', label: 'Início', icon: Home },
     ...(papel !== 'TESOUREIRO_LOCAL' ? [{ to: '/celulas', label: 'Células', icon: Network }] : []),
     { to: '/agenda', label: 'Agenda', icon: Calendar },
-    ...(papel === 'TESOUREIRO_LOCAL' || papel === 'ADMIN_GLOBAL'
+    ...(papel === 'TESOUREIRO_LOCAL' || papel === 'ADMIN_LOCAL'
       ? [{ to: '/financeiro', label: 'Caixa', icon: DollarSign }]
       : [{ to: '/pessoas', label: 'Pessoas', icon: Users }]),
   ].slice(0, 4);
@@ -50,13 +50,15 @@ export function BottomNav() {
               >
                 <BookOpen className="h-4 w-4" /> Ensino
               </NavLink>
-              <NavLink
-                to="/financeiro"
-                onClick={() => setMoreOpen(false)}
-                className="min-h-[44px] flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700"
-              >
-                <DollarSign className="h-4 w-4" /> Financeiro
-              </NavLink>
+              {(papel === 'ADMIN_LOCAL' || papel === 'TESOUREIRO_LOCAL') && (
+                <NavLink
+                  to="/financeiro"
+                  onClick={() => setMoreOpen(false)}
+                  className="min-h-[44px] flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700"
+                >
+                  <DollarSign className="h-4 w-4" /> Financeiro
+                </NavLink>
+              )}
             </div>
           </div>
         </div>

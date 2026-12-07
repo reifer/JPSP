@@ -175,6 +175,15 @@ function ProtectedRoute({ children }: { children: JSX.Element }) {
   return children;
 }
 
+function FinanceiroRoute({ children }: { children: JSX.Element }) {
+  const { contextoAtivo } = useAuth();
+  const papel = contextoAtivo?.papel_codigo;
+  if (papel !== 'ADMIN_LOCAL' && papel !== 'TESOUREIRO_LOCAL') {
+    return <Navigate to="/" replace />;
+  }
+  return children;
+}
+
 function RouteFallback() {
   return (
     <div className="min-h-[40vh] flex items-center justify-center text-sm text-slate-500">
@@ -245,7 +254,14 @@ export default function App() {
               <Route path="acompanhamentos" element={<AcompanhamentosPage />} />
               <Route path="igrejas" element={<IgrejasAdminPage />} />
           </Route>
-            <Route path="financeiro" element={<FinanceiroLayout />}>
+            <Route
+              path="financeiro"
+              element={
+                <FinanceiroRoute>
+                  <FinanceiroLayout />
+                </FinanceiroRoute>
+              }
+            >
               <Route index element={<FinanceiroOverviewPage />} />
               <Route path="transacoes" element={<TransacoesPage />} />
               <Route path="orcamentos" element={<OrcamentosPage />} />

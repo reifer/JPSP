@@ -63,7 +63,9 @@ export const listPessoasQuerySchema = z.object({
     .enum(['ATIVO', 'INATIVO', 'VISITANTE', 'TRANSFERIDO', 'PENDENTE_REVISAO'])
     .default('ATIVO'),
   q: z.string().trim().max(120).optional(),
+  igrejaId: z.string().uuid().optional(),
   igrejaIdFilter: z.string().uuid().optional(),
+  categoria: z.string().trim().max(100).optional(),
   categoriaIds: stringOrArray,
   cargoIds: stringOrArray,
   genero: stringOrArray,
@@ -102,8 +104,10 @@ const normalizePessoaBody = (val: unknown) => {
 
 const createPessoaBaseSchema = z.object({
     igreja_id: z.string().uuid().optional(),
-    categoriaPessoa: z.enum(['PASTOR', 'LIDER', 'MEMBRO']),
-    perfilAcesso: z.enum(['ADMIN_GLOBAL', 'ADMIN_LOCAL', 'LIDER_CELULA', 'MEMBRO']).optional(),
+    categoriaPessoa: z.enum(['PASTOR', 'LIDER', 'MEMBRO', 'TESOUREIRO']),
+    perfilAcesso: z
+      .enum(['ADMIN_GLOBAL', 'ADMIN_LOCAL', 'TESOUREIRO_LOCAL', 'LIDER_CELULA', 'MEMBRO'])
+      .optional(),
     sem_celula: z.boolean().optional(),
     foto_url: z.string().url().nullable().optional(),
     nome_completo: z.string().trim().min(3).max(180),

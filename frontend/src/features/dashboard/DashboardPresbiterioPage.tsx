@@ -10,7 +10,6 @@ import {
   YAxis,
 } from 'recharts';
 import { useAuth } from '../../contexts/AuthContext';
-import { formatBRL } from '../financeiro/formatBRL';
 import { dashboardApi, PeriodoDashboard } from './dashboardApi';
 
 export function DashboardPresbiterioPage() {
@@ -28,7 +27,7 @@ export function DashboardPresbiterioPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-lg font-semibold text-slate-900">Dashboard do Presbitério (13 Igrejas)</h2>
+          <h2 className="text-lg font-semibold text-slate-900">Dashboard do Presbitério</h2>
           <p className="text-xs text-slate-500">Visão executiva consolidada</p>
         </div>
         <div className="flex gap-1.5">
@@ -61,10 +60,6 @@ export function DashboardPresbiterioPage() {
         />
         <Kpi label="Jovens sem Célula" value={String(d?.kpis.pessoas_sem_celula ?? 0)} />
         <Kpi label="Inscritos Eventos Globais" value={String(d?.kpis.inscritos_eventos_globais ?? 0)} />
-        <Kpi
-          label="Saldo Presbitério"
-          value={formatBRL(d?.kpis.saldo_presbiterio)}
-        />
       </div>
 
       <div className="rounded-2xl bg-white p-4 border border-slate-200 shadow-sm">

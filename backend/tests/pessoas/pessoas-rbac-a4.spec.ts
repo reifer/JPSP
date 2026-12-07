@@ -176,8 +176,8 @@ describe('Fase A4 — Pessoas: Categoria, Igreja, Célula Obrigatória e Hierarq
         perfilAcesso: 'MEMBRO',
         lgpdConsent: true,
       });
-    expect(semCel.status).toBe(400);
-    expect(semCel.body.error).toBe('CELULA_REQUIRED');
+    expect(semCel.status).toBe(201);
+    createdPessoaIds.push(semCel.body.data.id);
 
     // celulaId de outra igreja -> 403 CROSS_TENANT_FORBIDDEN
     const crossCel = await request(app)

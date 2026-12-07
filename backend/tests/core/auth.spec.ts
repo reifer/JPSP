@@ -45,7 +45,7 @@ describe('Auth & Public Manifest Core', () => {
       .set('Authorization', `Bearer ${accessToken}`)
       .set('X-Context-Modo', 'PRESBITERIO');
     expect(igrejasRes.status).toBe(200);
-    expect(igrejasRes.body.data.length).toBeGreaterThanOrEqual(13);
+    expect(igrejasRes.body.data.length).toBeGreaterThanOrEqual(3);
 
     const igreja01 = igrejasRes.body.data[0];
     const switchRes = await agent

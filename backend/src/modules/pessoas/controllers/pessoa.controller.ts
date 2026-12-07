@@ -343,6 +343,9 @@ export async function createVinculoFamiliarController(req: Request, res: Respons
   const pessoa = await pessoaRepo.findPessoaById(pessoaId);
   if (!pessoa) throw new AppError(404, 'Pessoa não encontrada.', 'NOT_FOUND');
 
+  if (!pessoa.igreja_id) {
+    throw new AppError(400, 'Vínculo familiar requer pessoa vinculada a uma igreja local.', 'VALIDATION_ERROR');
+  }
   const created = await auxRepo.createVinculoFamiliar({
     igrejaId: pessoa.igreja_id,
     pessoaId,

@@ -322,6 +322,15 @@ export async function upsertOrcamentoLinhas(req: Request, res: Response, next: N
   }
 }
 
+export async function deleteOrcamento(req: Request, res: Response, next: NextFunction) {
+  try {
+    await orcamentoService.deleteOrcamento(req, String(req.params.id));
+    res.status(204).send();
+  } catch (err) {
+    next(err);
+  }
+}
+
 // --- Relatórios & Histórico ---
 export async function gerarRelatorio(req: Request, res: Response, next: NextFunction) {
   try {

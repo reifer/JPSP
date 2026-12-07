@@ -60,6 +60,8 @@ export const ListCelulasQuerySchema = z.object({
 });
 
 export const CreateCelulaSchema = z.object({
+  igrejaId: z.string().uuid().optional(),
+  igreja_id: z.string().uuid().optional(),
   nome: z.string().trim().min(3, 'Nome deve ter ao menos 3 caracteres').max(150),
   celula_origem_id: z.string().uuid().nullable().optional(),
   capa_url: z.string().url().nullable().optional(),

@@ -145,6 +145,7 @@ financeiroRouter.patch(
   validateDto({ body: UpsertOrcamentoLinhasSchema }),
   ctrl.upsertOrcamentoLinhas
 );
+financeiroRouter.delete('/orcamentos/:id', WRITE_ROLES, ctrl.deleteOrcamento);
 
 // Relatórios & Histórico
 financeiroRouter.get('/relatorios/:tipo', READ_ROLES, ctrl.gerarRelatorio);

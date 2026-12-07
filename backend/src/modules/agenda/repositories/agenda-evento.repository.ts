@@ -144,6 +144,17 @@ export async function updateEvento(
   return res.rows[0] ?? null;
 }
 
+export async function softDeleteEvento(client: PoolClient, id: string) {
+  const res = await client.query(
+    `UPDATE agenda_eventos
+     SET deleted_at = NOW(), updated_at = NOW()
+     WHERE id = $1 AND deleted_at IS NULL
+     RETURNING *`,
+    [id]
+  );
+  return res.rows[0] ?? null;
+}
+
 export async function createInscricao(
   client: PoolClient,
   params: {

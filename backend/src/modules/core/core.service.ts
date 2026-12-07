@@ -59,6 +59,27 @@ export async function listIgrejas(req: Request) {
   return coreRepo.listIgrejas(allowedIds, ativoParam);
 }
 
+export async function getIgrejaById(req: Request, id: string) {
+  const isGlobal =
+    req.activeRoles?.includes('ADMIN_GLOBAL') ||
+    req.activeRoles?.includes('DIRETORIA_PRESBITERIO');
+
+  if (!isGlobal) {
+    const allowedIds = (req.papeisAtivos ?? [])
+      .map((p) => p.igreja_id)
+      .filter((igrejaId): igrejaId is string => Boolean(igrejaId));
+    if (req.tenantIgrejaId !== id && !allowedIds.includes(id)) {
+      throw new AppError(403, 'Acesso negado à igreja informada.', 'FORBIDDEN_TENANT');
+    }
+  }
+
+  const igreja = await coreRepo.findIgrejaById(id);
+  if (!igreja) {
+    throw new AppError(404, 'Igreja local não encontrada.', 'NOT_FOUND');
+  }
+  return igreja;
+}
+
 export async function createIgreja(req: Request, input: CreateIgrejaInput) {
   const presbiterioId = req.presbiterioId ?? (await coreRepo.getDefaultPresbiterioId());
   if (!presbiterioId) {

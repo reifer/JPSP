@@ -191,6 +191,38 @@ export async function duplicarEvento(req: Request, id: string) {
   });
 }
 
+export async function deleteEvento(req: Request, id: string) {
+  const before = await eventoRepo.findEventoById(id);
+  if (!before) throw new AppError(404, 'Evento não encontrado.', 'NOT_FOUND');
+
+  assertCanMutateScope(before.escopo, req);
+  if (
+    before.escopo === 'LOCAL' &&
+    !req.activeRoles?.includes('ADMIN_GLOBAL') &&
+    before.igreja_id !== req.tenantIgrejaId
+  ) {
+    throw new AppError(403, 'Acesso negado a evento de outra igreja.', 'FORBIDDEN_TENANT');
+  }
+
+  return withTransaction(async (client) => {
+    await eventoRepo.softDeleteEvento(client, id);
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: req.presbiterioId ?? null,
+        igreja_id: before.igreja_id,
+        entidade: 'agenda_eventos',
+        entidade_id: id,
+        acao: 'DELETE',
+        dados_anteriores: before,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+    return { deleted: true, id };
+  });
+}
+
 export async function listInscricoes(req: Request, eventoId: string) {
   await getEventoDetail(req, eventoId);
   const isGlobal =

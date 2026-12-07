@@ -35,6 +35,37 @@ export async function createCategoria(params: {
   return res.rows[0]!;
 }
 
+export async function findCategoriaById(id: string) {
+  const res = await pool.query(
+    `SELECT * FROM pessoa_categorias WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
+    [id]
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function updateCategoria(
+  id: string,
+  input: { nome?: string; descricao?: string | null }
+) {
+  const res = await pool.query(
+    `UPDATE pessoa_categorias
+     SET nome = COALESCE($2, nome),
+         descricao = CASE WHEN $3::boolean THEN $4 ELSE descricao END
+     WHERE id = $1 AND deleted_at IS NULL
+     RETURNING *`,
+    [id, input.nome ?? null, input.descricao !== undefined, input.descricao ?? null]
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function softDeleteCategoria(id: string) {
+  const res = await pool.query(
+    `UPDATE pessoa_categorias SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL RETURNING id`,
+    [id]
+  );
+  return (res.rowCount ?? 0) > 0;
+}
+
 export async function listCargos(tenantIgrejaId: string | null) {
   const res = await pool.query(
     `SELECT id, escopo, presbiterio_id, igreja_id, nome, created_at
@@ -65,6 +96,33 @@ export async function createCargo(params: {
     ]
   );
   return res.rows[0]!;
+}
+
+export async function findCargoById(id: string) {
+  const res = await pool.query(
+    `SELECT * FROM pessoa_cargos WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
+    [id]
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function updateCargo(id: string, input: { nome?: string }) {
+  const res = await pool.query(
+    `UPDATE pessoa_cargos
+     SET nome = COALESCE($2, nome)
+     WHERE id = $1 AND deleted_at IS NULL
+     RETURNING *`,
+    [id, input.nome ?? null]
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function softDeleteCargo(id: string) {
+  const res = await pool.query(
+    `UPDATE pessoa_cargos SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL RETURNING id`,
+    [id]
+  );
+  return (res.rowCount ?? 0) > 0;
 }
 
 export async function listCamposAdicionais(tenantIgrejaId: string | null) {
@@ -101,6 +159,44 @@ export async function createCampoAdicional(params: {
     ]
   );
   return res.rows[0]!;
+}
+
+export async function findCampoAdicionalById(id: string) {
+  const res = await pool.query(
+    `SELECT * FROM pessoa_campos_adicionais WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
+    [id]
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function updateCampoAdicional(
+  id: string,
+  input: { rotulo?: string; tipo_campo?: string; opcoes_json?: string[] | null }
+) {
+  const res = await pool.query(
+    `UPDATE pessoa_campos_adicionais
+     SET rotulo = COALESCE($2, rotulo),
+         tipo_campo = COALESCE($3::tipo_campo_adicional_enum, tipo_campo),
+         opcoes_json = CASE WHEN $4::boolean THEN $5::jsonb ELSE opcoes_json END
+     WHERE id = $1 AND deleted_at IS NULL
+     RETURNING *`,
+    [
+      id,
+      input.rotulo ?? null,
+      input.tipo_campo ?? null,
+      input.opcoes_json !== undefined,
+      input.opcoes_json ? JSON.stringify(input.opcoes_json) : null,
+    ]
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function softDeleteCampoAdicional(id: string) {
+  const res = await pool.query(
+    `UPDATE pessoa_campos_adicionais SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL RETURNING id`,
+    [id]
+  );
+  return (res.rowCount ?? 0) > 0;
 }
 
 export async function syncPessoaCategorias(

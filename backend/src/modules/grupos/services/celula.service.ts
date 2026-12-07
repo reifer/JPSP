@@ -1,5 +1,5 @@
 import { Request } from 'express';
-import { withTransaction } from '../../../config/database';
+import { pool, withTransaction } from '../../../config/database';
 import { AppError } from '../../../shared/errors/AppError';
 import { recordAuditLog } from '../../../shared/middlewares/audit-log.interceptor';
 import * as celulaRepo from '../repositories/celula.repository';
@@ -89,15 +89,44 @@ export async function getCelulaDetail(req: Request, id: string) {
 }
 
 export async function createCelula(req: Request, input: CreateCelulaInput) {
-  if (!req.tenantIgrejaId) {
-    throw new AppError(
-      400,
-      'Selecione uma igreja específica no seletor superior para criar uma célula.',
-      'TENANT_REQUIRED'
-    );
-  }
+  const isGlobal = Boolean(req.activeRoles?.includes('ADMIN_GLOBAL'));
+  const requestedIgrejaId = req.requestedIgrejaId ?? input.igrejaId ?? input.igreja_id ?? null;
 
-  const igrejaId = req.tenantIgrejaId;
+  let igrejaId: string;
+  if (!isGlobal) {
+    if (requestedIgrejaId && requestedIgrejaId !== req.tenantIgrejaId) {
+      throw new AppError(
+        403,
+        'Não é permitido criar célula em outra igreja.',
+        'CROSS_TENANT_FORBIDDEN'
+      );
+    }
+    if (!req.tenantIgrejaId) {
+      throw new AppError(
+        400,
+        'Selecione uma igreja específica para criar uma célula.',
+        'TENANT_REQUIRED'
+      );
+    }
+    igrejaId = req.tenantIgrejaId;
+  } else {
+    const targetIgrejaId = req.tenantIgrejaId ?? input.igrejaId ?? input.igreja_id ?? null;
+    if (!targetIgrejaId) {
+      throw new AppError(
+        400,
+        'Informe igrejaId ou selecione uma igreja específica para criar uma célula.',
+        'TENANT_REQUIRED'
+      );
+    }
+    const igRes = await pool.query<{ id: string }>(
+      `SELECT id FROM igrejas_locais WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
+      [targetIgrejaId]
+    );
+    if (!igRes.rows[0]) {
+      throw new AppError(404, 'Igreja local não encontrada.', 'NOT_FOUND');
+    }
+    igrejaId = targetIgrejaId;
+  }
 
   if (input.celula_origem_id) {
     const origem = await celulaRepo.findCelulaById(input.celula_origem_id);

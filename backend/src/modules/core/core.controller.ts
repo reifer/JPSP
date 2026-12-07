@@ -19,6 +19,11 @@ export async function listIgrejasController(req: Request, res: Response): Promis
   res.status(200).json({ data });
 }
 
+export async function getIgrejaByIdController(req: Request, res: Response): Promise<void> {
+  const data = await coreService.getIgrejaById(req, String(req.params.id));
+  res.status(200).json({ data });
+}
+
 export async function createIgrejaController(req: Request, res: Response): Promise<void> {
   const created = await coreService.createIgreja(req, req.body as CreateIgrejaInput);
   res.status(201).json({ data: created });

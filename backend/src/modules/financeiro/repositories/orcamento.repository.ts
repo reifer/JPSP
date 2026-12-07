@@ -117,6 +117,17 @@ export async function updateOrcamento(id: string, input: UpdateOrcamentoInput) {
   return res.rows[0] ?? null;
 }
 
+export async function softDeleteOrcamento(id: string) {
+  const res = await pool.query(
+    `UPDATE financeiro_orcamentos
+     SET deleted_at = NOW(), updated_at = NOW()
+     WHERE id = $1 AND deleted_at IS NULL
+     RETURNING id`,
+    [id]
+  );
+  return (res.rowCount ?? 0) > 0;
+}
+
 export async function replaceOrcamentoLinhas(
   orcamentoId: string,
   linhas: UpsertOrcamentoLinhasInput['linhas']

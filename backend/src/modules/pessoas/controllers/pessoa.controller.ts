@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { AppError } from '../../../shared/errors/AppError';
+import { recordAuditLog } from '../../../shared/middlewares/audit-log.interceptor';
 import * as pessoaRepo from '../repositories/pessoa.repository';
 import * as auxRepo from '../repositories/pessoa-aux.repository';
 import * as pessoaService from '../services/pessoa.service';
@@ -17,6 +18,9 @@ import {
   CreateVinculoFamiliarInput,
   ListPessoasQuery,
   TransferirPessoaInput,
+  UpdateCampoAdicionalInput,
+  UpdateCargoInput,
+  UpdateCategoriaInput,
   UpdatePessoaInput,
 } from '../schemas/pessoa.schemas';
 
@@ -146,6 +150,65 @@ export async function createCategoriaController(req: Request, res: Response): Pr
   res.status(201).json({ data: created });
 }
 
+function assertTaxonomyScope(req: Request, item: { escopo: string; igreja_id: string | null }) {
+  const isGlobal = Boolean(req.activeRoles?.includes('ADMIN_GLOBAL'));
+  if (item.escopo === 'PRESBITERIO' && !isGlobal) {
+    throw new AppError(
+      403,
+      'Apenas ADMIN_GLOBAL pode alterar ou excluir taxonomia do Presbitério.',
+      'FORBIDDEN_SCOPE'
+    );
+  }
+  if (item.escopo === 'LOCAL' && !isGlobal && item.igreja_id !== req.tenantIgrejaId) {
+    throw new AppError(403, 'Acesso negado a taxonomia de outra igreja.', 'FORBIDDEN_TENANT');
+  }
+}
+
+export async function updateCategoriaController(req: Request, res: Response): Promise<void> {
+  const id = String(req.params.id);
+  const before = await auxRepo.findCategoriaById(id);
+  if (!before) throw new AppError(404, 'Categoria não encontrada.', 'NOT_FOUND');
+  assertTaxonomyScope(req, before);
+
+  const input = req.body as UpdateCategoriaInput;
+  const updated = await auxRepo.updateCategoria(id, {
+    nome: input.nome,
+    descricao: input.descricao,
+  });
+  await recordAuditLog({
+    usuario_id: req.user!.id,
+    presbiterio_id: before.presbiterio_id,
+    igreja_id: before.igreja_id,
+    entidade: 'pessoa_categorias',
+    entidade_id: id,
+    acao: 'UPDATE',
+    dados_anteriores: before,
+    dados_novos: updated,
+    ip_address: req.ip ?? null,
+  });
+  res.status(200).json({ data: updated });
+}
+
+export async function deleteCategoriaController(req: Request, res: Response): Promise<void> {
+  const id = String(req.params.id);
+  const before = await auxRepo.findCategoriaById(id);
+  if (!before) throw new AppError(404, 'Categoria não encontrada.', 'NOT_FOUND');
+  assertTaxonomyScope(req, before);
+
+  await auxRepo.softDeleteCategoria(id);
+  await recordAuditLog({
+    usuario_id: req.user!.id,
+    presbiterio_id: before.presbiterio_id,
+    igreja_id: before.igreja_id,
+    entidade: 'pessoa_categorias',
+    entidade_id: id,
+    acao: 'DELETE',
+    dados_anteriores: before,
+    ip_address: req.ip ?? null,
+  });
+  res.status(200).json({ deleted: true });
+}
+
 export async function listCargosController(req: Request, res: Response): Promise<void> {
   const data = await auxRepo.listCargos(req.tenantIgrejaId ?? null);
   res.status(200).json({ data });
@@ -163,6 +226,48 @@ export async function createCargoController(req: Request, res: Response): Promis
     nome: input.nome,
   });
   res.status(201).json({ data: created });
+}
+
+export async function updateCargoController(req: Request, res: Response): Promise<void> {
+  const id = String(req.params.id);
+  const before = await auxRepo.findCargoById(id);
+  if (!before) throw new AppError(404, 'Cargo não encontrado.', 'NOT_FOUND');
+  assertTaxonomyScope(req, before);
+
+  const input = req.body as UpdateCargoInput;
+  const updated = await auxRepo.updateCargo(id, { nome: input.nome });
+  await recordAuditLog({
+    usuario_id: req.user!.id,
+    presbiterio_id: before.presbiterio_id,
+    igreja_id: before.igreja_id,
+    entidade: 'pessoa_cargos',
+    entidade_id: id,
+    acao: 'UPDATE',
+    dados_anteriores: before,
+    dados_novos: updated,
+    ip_address: req.ip ?? null,
+  });
+  res.status(200).json({ data: updated });
+}
+
+export async function deleteCargoController(req: Request, res: Response): Promise<void> {
+  const id = String(req.params.id);
+  const before = await auxRepo.findCargoById(id);
+  if (!before) throw new AppError(404, 'Cargo não encontrado.', 'NOT_FOUND');
+  assertTaxonomyScope(req, before);
+
+  await auxRepo.softDeleteCargo(id);
+  await recordAuditLog({
+    usuario_id: req.user!.id,
+    presbiterio_id: before.presbiterio_id,
+    igreja_id: before.igreja_id,
+    entidade: 'pessoa_cargos',
+    entidade_id: id,
+    acao: 'DELETE',
+    dados_anteriores: before,
+    ip_address: req.ip ?? null,
+  });
+  res.status(200).json({ deleted: true });
 }
 
 export async function listCamposAdicionaisController(req: Request, res: Response): Promise<void> {
@@ -184,6 +289,52 @@ export async function createCampoAdicionalController(req: Request, res: Response
     opcoesJson: input.opcoes_json ?? null,
   });
   res.status(201).json({ data: created });
+}
+
+export async function updateCampoAdicionalController(req: Request, res: Response): Promise<void> {
+  const id = String(req.params.id);
+  const before = await auxRepo.findCampoAdicionalById(id);
+  if (!before) throw new AppError(404, 'Campo adicional não encontrado.', 'NOT_FOUND');
+  assertTaxonomyScope(req, before);
+
+  const input = req.body as UpdateCampoAdicionalInput;
+  const updated = await auxRepo.updateCampoAdicional(id, {
+    rotulo: input.rotulo,
+    tipo_campo: input.tipo_campo,
+    opcoes_json: input.opcoes_json,
+  });
+  await recordAuditLog({
+    usuario_id: req.user!.id,
+    presbiterio_id: before.presbiterio_id,
+    igreja_id: before.igreja_id,
+    entidade: 'pessoa_campos_adicionais',
+    entidade_id: id,
+    acao: 'UPDATE',
+    dados_anteriores: before,
+    dados_novos: updated,
+    ip_address: req.ip ?? null,
+  });
+  res.status(200).json({ data: updated });
+}
+
+export async function deleteCampoAdicionalController(req: Request, res: Response): Promise<void> {
+  const id = String(req.params.id);
+  const before = await auxRepo.findCampoAdicionalById(id);
+  if (!before) throw new AppError(404, 'Campo adicional não encontrado.', 'NOT_FOUND');
+  assertTaxonomyScope(req, before);
+
+  await auxRepo.softDeleteCampoAdicional(id);
+  await recordAuditLog({
+    usuario_id: req.user!.id,
+    presbiterio_id: before.presbiterio_id,
+    igreja_id: before.igreja_id,
+    entidade: 'pessoa_campos_adicionais',
+    entidade_id: id,
+    acao: 'DELETE',
+    dados_anteriores: before,
+    ip_address: req.ip ?? null,
+  });
+  res.status(200).json({ deleted: true });
 }
 
 export async function createVinculoFamiliarController(req: Request, res: Response): Promise<void> {

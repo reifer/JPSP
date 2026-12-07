@@ -8,6 +8,7 @@ import {
   atribuirPapelController,
   createIgrejaController,
   deleteIgrejaController,
+  getIgrejaByIdController,
   getManifestController,
   listAuditLogsController,
   listIgrejasController,
@@ -32,6 +33,11 @@ export const igrejasRouter = Router();
 igrejasRouter.use(authMiddleware, tenantGuard);
 
 igrejasRouter.get('/', asyncHandler(listIgrejasController));
+igrejasRouter.get(
+  '/:id',
+  validateDto({ params: uuidParamSchema }),
+  asyncHandler(getIgrejaByIdController)
+);
 igrejasRouter.post(
   '/',
   roleGuard('ADMIN_GLOBAL'),

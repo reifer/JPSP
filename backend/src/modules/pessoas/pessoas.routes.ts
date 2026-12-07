@@ -15,6 +15,9 @@ import {
   createCategoriaController,
   createPessoaController,
   createVinculoFamiliarController,
+  deleteCampoAdicionalController,
+  deleteCargoController,
+  deleteCategoriaController,
   deleteVinculoFamiliarController,
   exportarPessoasController,
   getPessoaByIdController,
@@ -26,6 +29,9 @@ import {
   listPessoasController,
   relatorioController,
   transferirPessoaController,
+  updateCampoAdicionalController,
+  updateCargoController,
+  updateCategoriaController,
   updatePessoaController,
 } from './controllers/pessoa.controller';
 import {
@@ -43,6 +49,9 @@ import {
   relatorioTipoParamSchema,
   slugParamSchema,
   transferirPessoaSchema,
+  updateCampoAdicionalSchema,
+  updateCargoSchema,
+  updateCategoriaSchema,
   updatePessoaSchema,
   uuidParamSchema,
   vinculoParamSchema,
@@ -107,6 +116,18 @@ pessoasRouter.post(
   validateDto({ body: createCategoriaSchema }),
   asyncHandler(createCategoriaController)
 );
+pessoasRouter.patch(
+  '/categorias/:id',
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
+  validateDto({ params: uuidParamSchema, body: updateCategoriaSchema }),
+  asyncHandler(updateCategoriaController)
+);
+pessoasRouter.delete(
+  '/categorias/:id',
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
+  validateDto({ params: uuidParamSchema }),
+  asyncHandler(deleteCategoriaController)
+);
 pessoasRouter.get('/cargos', asyncHandler(listCargosController));
 pessoasRouter.post(
   '/cargos',
@@ -114,12 +135,36 @@ pessoasRouter.post(
   validateDto({ body: createCargoSchema }),
   asyncHandler(createCargoController)
 );
+pessoasRouter.patch(
+  '/cargos/:id',
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
+  validateDto({ params: uuidParamSchema, body: updateCargoSchema }),
+  asyncHandler(updateCargoController)
+);
+pessoasRouter.delete(
+  '/cargos/:id',
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
+  validateDto({ params: uuidParamSchema }),
+  asyncHandler(deleteCargoController)
+);
 pessoasRouter.get('/campos-adicionais', asyncHandler(listCamposAdicionaisController));
 pessoasRouter.post(
   '/campos-adicionais',
   roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
   validateDto({ body: createCampoAdicionalSchema }),
   asyncHandler(createCampoAdicionalController)
+);
+pessoasRouter.patch(
+  '/campos-adicionais/:id',
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
+  validateDto({ params: uuidParamSchema, body: updateCampoAdicionalSchema }),
+  asyncHandler(updateCampoAdicionalController)
+);
+pessoasRouter.delete(
+  '/campos-adicionais/:id',
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
+  validateDto({ params: uuidParamSchema }),
+  asyncHandler(deleteCampoAdicionalController)
 );
 
 // CRUD principal

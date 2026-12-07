@@ -103,3 +103,30 @@ export async function upsertOrcamentoLinhas(
 
   return orcamentoRepo.getOrcamentoDetalhado(scope, id);
 }
+
+export async function deleteOrcamento(req: Request, id: string) {
+  const scope = resolveFinanceiroScope(req);
+  const existing = await orcamentoRepo.findOrcamentoByIdRaw(id);
+  if (!existing) throw new AppError(404, 'Orçamento não encontrado.', 'NOT_FOUND');
+  assertSameFinanceiroScope(existing, scope);
+
+  if (existing.status === 'ENCERRADO') {
+    throw new AppError(
+      409,
+      'Orçamento com status ENCERRADO não pode ser excluído.',
+      'CONFLICT'
+    );
+  }
+
+  await orcamentoRepo.softDeleteOrcamento(id);
+  await recordAuditLog({
+    usuario_id: req.user?.id,
+    presbiterio_id: scope.presbiterioId,
+    igreja_id: scope.igrejaId,
+    entidade: 'financeiro_orcamentos',
+    entidade_id: id,
+    acao: 'DELETE',
+    dados_anteriores: existing,
+    ip_address: req.ip ?? null,
+  });
+}

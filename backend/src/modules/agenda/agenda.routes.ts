@@ -16,6 +16,7 @@ import {
   createMuralController,
   deleteAtividadeController,
   deleteCategoriaController,
+  deleteEventoController,
   deleteMuralController,
   duplicarEventoController,
   feedIcsController,
@@ -127,6 +128,12 @@ agendaRouter.post(
   roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
   validateDto({ params: UuidParamSchema }),
   asyncHandler(duplicarEventoController)
+);
+agendaRouter.delete(
+  '/eventos/:id',
+  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
+  validateDto({ params: UuidParamSchema }),
+  asyncHandler(deleteEventoController)
 );
 agendaRouter.get(
   '/eventos/:id/inscricoes',

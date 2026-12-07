@@ -107,6 +107,11 @@ export async function duplicarEventoController(req: Request, res: Response): Pro
   res.status(201).json({ data });
 }
 
+export async function deleteEventoController(req: Request, res: Response): Promise<void> {
+  const data = await eventoService.deleteEvento(req, String(req.params.id));
+  res.status(200).json({ data });
+}
+
 export async function listInscricoesController(req: Request, res: Response): Promise<void> {
   const data = await eventoService.listInscricoes(req, String(req.params.id));
   res.status(200).json({ data });

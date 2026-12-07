@@ -43,6 +43,7 @@ const envSchema = z
     RESEND_API_KEY: z.string().optional(),
     RESEND_FROM_EMAIL: z.string().optional(),
     APP_WEB_URL: z.string().optional(),
+    SEED_ADMIN_EMAIL: z.string().trim().email('SEED_ADMIN_EMAIL deve ser um e-mail válido.').optional(),
     FORGOT_PASSWORD_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(5),
     FORGOT_PASSWORD_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900000),
   })
@@ -69,6 +70,13 @@ const envSchema = z
           message: 'APP_WEB_URL válida é obrigatória fora do ambiente de teste.',
         });
       }
+      if (!data.SEED_ADMIN_EMAIL || data.SEED_ADMIN_EMAIL.trim().length === 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['SEED_ADMIN_EMAIL'],
+          message: 'SEED_ADMIN_EMAIL é obrigatória fora do ambiente de teste.',
+        });
+      }
     }
   });
 
@@ -85,4 +93,5 @@ export const env = {
   RESEND_FROM_EMAIL:
     parsed.data.RESEND_FROM_EMAIL || 'Sistema Jovens PSP <no-reply@jovenspsp.org.br>',
   APP_WEB_URL: parsed.data.APP_WEB_URL || 'http://localhost:5173',
+  SEED_ADMIN_EMAIL: parsed.data.SEED_ADMIN_EMAIL || 'admin.test@jovenspsp.org.br',
 };

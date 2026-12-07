@@ -1,6 +1,37 @@
+import crypto from 'node:crypto';
 import bcrypt from 'bcrypt';
 import { PoolClient } from 'pg';
 import { pool, withTransaction } from '../../config/database';
+import { env } from '../../config/env';
+import { resendEmailService } from '../../modules/auth/resend-email.service';
+
+function generateSecureTempPassword(length = 16): string {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnopqrstuvwxyz';
+  const digits = '23456789';
+  const symbols = '!@#$%&*';
+  const all = upper + lower + digits + symbols;
+
+  const chars: string[] = [
+    upper[crypto.randomInt(upper.length)]!,
+    lower[crypto.randomInt(lower.length)]!,
+    digits[crypto.randomInt(digits.length)]!,
+    symbols[crypto.randomInt(symbols.length)]!,
+  ];
+
+  for (let i = chars.length; i < length; i++) {
+    chars.push(all[crypto.randomInt(all.length)]!);
+  }
+
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(i + 1);
+    const tmp = chars[i]!;
+    chars[i] = chars[j]!;
+    chars[j] = tmp;
+  }
+
+  return chars.join('');
+}
 
 const PAPEIS_PADRAO = [
   {
@@ -125,39 +156,57 @@ async function seedCore(): Promise<void> {
     const sedeIgrejaId = sedeResult.rows[0]!.id;
 
     // 3. Usuário ADMIN_GLOBAL (1:1 pessoa + usuario + usuario_papeis)
-    const adminEmail = 'admin@jovenspsp.org.br';
+    const adminEmail = env.SEED_ADMIN_EMAIL;
     let usuarioId: string;
 
     const existingUser = await client.query<{ id: string }>(
-      `SELECT id FROM usuarios WHERE email_login = $1 LIMIT 1`,
+      `SELECT id FROM usuarios WHERE LOWER(email_login) = LOWER($1) LIMIT 1`,
       [adminEmail]
     );
 
     if (existingUser.rows[0]) {
       usuarioId = existingUser.rows[0].id;
     } else {
+      const nomeAdmin = 'Administrador do Presbitério';
       const pessoaRes = await client.query<{ id: string }>(
         `INSERT INTO pessoas (igreja_id, nome_completo, email, genero, status, lgpd_consent)
          VALUES ($1, $2, $3, 'NAO_INFORMADO', 'ATIVO', TRUE)
          RETURNING id`,
-        [sedeIgrejaId, 'Pastor Administrador do Presbitério', adminEmail]
+        [sedeIgrejaId, nomeAdmin, adminEmail]
       );
       const pessoaId = pessoaRes.rows[0]!.id;
-      const senhaHash = await bcrypt.hash('Admin@JPSP2026', 10);
 
-      const userRes = await client.query<{ id: string }>(
-        `INSERT INTO usuarios (pessoa_id, email_login, senha_hash, ativo, precisa_trocar_senha)
-         VALUES ($1, $2, $3, TRUE, FALSE)
-         RETURNING id`,
-        [pessoaId, adminEmail, senhaHash]
-      );
-      usuarioId = userRes.rows[0]!.id;
+      if (env.NODE_ENV === 'test') {
+        const senhaHash = await bcrypt.hash('TestSeed@2026!', 10);
+        const userRes = await client.query<{ id: string }>(
+          `INSERT INTO usuarios (pessoa_id, email_login, senha_hash, ativo, precisa_trocar_senha)
+           VALUES ($1, $2, $3, TRUE, FALSE)
+           RETURNING id`,
+          [pessoaId, adminEmail, senhaHash]
+        );
+        usuarioId = userRes.rows[0]!.id;
+      } else {
+        const tempPassword = generateSecureTempPassword(16);
+        const senhaHash = await bcrypt.hash(tempPassword, 10);
+        const userRes = await client.query<{ id: string }>(
+          `INSERT INTO usuarios (pessoa_id, email_login, senha_hash, ativo, precisa_trocar_senha, senha_redefinida_em)
+           VALUES ($1, $2, $3, TRUE, TRUE, NOW())
+           RETURNING id`,
+          [pessoaId, adminEmail, senhaHash]
+        );
+        usuarioId = userRes.rows[0]!.id;
+
+        const sendResult = await resendEmailService.sendTemporaryPasswordEmail({
+          to: adminEmail,
+          nomeCompleto: nomeAdmin,
+          senhaProvisoria: tempPassword,
+        });
+        console.info('[seed_core] E-mail com senha temporária enviado via Resend:', {
+          email: adminEmail,
+          messageId: sendResult.id ?? null,
+        });
+      }
     }
-
-    await client.query(
-      `UPDATE usuarios SET precisa_trocar_senha = FALSE WHERE id = $1 AND precisa_trocar_senha = TRUE`,
-      [usuarioId]
-    );
 
     const adminPapelRes = await client.query<{ id: string }>(
       `SELECT id FROM papeis WHERE codigo = 'ADMIN_GLOBAL' LIMIT 1`

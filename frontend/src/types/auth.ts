@@ -30,6 +30,7 @@ export interface UsuarioAuth {
   email_login: string;
   foto_url: string | null;
   precisa_trocar_senha: boolean;
+  mustChangePassword?: boolean;
   is_global_admin: boolean;
 }
 
@@ -41,5 +42,7 @@ export interface IgrejaResumo {
   slug: string;
   logo_url: string | null;
   cor_primaria: string;
+  cidade?: string | null;
+  bairro?: string | null;
   ativo: boolean;
 }

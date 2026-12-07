@@ -1,8 +1,11 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell } from './components/layout/AppShell';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { TenantThemeProvider } from './contexts/TenantThemeContext';
+import { ForceChangePasswordPage } from './features/auth/ForceChangePasswordPage';
+import { ForgotPasswordPage } from './features/auth/ForgotPasswordPage';
 import { LoginPage } from './features/auth/LoginPage';
+import { IgrejasAdminPage } from './features/core/IgrejasAdminPage';
 import { AniversariantesPage } from './features/pessoas/AniversariantesPage';
 import { AutocadastroPublicoPage } from './features/pessoas/AutocadastroPublicoPage';
 import { PessoaFormPage } from './features/pessoas/PessoaFormPage';
@@ -45,7 +48,8 @@ import { DashboardCelulaPage } from './features/dashboard/DashboardCelulaPage';
 import { DashboardRouterPage } from './features/dashboard/DashboardRouterPage';
 
 function ProtectedRoute({ children }: { children: JSX.Element }) {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, mustChangePassword } = useAuth();
+  const location = useLocation();
   if (isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center text-sm text-slate-600">
@@ -55,6 +59,9 @@ function ProtectedRoute({ children }: { children: JSX.Element }) {
   }
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
+  }
+  if (mustChangePassword && location.pathname !== '/alterar-senha-obrigatoria') {
+    return <Navigate to="/alterar-senha-obrigatoria" replace />;
   }
   return children;
 }
@@ -90,6 +97,15 @@ export default function App() {
       <TenantThemeProvider>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/esqueci-minha-senha" element={<ForgotPasswordPage />} />
+          <Route
+            path="/alterar-senha-obrigatoria"
+            element={
+              <ProtectedRoute>
+                <ForceChangePasswordPage />
+              </ProtectedRoute>
+            }
+          />
           <Route path="/cadastro/:slug" element={<AutocadastroPublicoPage />} />
           <Route
             path="/"
@@ -109,27 +125,31 @@ export default function App() {
               <Route path="taxonomias" element={<PessoaTaxonomiasPage />} />
               <Route path="relatorios" element={<PessoaRelatoriosPage />} />
               <Route path="historico" element={<PessoaHistoricoPage />} />
-            </Route>
+              <Route path="igrejas" element={<IgrejasAdminPage />} />
+          </Route>
             <Route path="celulas" element={<CelulasLayout />}>
               <Route index element={<CelulasListPage />} />
               <Route path="nova" element={<CelulaFormPage />} />
               <Route path=":id" element={<CelulaDetailPage />} />
               <Route path="categorias" element={<CelulaCategoriasPage />} />
               <Route path="relatorios" element={<CelulaRelatoriosPage />} />
-            </Route>
+              <Route path="igrejas" element={<IgrejasAdminPage />} />
+          </Route>
             <Route path="agenda" element={<AgendaLayout />}>
               <Route index element={<CalendarioPage />} />
               <Route path="eventos" element={<EventosHubPage />} />
               <Route path="eventos/:id" element={<EventoDetailPage />} />
               <Route path="murais" element={<MuraisPage />} />
-            </Route>
+              <Route path="igrejas" element={<IgrejasAdminPage />} />
+          </Route>
             <Route path="ensino" element={<EnsinoLayout />}>
               <Route index element={<EstudosPage />} />
               <Route path="escolas" element={<EscolasPage />} />
               <Route path="turmas" element={<TurmasPage />} />
               <Route path="turmas/:id" element={<TurmaDetailPage />} />
               <Route path="acompanhamentos" element={<AcompanhamentosPage />} />
-            </Route>
+              <Route path="igrejas" element={<IgrejasAdminPage />} />
+          </Route>
             <Route path="financeiro" element={<FinanceiroLayout />}>
               <Route index element={<FinanceiroOverviewPage />} />
               <Route path="transacoes" element={<TransacoesPage />} />
@@ -141,7 +161,9 @@ export default function App() {
               <Route path="relatorios" element={<FinanceiroRelatoriosPage />} />
               <Route path="historico" element={<FinanceiroHistoricoPage />} />
               <Route path="meus-comprovantes" element={<MeusComprovantesPage />} />
-            </Route>
+              <Route path="igrejas" element={<IgrejasAdminPage />} />
+          </Route>
+            <Route path="igrejas" element={<IgrejasAdminPage />} />
           </Route>
         </Routes>
       </TenantThemeProvider>

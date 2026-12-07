@@ -9,6 +9,8 @@ interface AuthContextValue {
   contextoAtivo: ContextoDisponivel | null;
   isLoading: boolean;
   isAuthenticated: boolean;
+  mustChangePassword: boolean;
+  markPasswordChanged: () => void;
   login: (email_login: string, senha: string) => Promise<void>;
   logout: () => Promise<void>;
   switchContext: (params: {
@@ -144,6 +146,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [queryClient]
   );
 
+  const markPasswordChanged = useCallback(() => {
+    setUsuario((prev) =>
+      prev ? { ...prev, precisa_trocar_senha: false, mustChangePassword: false } : prev
+    );
+  }, []);
+
+  const mustChangePassword = Boolean(
+    usuario?.mustChangePassword ?? usuario?.precisa_trocar_senha
+  );
+
   return (
     <AuthContext.Provider
       value={{
@@ -152,6 +164,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         contextoAtivo,
         isLoading,
         isAuthenticated: Boolean(usuario),
+        mustChangePassword,
+        markPasswordChanged,
         login,
         logout,
         switchContext,

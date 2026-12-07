@@ -9,7 +9,7 @@ export function TenantSwitcher() {
 
   const { data: igrejasData } = useQuery({
     queryKey: ['core', 'igrejas'],
-    queryFn: () => apiFetch<{ data: IgrejaResumo[] }>('/igrejas'),
+    queryFn: () => apiFetch<{ data: IgrejaResumo[] }>('/igrejas?ativo=true'),
     enabled: Boolean(usuario?.is_global_admin),
   });
 
@@ -36,7 +36,7 @@ export function TenantSwitcher() {
           }}
           className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 shadow-sm focus:outline-none focus:ring-2 focus:ring-primary"
         >
-          <option value="PRESBITERIO">Visão Presbitério (13 Igrejas)</option>
+          <option value="PRESBITERIO">Visão Presbitério</option>
           {igrejas.map((ig) => (
             <option key={ig.id} value={ig.id}>
               {ig.nome_juventude}

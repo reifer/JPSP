@@ -15,6 +15,7 @@ export function CelulasListPage() {
     contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL' && contextoAtivo?.modo === 'PRESBITERIO';
   const canCreate =
     contextoAtivo?.papel_codigo === 'ADMIN_LOCAL' ||
+    contextoAtivo?.papel_codigo === 'LIDER_CELULA' ||
     (contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL' && contextoAtivo?.modo === 'LOCAL');
 
   const { data, isLoading } = useQuery({

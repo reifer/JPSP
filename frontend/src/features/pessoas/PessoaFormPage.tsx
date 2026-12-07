@@ -16,6 +16,28 @@ export function PessoaFormPage() {
   const canSeePrivate =
     contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL' ||
     contextoAtivo?.papel_codigo === 'ADMIN_LOCAL';
+  const isGlobalAdmin = contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL';
+  const isLiderCelula = contextoAtivo?.papel_codigo === 'LIDER_CELULA';
+
+  const perfilOptions = isGlobalAdmin
+    ? [
+        { value: 'ADMIN_GLOBAL', label: 'Admin Global' },
+        { value: 'ADMIN_LOCAL', label: 'Admin Local' },
+        { value: 'LIDER_CELULA', label: 'Líder' },
+        { value: 'MEMBRO', label: 'Membro' },
+      ]
+    : contextoAtivo?.papel_codigo === 'ADMIN_LOCAL'
+    ? [
+        { value: 'LIDER_CELULA', label: 'Líder' },
+        { value: 'MEMBRO', label: 'Membro' },
+      ]
+    : [{ value: 'MEMBRO', label: 'Membro' }];
+
+  const [igrejaId, setIgrejaId] = useState<string>(contextoAtivo?.igreja_id ?? '');
+  const [categoriaPessoa, setCategoriaPessoa] = useState<'PASTOR' | 'LIDER' | 'MEMBRO'>('MEMBRO');
+  const [criarAcesso, setCriarAcesso] = useState(false);
+  const [perfilAcesso, setPerfilAcesso] = useState<string>('MEMBRO');
+  const [celulaSelection, setCelulaSelection] = useState<string>('');
 
   const [form, setForm] = useState({
     nome_completo: '',
@@ -50,8 +72,16 @@ export function PessoaFormPage() {
 
   const { data: igrejasData } = useQuery({
     queryKey: ['core', 'igrejas'],
-    queryFn: () => apiFetch<{ data: IgrejaResumo[] }>('/igrejas'),
-    enabled: transferOpen,
+    queryFn: () => apiFetch<{ data: IgrejaResumo[] }>('/igrejas?ativo=true'),
+    enabled: transferOpen || (isGlobalAdmin && !isEdit),
+  });
+
+  const effectiveIgrejaId = isGlobalAdmin ? igrejaId : (contextoAtivo?.igreja_id ?? '');
+
+  const { data: celulasData } = useQuery({
+    queryKey: ['celulas', 'select', effectiveIgrejaId],
+    queryFn: () => apiFetch<{ data: Array<{ id: string; nome: string }> }>('/celulas'),
+    enabled: !isEdit && Boolean(effectiveIgrejaId),
   });
 
   useEffect(() => {
@@ -114,6 +144,19 @@ export function PessoaFormPage() {
         telefone: form.telefone || null,
         data_nascimento: form.data_nascimento || null,
       };
+      if (!isEdit) {
+        payload.igrejaId = effectiveIgrejaId;
+        payload.categoriaPessoa = categoriaPessoa;
+        payload.criarAcesso = criarAcesso;
+        if (criarAcesso) {
+          payload.perfilAcesso = perfilAcesso;
+        }
+        if (celulaSelection === '__SEM_CELULA__') {
+          payload.semCelula = true;
+        } else if (celulaSelection) {
+          payload.celulaId = celulaSelection;
+        }
+      }
       return isEdit ? updatePessoa(id!, payload) : createPessoa(payload);
     },
     onSuccess: () => {
@@ -136,6 +179,17 @@ export function PessoaFormPage() {
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    if (!isEdit) {
+      if (!effectiveIgrejaId) {
+        setError('Selecione uma igreja.');
+        return;
+      }
+      const exigeCelula = categoriaPessoa === 'MEMBRO' || perfilAcesso === 'MEMBRO' || isLiderCelula;
+      if (exigeCelula && !celulaSelection) {
+        setError('Selecione uma célula/grupo ou marque "Não possui célula/grupo".');
+        return;
+      }
+    }
     saveMut.mutate();
   }
 
@@ -164,6 +218,94 @@ export function PessoaFormPage() {
       )}
 
       <div className="rounded-2xl bg-white p-5 border border-slate-200 grid grid-cols-1 md:grid-cols-2 gap-4">
+        {!isEdit && (
+          <>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Igreja *</label>
+              {isGlobalAdmin ? (
+                <select
+                  required
+                  value={igrejaId}
+                  onChange={(e) => setIgrejaId(e.target.value)}
+                  className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm bg-white"
+                >
+                  <option value="">Selecione a igreja...</option>
+                  {(igrejasData?.data ?? []).map((ig) => (
+                    <option key={ig.id} value={ig.id}>
+                      {ig.nome_juventude}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  disabled
+                  value={contextoAtivo?.nome_juventude ?? 'Igreja Local'}
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 bg-slate-100 px-3 text-sm text-slate-600"
+                />
+              )}
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Categoria *</label>
+              <select
+                required
+                value={categoriaPessoa}
+                onChange={(e) => setCategoriaPessoa(e.target.value as 'PASTOR' | 'LIDER' | 'MEMBRO')}
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm bg-white"
+              >
+                <option value="PASTOR">Pastor</option>
+                <option value="LIDER">Líder</option>
+                <option value="MEMBRO">Membro</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">
+                Célula / Grupo {(categoriaPessoa === 'MEMBRO' || perfilAcesso === 'MEMBRO' || isLiderCelula) ? '*' : ''}
+              </label>
+              <select
+                value={celulaSelection}
+                onChange={(e) => setCelulaSelection(e.target.value)}
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm bg-white"
+              >
+                <option value="">Selecione uma célula/grupo...</option>
+                {(celulasData?.data ?? []).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome}
+                  </option>
+                ))}
+                <option value="__SEM_CELULA__">Não possui célula/grupo</option>
+              </select>
+            </div>
+
+            <div className="space-y-2">
+              <label className="min-h-[44px] flex items-center gap-2 text-sm font-medium text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={criarAcesso}
+                  onChange={(e) => setCriarAcesso(e.target.checked)}
+                  className="h-5 w-5"
+                />
+                Criar acesso ao sistema
+              </label>
+              {criarAcesso && (
+                <select
+                  aria-label="Perfil de Acesso"
+                  value={perfilAcesso}
+                  onChange={(e) => setPerfilAcesso(e.target.value)}
+                  className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm bg-white"
+                >
+                  {perfilOptions.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          </>
+        )}
+
         <div>
           <label className="block text-sm font-medium text-slate-700 mb-1">Nome Completo *</label>
           <input

@@ -293,14 +293,14 @@ export async function createPessoaRecord(
        estado_civil, data_conversao, batizado, data_batismo,
        endereco_logradouro, endereco_numero, endereco_bairro, endereco_cep,
        endereco_cidade, endereco_estado, endereco_pais,
-       anotacoes_publicas, anotacoes_privadas, lgpd_consent, status
+       anotacoes_publicas, anotacoes_privadas, sem_celula, lgpd_consent, status
      ) VALUES (
        $1, $2, $3, $4, $5, $6,
        $7, $8, $9, $10, $11::genero_pessoa_enum, $12::escolaridade_enum,
        $13::estado_civil_enum, $14, $15, $16,
        $17, $18, $19, $20,
        $21, $22, $23,
-       $24, $25, $26, $27::status_pessoa_enum
+       $24, $25, $26, $27, $28::status_pessoa_enum
      )
      RETURNING *`,
     [
@@ -329,6 +329,7 @@ export async function createPessoaRecord(
       data.endereco_pais ?? 'Brazil',
       data.anotacoes_publicas ?? null,
       data.anotacoes_privadas ?? null,
+      Boolean(data.sem_celula ?? false),
       data.lgpd_consent ?? true,
       data.status ?? 'ATIVO',
     ]

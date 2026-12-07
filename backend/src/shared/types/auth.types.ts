@@ -66,6 +66,7 @@ declare global {
       contextModo?: ContextModo;
       presbiterioId?: string | null;
       tenantIgrejaId?: string | null;
+      requestedIgrejaId?: string | null;
       allowedCelulaIds?: string[];
       activeRoles?: PapelCodigo[];
     }

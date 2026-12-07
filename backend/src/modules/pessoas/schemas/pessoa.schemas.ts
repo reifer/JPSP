@@ -85,9 +85,26 @@ export const listPessoasQuerySchema = z.object({
   colunas: stringOrArray,
 });
 
-export const createPessoaSchema = z
-  .object({
+const normalizePessoaBody = (val: unknown) => {
+  if (!val || typeof val !== 'object') return val;
+  const obj = val as Record<string, unknown>;
+  return {
+    ...obj,
+    igreja_id: obj.igreja_id ?? obj.igrejaId,
+    nome_completo: obj.nome_completo ?? obj.nomeCompleto,
+    lgpd_consent: obj.lgpd_consent ?? obj.lgpdConsent,
+    criar_usuario: obj.criar_usuario ?? obj.criarAcesso,
+    senha_inicial: obj.senha_inicial ?? obj.senhaInicial,
+    celula_id: obj.celula_id ?? obj.celulaId,
+    sem_celula: obj.sem_celula ?? obj.semCelula,
+  };
+};
+
+const createPessoaBaseSchema = z.object({
     igreja_id: z.string().uuid().optional(),
+    categoriaPessoa: z.enum(['PASTOR', 'LIDER', 'MEMBRO']),
+    perfilAcesso: z.enum(['ADMIN_GLOBAL', 'ADMIN_LOCAL', 'LIDER_CELULA', 'MEMBRO']).optional(),
+    sem_celula: z.boolean().optional(),
     foto_url: z.string().url().nullable().optional(),
     nome_completo: z.string().trim().min(3).max(180),
     nome_social: z.string().trim().max(100).nullable().optional(),
@@ -134,7 +151,10 @@ export const createPessoaSchema = z
       .default([]),
     criar_usuario: z.boolean().default(false),
     senha_inicial: z.string().min(8).optional(),
-  })
+  });
+
+export const createPessoaSchema = z
+  .preprocess(normalizePessoaBody, createPessoaBaseSchema)
   .superRefine((data, ctx) => {
     if (data.data_nascimento && data.estado_civil === 'CASADO') {
       const age = new Date().getFullYear() - data.data_nascimento.getFullYear();
@@ -146,16 +166,26 @@ export const createPessoaSchema = z
         });
       }
     }
-    if (data.criar_usuario && (!data.email || !data.senha_inicial)) {
+    if (data.criar_usuario && !data.email) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['email'],
-        message: 'E-mail e senha inicial são obrigatórios para criar acesso de usuário',
+        message: 'E-mail é obrigatório para criar acesso de usuário',
+      });
+    }
+    if (data.celula_id && data.sem_celula === true) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['sem_celula'],
+        message: 'Não é permitido informar celulaId e semCelula=true simultaneamente.',
       });
     }
   });
 
-export const updatePessoaSchema = createPessoaSchema.innerType().partial();
+export const updatePessoaSchema = z.preprocess(
+  normalizePessoaBody,
+  createPessoaBaseSchema.partial()
+);
 
 export const arquivarPessoaSchema = z.object({
   arquivar: z.boolean().default(true),

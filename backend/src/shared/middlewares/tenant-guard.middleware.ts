@@ -133,9 +133,18 @@ export async function tenantGuard(req: Request, _res: Response, next: NextFuncti
       new Set(rolesInSelectedIgreja.map((r) => r.papel_codigo))
     );
 
-    // Ignorar/sobrescrever qualquer igreja_id forjado no body/query
-    if (req.body && typeof req.body === 'object' && 'igreja_id' in req.body) {
-      (req.body as Record<string, unknown>).igreja_id = selectedIgrejaId;
+    // Capturar igreja solicitada antes de sobrescrever
+    if (req.body && typeof req.body === 'object') {
+      const bodyObj = req.body as Record<string, unknown>;
+      req.requestedIgrejaId =
+        typeof bodyObj.igrejaId === 'string'
+          ? bodyObj.igrejaId
+          : typeof bodyObj.igreja_id === 'string'
+          ? bodyObj.igreja_id
+          : null;
+      if ('igreja_id' in bodyObj) {
+        bodyObj.igreja_id = selectedIgrejaId;
+      }
     }
 
     let allowedCelulaIds: string[] = [];

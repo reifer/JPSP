@@ -171,6 +171,8 @@ describe('Módulo Pessoas (MDM Global, LGPD, Transferência, Deduplicação e Cr
         nome_completo: 'Jovem Transferível',
         cpf: cpfUnico,
         telefone: '11999998888',
+        categoriaPessoa: 'MEMBRO',
+        semCelula: true,
         lgpd_consent: true,
       });
 
@@ -187,6 +189,8 @@ describe('Módulo Pessoas (MDM Global, LGPD, Transferência, Deduplicação e Cr
       .send({
         nome_completo: 'Outro Jovem Mesmo CPF',
         cpf: cpfUnico,
+        categoriaPessoa: 'MEMBRO',
+        semCelula: true,
         lgpd_consent: true,
       });
     expect(dupRes.status).toBe(409);

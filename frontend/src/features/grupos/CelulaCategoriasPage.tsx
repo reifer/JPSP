@@ -12,83 +12,127 @@ import {
 export function CelulaCategoriasPage() {
   const qc = useQueryClient();
   const [nome, setNome] = useState('');
-  const [editing, setEditing] = useState<{ id: string; nome: string } | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<{ id: string; nome: string } | null>(null);
+  const [descricao, setDescricao] = useState('');
+  const [editing, setEditing] = useState<{ id: string; nome: string; descricao: string } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{
+    id: string;
+    nome: string;
+    totalCelulas: number;
+  } | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const { data } = useQuery({ queryKey: ['celulas', 'categorias'], queryFn: listCelulaCategorias });
 
   const createMut = useMutation({
-    mutationFn: () => createCelulaCategoria({ nome }),
+    mutationFn: () =>
+      createCelulaCategoria({ nome, descricao: descricao.trim() || undefined }),
     onSuccess: () => {
       setNome('');
+      setDescricao('');
+      setError(null);
       void qc.invalidateQueries({ queryKey: ['celulas', 'categorias'] });
     },
+    onError: (err: Error) => setError(err.message),
   });
 
   const updateMut = useMutation({
-    mutationFn: () => updateCelulaCategoria(editing!.id, { nome: editing!.nome }),
+    mutationFn: () =>
+      updateCelulaCategoria(editing!.id, {
+        nome: editing!.nome,
+        descricao: editing!.descricao.trim() || null,
+      }),
     onSuccess: () => {
       setEditing(null);
+      setError(null);
       void qc.invalidateQueries({ queryKey: ['celulas', 'categorias'] });
     },
+    onError: (err: Error) => setError(err.message),
   });
 
   const deleteMut = useMutation({
-    mutationFn: (id: string) => deleteCelulaCategoria(id),
+    mutationFn: (target: { id: string; totalCelulas: number }) =>
+      deleteCelulaCategoria(target.id, { desvincular: target.totalCelulas > 0 }),
     onSuccess: () => {
       setDeleteTarget(null);
+      setError(null);
       void qc.invalidateQueries({ queryKey: ['celulas', 'categorias'] });
+    },
+    onError: (err: Error) => {
+      setDeleteTarget(null);
+      setError(err.message);
     },
   });
 
   return (
     <div className="rounded-2xl bg-white p-5 border border-slate-200 space-y-4">
-      <div className="flex gap-2">
+      {error && (
+        <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
+          {error}
+        </div>
+      )}
+      <div className="space-y-2">
+        <div className="flex gap-2">
+          <input
+            value={nome}
+            onChange={(e) => setNome(e.target.value)}
+            placeholder="Nova categoria customizada"
+            className="flex-1 min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+          />
+          <button
+            type="button"
+            disabled={!nome.trim() || createMut.isPending}
+            onClick={() => createMut.mutate()}
+            className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium disabled:opacity-50"
+          >
+            Criar
+          </button>
+        </div>
         <input
-          value={nome}
-          onChange={(e) => setNome(e.target.value)}
-          placeholder="Nova categoria customizada"
-          className="flex-1 min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+          value={descricao}
+          onChange={(e) => setDescricao(e.target.value)}
+          placeholder="Descrição (opcional)"
+          className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
         />
-        <button
-          type="button"
-          disabled={!nome.trim() || createMut.isPending}
-          onClick={() => createMut.mutate()}
-          className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium disabled:opacity-50"
-        >
-          Criar
-        </button>
       </div>
 
       <ul className="divide-y divide-slate-100 text-sm">
         {(data?.data ?? []).map((c) => (
           <li key={c.id} className="py-3 flex items-center justify-between gap-2">
             {editing?.id === c.id ? (
-              <div className="flex flex-1 gap-2">
+              <div className="flex flex-1 flex-col gap-2">
+                <div className="flex gap-2">
+                  <input
+                    value={editing.nome}
+                    onChange={(e) => setEditing({ ...editing, nome: e.target.value })}
+                    className="flex-1 min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => updateMut.mutate()}
+                    className="min-h-[44px] px-3 rounded-xl bg-primary text-white text-xs font-medium"
+                  >
+                    Salvar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditing(null)}
+                    className="min-h-[44px] px-3 rounded-xl border border-slate-300 text-xs"
+                  >
+                    Cancelar
+                  </button>
+                </div>
                 <input
-                  value={editing.nome}
-                  onChange={(e) => setEditing({ ...editing, nome: e.target.value })}
-                  className="flex-1 min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+                  value={editing.descricao}
+                  onChange={(e) => setEditing({ ...editing, descricao: e.target.value })}
+                  placeholder="Descrição (opcional)"
+                  className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-xs"
                 />
-                <button
-                  type="button"
-                  onClick={() => updateMut.mutate()}
-                  className="min-h-[44px] px-3 rounded-xl bg-primary text-white text-xs font-medium"
-                >
-                  Salvar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditing(null)}
-                  className="min-h-[44px] px-3 rounded-xl border border-slate-300 text-xs"
-                >
-                  Cancelar
-                </button>
               </div>
             ) : (
               <>
-                <div>
+                <div className="min-w-0">
                   <span className="font-medium text-slate-900">{c.nome}</span>
-                  <span className="ml-2 text-xs text-slate-500">({c.total_celulas} células)</span>
+                  <span className="ml-2 text-xs text-slate-500">({c.total_celulas} grupos)</span>
+                  {c.descricao && <p className="text-xs text-slate-500 truncate">{c.descricao}</p>}
                 </div>
                 {c.is_sistema ? (
                   <span className="inline-flex items-center gap-1 text-xs text-slate-500">
@@ -98,7 +142,9 @@ export function CelulaCategoriasPage() {
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setEditing({ id: c.id, nome: c.nome })}
+                      onClick={() =>
+                        setEditing({ id: c.id, nome: c.nome, descricao: c.descricao ?? '' })
+                      }
                       className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-slate-200 text-slate-700"
                       aria-label={`Editar ${c.nome}`}
                     >
@@ -106,7 +152,9 @@ export function CelulaCategoriasPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setDeleteTarget({ id: c.id, nome: c.nome })}
+                      onClick={() =>
+                        setDeleteTarget({ id: c.id, nome: c.nome, totalCelulas: c.total_celulas })
+                      }
                       className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-red-200 text-red-700"
                       aria-label={`Excluir ${c.nome}`}
                     >
@@ -122,11 +170,16 @@ export function CelulaCategoriasPage() {
 
       <ConfirmDeleteModal
         open={Boolean(deleteTarget)}
-        title="Excluir categoria de célula"
-        description={`Deseja excluir a categoria "${deleteTarget?.nome ?? ''}"?`}
+        title="Excluir categoria de grupo"
+        description={
+          (deleteTarget?.totalCelulas ?? 0) > 0
+            ? `A categoria "${deleteTarget?.nome ?? ''}" possui ${deleteTarget?.totalCelulas} grupo(s) vinculado(s). Ao confirmar, os vínculos serão removidos antes da exclusão.`
+            : `Deseja excluir a categoria "${deleteTarget?.nome ?? ''}"?`
+        }
+        confirmLabel={(deleteTarget?.totalCelulas ?? 0) > 0 ? 'Desvincular e Excluir' : 'Excluir'}
         isLoading={deleteMut.isPending}
         onCancel={() => setDeleteTarget(null)}
-        onConfirm={() => deleteTarget && deleteMut.mutate(deleteTarget.id)}
+        onConfirm={() => deleteTarget && deleteMut.mutate(deleteTarget)}
       />
     </div>
   );

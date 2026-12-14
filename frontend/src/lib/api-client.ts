@@ -96,7 +96,7 @@ export function resolveAssetUrl(url: string | null | undefined): string | null {
 
 export async function uploadImagem(
   file: File,
-  categoria: 'avatars' | 'logos' = 'avatars'
+  categoria: 'avatars' | 'logos' | 'grupos' = 'avatars'
 ): Promise<{ data: { url: string; mimeType: string; size: number } }> {
   const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
   if (!allowedTypes.includes(file.type)) {

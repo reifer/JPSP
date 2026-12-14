@@ -76,13 +76,27 @@ export async function listCelulas(req: Request, query: ListCelulasQuery) {
 
 export async function getCelulaDetail(req: Request, id: string) {
   const celula = await assertCelulaAccess(req, id);
-  const [membros, filhas] = await Promise.all([
+  const [membros, filhas, categorias] = await Promise.all([
     membroRepo.listMembrosByCelula(id, false),
     celulaRepo.listFilhasByOrigemId(id),
+    celulaRepo.listCategoriasByCelula(id),
   ]);
+
+  const lideres = membros
+    .filter((m) => m.funcao === 'LIDER' || m.funcao === 'CO_LIDER')
+    .map((m) => ({
+      id: m.id,
+      pessoa_id: m.pessoa_id,
+      nome_completo: m.nome_completo,
+      foto_url: m.foto_url,
+      funcao: m.funcao,
+    }));
 
   return {
     ...celula,
+    categorias,
+    categoria_ids: categorias.map((c) => c.id),
+    lideres,
     membros,
     celulas_filhas: filhas,
   };
@@ -304,6 +318,30 @@ export async function listMembros(req: Request, celulaId: string, incluirInativo
 
 export async function addMembro(req: Request, celulaId: string, input: AddMembroCelulaInput) {
   const celula = await assertCelulaAccess(req, celulaId);
+  const pessoaRes = await pool.query<{ id: string; igreja_id: string | null }>(
+    `SELECT id, igreja_id FROM pessoas WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
+    [input.pessoa_id]
+  );
+  const pessoa = pessoaRes.rows[0];
+  if (!pessoa) {
+    throw new AppError(404, 'Pessoa não encontrada.', 'NOT_FOUND');
+  }
+  if (pessoa.igreja_id !== celula.igreja_id) {
+    throw new AppError(
+      403,
+      'Não é permitido vincular pessoa de outra igreja à célula.',
+      'CROSS_TENANT_FORBIDDEN'
+    );
+  }
+  const alreadyActive = await membroRepo.isPessoaActiveInCelula(celulaId, input.pessoa_id);
+  if (alreadyActive) {
+    throw new AppError(
+      409,
+      'Esta pessoa já é participante ativa desta célula.',
+      'MEMBER_ALREADY_ACTIVE'
+    );
+  }
+
   return withTransaction(async (client) => {
     const membro = await membroRepo.addMembro(client, celula.igreja_id, celulaId, input);
     await recordAuditLog(

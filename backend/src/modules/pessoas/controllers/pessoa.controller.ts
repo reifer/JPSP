@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { withTransaction } from '../../../config/database';
 import { AppError } from '../../../shared/errors/AppError';
 import { recordAuditLog } from '../../../shared/middlewares/audit-log.interceptor';
 import * as pessoaRepo from '../repositories/pessoa.repository';
@@ -159,16 +160,52 @@ export async function listCategoriasController(req: Request, res: Response): Pro
 
 export async function createCategoriaController(req: Request, res: Response): Promise<void> {
   const input = req.body as CreateCategoriaInput;
-  if (input.escopo === 'PRESBITERIO' && !req.activeRoles?.includes('ADMIN_GLOBAL')) {
+  const isGlobal = Boolean(req.activeRoles?.includes('ADMIN_GLOBAL'));
+  const escopo: 'PRESBITERIO' | 'LOCAL' =
+    isGlobal && req.contextModo === 'PRESBITERIO' && !req.tenantIgrejaId
+      ? 'PRESBITERIO'
+      : input.escopo;
+
+  if (escopo === 'PRESBITERIO' && !isGlobal) {
     throw new AppError(403, 'Apenas ADMIN_GLOBAL pode criar categoria global.', 'FORBIDDEN_SCOPE');
   }
+  if (escopo === 'LOCAL' && !req.tenantIgrejaId) {
+    throw new AppError(400, 'Igreja é obrigatória para categoria local.', 'VALIDATION_ERROR');
+  }
+
+  const existing = await auxRepo.findCategoriaByNomeEscopo({
+    escopo,
+    presbiterioId: req.presbiterioId ?? null,
+    igrejaId: req.tenantIgrejaId ?? null,
+    nome: input.nome,
+  });
+  if (existing) {
+    throw new AppError(
+      409,
+      'Já existe uma categoria com este nome neste escopo.',
+      'CATEGORY_ALREADY_EXISTS'
+    );
+  }
+
   const created = await auxRepo.createCategoria({
-    escopo: input.escopo,
+    escopo,
     presbiterioId: req.presbiterioId ?? null,
     igrejaId: req.tenantIgrejaId ?? null,
     nome: input.nome,
     descricao: input.descricao ?? null,
   });
+
+  await recordAuditLog({
+    usuario_id: req.user!.id,
+    presbiterio_id: created.presbiterio_id,
+    igreja_id: created.igreja_id,
+    entidade: 'pessoa_categorias',
+    entidade_id: created.id,
+    acao: 'CREATE',
+    dados_novos: created,
+    ip_address: req.ip ?? null,
+  });
+
   res.status(201).json({ data: created });
 }
 
@@ -193,6 +230,23 @@ export async function updateCategoriaController(req: Request, res: Response): Pr
   assertTaxonomyScope(req, before);
 
   const input = req.body as UpdateCategoriaInput;
+  if (input.nome) {
+    const dup = await auxRepo.findCategoriaByNomeEscopo({
+      escopo: before.escopo,
+      presbiterioId: before.presbiterio_id,
+      igrejaId: before.igreja_id,
+      nome: input.nome,
+      excludeId: id,
+    });
+    if (dup) {
+      throw new AppError(
+        409,
+        'Já existe uma categoria com este nome neste escopo.',
+        'CATEGORY_ALREADY_EXISTS'
+      );
+    }
+  }
+
   const updated = await auxRepo.updateCategoria(id, {
     nome: input.nome,
     descricao: input.descricao,
@@ -217,18 +271,40 @@ export async function deleteCategoriaController(req: Request, res: Response): Pr
   if (!before) throw new AppError(404, 'Categoria não encontrada.', 'NOT_FOUND');
   assertTaxonomyScope(req, before);
 
-  await auxRepo.softDeleteCategoria(id);
-  await recordAuditLog({
-    usuario_id: req.user!.id,
-    presbiterio_id: before.presbiterio_id,
-    igreja_id: before.igreja_id,
-    entidade: 'pessoa_categorias',
-    entidade_id: id,
-    acao: 'DELETE',
-    dados_anteriores: before,
-    ip_address: req.ip ?? null,
+  const totalPessoas = await auxRepo.countActivePessoasByCategoria(id);
+  const desvincular = req.query.desvincular === 'true';
+
+  if (totalPessoas > 0 && !desvincular) {
+    throw new AppError(
+      409,
+      `Esta categoria possui ${totalPessoas} pessoa(s) vinculada(s). Confirme a desvinculação (?desvincular=true) para excluir.`,
+      'CATEGORY_IN_USE',
+      { totalPessoas }
+    );
+  }
+
+  await withTransaction(async (client) => {
+    if (desvincular && totalPessoas > 0) {
+      await auxRepo.deleteVinculosByCategoria(client, id);
+    }
+    await auxRepo.softDeleteCategoria(id, client);
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: before.presbiterio_id,
+        igreja_id: before.igreja_id,
+        entidade: 'pessoa_categorias',
+        entidade_id: id,
+        acao: 'DELETE',
+        dados_anteriores: before,
+        dados_novos: { desvinculados: desvincular ? totalPessoas : 0 },
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
   });
-  res.status(200).json({ deleted: true });
+
+  res.status(200).json({ deleted: true, desvinculados: desvincular ? totalPessoas : 0 });
 }
 
 export async function listCargosController(req: Request, res: Response): Promise<void> {

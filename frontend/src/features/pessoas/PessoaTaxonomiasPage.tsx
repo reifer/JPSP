@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Lock, Pencil, Trash2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { useAuth } from '../../contexts/AuthContext';
 import {
@@ -26,18 +27,21 @@ export function PessoaTaxonomiasPage() {
     isGlobal && contextoAtivo?.modo === 'PRESBITERIO' ? 'PRESBITERIO' : 'LOCAL';
 
   const [nomeCat, setNomeCat] = useState('');
+  const [descCat, setDescCat] = useState('');
   const [nomeCargo, setNomeCargo] = useState('');
   const [rotuloCampo, setRotuloCampo] = useState('');
   const [tipoCampo, setTipoCampo] = useState('SHORT_TEXT');
 
-  const [editCat, setEditCat] = useState<{ id: string; nome: string } | null>(null);
+  const [editCat, setEditCat] = useState<{ id: string; nome: string; descricao: string } | null>(null);
   const [editCargo, setEditCargo] = useState<{ id: string; nome: string } | null>(null);
   const [editCampo, setEditCampo] = useState<{ id: string; rotulo: string } | null>(null);
+  const [catError, setCatError] = useState<string | null>(null);
 
   const [deleteTarget, setDeleteTarget] = useState<{
     kind: 'cat' | 'cargo' | 'campo';
     id: string;
     label: string;
+    totalPessoas?: number;
   } | null>(null);
 
   const { data: cats } = useQuery({ queryKey: ['pessoas', 'categorias'], queryFn: listCategorias });
@@ -48,11 +52,19 @@ export function PessoaTaxonomiasPage() {
   });
 
   const catMut = useMutation({
-    mutationFn: () => createCategoria({ escopo: defaultEscopo, nome: nomeCat }),
+    mutationFn: () =>
+      createCategoria({
+        escopo: defaultEscopo,
+        nome: nomeCat,
+        descricao: descCat.trim() || undefined,
+      }),
     onSuccess: () => {
       setNomeCat('');
+      setDescCat('');
+      setCatError(null);
       void qc.invalidateQueries({ queryKey: ['pessoas', 'categorias'] });
     },
+    onError: (err: Error) => setCatError(err.message),
   });
 
   const cargoMut = useMutation({
@@ -73,11 +85,17 @@ export function PessoaTaxonomiasPage() {
   });
 
   const updateCatMut = useMutation({
-    mutationFn: () => updateCategoria(editCat!.id, { nome: editCat!.nome }),
+    mutationFn: () =>
+      updateCategoria(editCat!.id, {
+        nome: editCat!.nome,
+        descricao: editCat!.descricao.trim() || null,
+      }),
     onSuccess: () => {
       setEditCat(null);
+      setCatError(null);
       void qc.invalidateQueries({ queryKey: ['pessoas', 'categorias'] });
     },
+    onError: (err: Error) => setCatError(err.message),
   });
 
   const updateCargoMut = useMutation({
@@ -99,13 +117,22 @@ export function PessoaTaxonomiasPage() {
   const deleteMut = useMutation({
     mutationFn: async () => {
       if (!deleteTarget) return;
-      if (deleteTarget.kind === 'cat') return deleteCategoria(deleteTarget.id);
+      if (deleteTarget.kind === 'cat') {
+        return deleteCategoria(deleteTarget.id, {
+          desvincular: (deleteTarget.totalPessoas ?? 0) > 0,
+        });
+      }
       if (deleteTarget.kind === 'cargo') return deleteCargo(deleteTarget.id);
       return deleteCampoAdicional(deleteTarget.id);
     },
     onSuccess: () => {
       setDeleteTarget(null);
+      setCatError(null);
       void qc.invalidateQueries({ queryKey: ['pessoas'] });
+    },
+    onError: (err: Error) => {
+      setDeleteTarget(null);
+      setCatError(err.message);
     },
   });
 
@@ -115,48 +142,82 @@ export function PessoaTaxonomiasPage() {
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
       <section className="rounded-2xl bg-white p-5 border border-slate-200 space-y-3">
         <h3 className="font-semibold text-slate-900">Categorias</h3>
-        <div className="flex gap-2">
+        {catError && (
+          <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
+            {catError}
+          </div>
+        )}
+        <div className="space-y-2">
+          <div className="flex gap-2">
+            <input
+              value={nomeCat}
+              onChange={(e) => setNomeCat(e.target.value)}
+              placeholder="Nova categoria"
+              className="flex-1 min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+            />
+            <button
+              type="button"
+              disabled={!nomeCat.trim() || catMut.isPending}
+              onClick={() => catMut.mutate()}
+              className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium disabled:opacity-50"
+            >
+              Criar
+            </button>
+          </div>
           <input
-            value={nomeCat}
-            onChange={(e) => setNomeCat(e.target.value)}
-            placeholder="Nova categoria"
-            className="flex-1 min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+            value={descCat}
+            onChange={(e) => setDescCat(e.target.value)}
+            placeholder="Descrição (opcional)"
+            className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
           />
-          <button
-            type="button"
-            disabled={!nomeCat.trim() || catMut.isPending}
-            onClick={() => catMut.mutate()}
-            className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium disabled:opacity-50"
-          >
-            Criar
-          </button>
         </div>
         <ul className="divide-y divide-slate-100 text-sm">
-          {(cats?.data ?? []).map((c) => (
+          {(cats?.data ?? []).map((c) => {
+            const totalPessoas = c.total_pessoas ?? 0;
+            return (
             <li key={c.id} className="py-2 flex items-center justify-between gap-2">
               {editCat?.id === c.id ? (
-                <div className="flex flex-1 gap-1.5">
+                <div className="flex flex-1 flex-col gap-1.5">
+                  <div className="flex gap-1.5">
+                    <input
+                      value={editCat.nome}
+                      onChange={(e) => setEditCat({ ...editCat, nome: e.target.value })}
+                      className="flex-1 min-h-[44px] rounded-xl border border-slate-300 px-2.5 text-sm"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => updateCatMut.mutate()}
+                      className="min-h-[44px] px-3 rounded-xl bg-primary text-white text-xs"
+                    >
+                      Salvar
+                    </button>
+                  </div>
                   <input
-                    value={editCat.nome}
-                    onChange={(e) => setEditCat({ ...editCat, nome: e.target.value })}
-                    className="flex-1 min-h-[44px] rounded-xl border border-slate-300 px-2.5 text-sm"
+                    value={editCat.descricao}
+                    onChange={(e) => setEditCat({ ...editCat, descricao: e.target.value })}
+                    placeholder="Descrição (opcional)"
+                    className="w-full min-h-[44px] rounded-xl border border-slate-300 px-2.5 text-xs"
                   />
-                  <button
-                    type="button"
-                    onClick={() => updateCatMut.mutate()}
-                    className="min-h-[44px] px-3 rounded-xl bg-primary text-white text-xs"
-                  >
-                    Salvar
-                  </button>
                 </div>
               ) : (
                 <>
-                  <span>{c.nome}</span>
+                  <div className="min-w-0">
+                    <span className="font-medium text-slate-900">{c.nome}</span>
+                    {c.descricao && <p className="text-xs text-slate-500 truncate">{c.descricao}</p>}
+                    <Link
+                      to={`/pessoas?categoriaIds=${c.id}`}
+                      className="inline-block text-xs font-medium text-primary hover:underline mt-0.5"
+                    >
+                      Visualizar {totalPessoas} {totalPessoas === 1 ? 'pessoa' : 'pessoas'}
+                    </Link>
+                  </div>
                   {canMutateItem(c.escopo) ? (
                     <div className="flex gap-1.5">
                       <button
                         type="button"
-                        onClick={() => setEditCat({ id: c.id, nome: c.nome })}
+                        onClick={() =>
+                          setEditCat({ id: c.id, nome: c.nome, descricao: c.descricao ?? '' })
+                        }
                         className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-slate-200 text-slate-700"
                         aria-label={`Editar ${c.nome}`}
                       >
@@ -164,7 +225,14 @@ export function PessoaTaxonomiasPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setDeleteTarget({ kind: 'cat', id: c.id, label: c.nome })}
+                        onClick={() =>
+                          setDeleteTarget({
+                            kind: 'cat',
+                            id: c.id,
+                            label: c.nome,
+                            totalPessoas,
+                          })
+                        }
                         className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-red-200 text-red-700"
                         aria-label={`Excluir ${c.nome}`}
                       >
@@ -179,7 +247,8 @@ export function PessoaTaxonomiasPage() {
                 </>
               )}
             </li>
-          ))}
+            );
+          })}
         </ul>
       </section>
 
@@ -338,7 +407,16 @@ export function PessoaTaxonomiasPage() {
       <ConfirmDeleteModal
         open={Boolean(deleteTarget)}
         title="Excluir taxonomia"
-        description={`Deseja excluir "${deleteTarget?.label ?? ''}"?`}
+        description={
+          deleteTarget?.kind === 'cat' && (deleteTarget.totalPessoas ?? 0) > 0
+            ? `A categoria "${deleteTarget.label}" possui ${deleteTarget.totalPessoas} pessoa(s) vinculada(s). Ao confirmar, os vínculos serão removidos antes da exclusão.`
+            : `Deseja excluir "${deleteTarget?.label ?? ''}"?`
+        }
+        confirmLabel={
+          deleteTarget?.kind === 'cat' && (deleteTarget.totalPessoas ?? 0) > 0
+            ? 'Desvincular e Excluir'
+            : 'Excluir'
+        }
         isLoading={deleteMut.isPending}
         onCancel={() => setDeleteTarget(null)}
         onConfirm={() => deleteMut.mutate()}

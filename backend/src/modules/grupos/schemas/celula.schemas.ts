@@ -55,17 +55,35 @@ export const ListCelulasQuerySchema = z.object({
   perfil_genero: stringOrArray(PerfilGeneroCelulaSchema),
   dia_semana: stringOrArray(DiaSemanaSchema),
   turno: stringOrArray(TurnoSchema),
+  horario: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z
+      .string()
+      .trim()
+      .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Horário deve estar no formato HH:MM (00:00 a 23:59)')
+      .optional()
+  ),
   status: stringOrArray(StatusCelulaSchema).default(['ATIVO', 'INATIVO']),
   page: z.coerce.number().int().min(1).default(1),
   per_page: z.coerce.number().int().min(1).max(100).default(20),
 });
 
+const groupImageUrlSchema = z
+  .string()
+  .trim()
+  .refine(
+    (val) => val.startsWith('/uploads/') || /^https?:\/\/.+/i.test(val),
+    { message: 'URL de imagem inválida. Use /uploads/... ou http(s)://...' }
+  );
+
 export const CreateCelulaSchema = z.object({
   igrejaId: z.string().uuid().optional(),
   igreja_id: z.string().uuid().optional(),
   nome: z.string().trim().min(3, 'Nome deve ter ao menos 3 caracteres').max(150),
+  descricao: z.string().trim().max(1000).nullable().optional(),
   celula_origem_id: z.string().uuid().nullable().optional(),
-  capa_url: z.string().url().nullable().optional(),
+  capa_url: groupImageUrlSchema.nullable().optional(),
+  avatar_url: groupImageUrlSchema.nullable().optional(),
   data_abertura: z.string().date().nullable().optional(),
   dia_semana: DiaSemanaSchema,
   horario: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/, 'Formato HH:MM').nullable().optional(),
@@ -127,10 +145,31 @@ export const CreateVisitanteCelulaSchema = z.object({
   }),
 });
 
+export const ReuniaoVisitanteItemSchema = z.object({
+  nome: z.string().trim().min(2, 'Nome do visitante deve ter ao menos 2 caracteres').max(180),
+  contato: z.string().trim().max(100).nullable().optional(),
+  pessoa_id: z.string().uuid().nullable().optional(),
+});
+
+const nota0a10Schema = z.coerce
+  .number({ invalid_type_error: 'Nota deve ser um número inteiro de 0 a 10' })
+  .int('Nota deve ser um número inteiro de 0 a 10')
+  .min(0, 'Nota mínima é 0')
+  .max(10, 'Nota máxima é 10');
+
+const textoObrigatorioReuniaoSchema = z
+  .string({ required_error: 'Campo obrigatório' })
+  .trim()
+  .min(1, 'Campo obrigatório')
+  .max(2000);
+
 export const CreateReuniaoCelulaSchema = z.object({
   data_reuniao: z.string().date(),
   tema: z.string().trim().max(200).nullable().optional(),
+  estudo_id: z.string().uuid().nullable().optional(),
+  valor_total: z.coerce.number().min(0).default(0),
   qtd_visitantes: z.number().int().min(0).default(0),
+  visitantes: z.array(ReuniaoVisitanteItemSchema).default([]),
   presencas: z
     .array(
       z.object({
@@ -138,10 +177,32 @@ export const CreateReuniaoCelulaSchema = z.object({
         presente: z.boolean(),
       })
     )
-    .min(1, 'Informe ao menos um membro na lista de presença'),
+    .min(1, 'Informe ao menos um membro na lista de presença')
+    .refine((list) => list.some((p) => p.presente === true), {
+      message: 'Marque ao menos um participante presente na reunião',
+    }),
+  recepcao_descricao: textoObrigatorioReuniaoSchema,
+  recepcao_nota: nota0a10Schema,
+  quebra_gelo_descricao: textoObrigatorioReuniaoSchema,
+  quebra_gelo_nota: nota0a10Schema,
+  musica_descricao: textoObrigatorioReuniaoSchema,
+  musica_nota: nota0a10Schema,
+  mensagem_descricao: textoObrigatorioReuniaoSchema,
+  mensagem_nota: nota0a10Schema,
+  comunhao_descricao: textoObrigatorioReuniaoSchema,
+  comunhao_nota: nota0a10Schema,
+  avaliacao_grupo_nota: nota0a10Schema,
+  avaliacao_lider_nota: nota0a10Schema,
+  nota_geral: nota0a10Schema,
+  observacoes: textoObrigatorioReuniaoSchema,
 });
 
 export const UpdateReuniaoCelulaSchema = CreateReuniaoCelulaSchema.partial();
+
+export const MetricasReunioesQuerySchema = z.object({
+  data_inicio: z.string().date().optional(),
+  data_fim: z.string().date().optional(),
+});
 
 export const CreateCategoriaCelulaSchema = z.object({
   escopo: z.enum(['PRESBITERIO', 'LOCAL']).optional(),
@@ -184,6 +245,7 @@ export type UpdateMembroCelulaInput = z.infer<typeof UpdateMembroCelulaSchema>;
 export type CreateVisitanteCelulaInput = z.infer<typeof CreateVisitanteCelulaSchema>;
 export type CreateReuniaoCelulaInput = z.infer<typeof CreateReuniaoCelulaSchema>;
 export type UpdateReuniaoCelulaInput = z.infer<typeof UpdateReuniaoCelulaSchema>;
+export type MetricasReunioesQuery = z.infer<typeof MetricasReunioesQuerySchema>;
 export type CreateCategoriaCelulaInput = z.infer<typeof CreateCategoriaCelulaSchema>;
 export type UpdateCategoriaCelulaInput = z.infer<typeof UpdateCategoriaCelulaSchema>;
 export type RelatorioCelulaQuery = z.infer<typeof RelatorioCelulaQuerySchema>;

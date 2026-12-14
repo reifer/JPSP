@@ -1,11 +1,13 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { ChangeEvent, FormEvent, useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Save, X } from 'lucide-react';
+import { ArrowLeft, Camera, Save, Trash2, X } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { GroupCoverImage } from '../../components/ui/GroupCoverImage';
+import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useAuth } from '../../contexts/AuthContext';
-import { apiFetch } from '../../lib/api-client';
+import { apiFetch, uploadImagem } from '../../lib/api-client';
 import { listPessoas } from '../pessoas/pessoasApi';
-import { createCelula, getCelulaDetail, updateCelula } from './celulasApi';
+import { createCelula, getCelulaDetail, listCelulaCategorias, updateCelula } from './celulasApi';
 
 interface IgrejaOption {
   id: string;
@@ -23,11 +25,18 @@ export function CelulaFormPage() {
 
   const [igrejaId, setIgrejaId] = useState(contextoAtivo?.igreja_id ?? '');
   const [nome, setNome] = useState('');
+  const [descricao, setDescricao] = useState('');
+  const [capaUrl, setCapaUrl] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState('');
+  const [dataAbertura, setDataAbertura] = useState('');
   const [diaSemana, setDiaSemana] = useState('');
   const [perfilGenero, setPerfilGenero] = useState('');
   const [horario, setHorario] = useState('');
   const [turno, setTurno] = useState('NAO_DEFINIDO');
   const [bairro, setBairro] = useState('');
+  const [selectedCategoriaIds, setSelectedCategoriaIds] = useState<string[]>([]);
+  const [uploadingCapa, setUploadingCapa] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [liderQuery, setLiderQuery] = useState('');
   const [selectedLideres, setSelectedLideres] = useState<Array<{ id: string; nome: string }>>([]);
   const [error, setError] = useState<string | null>(null);
@@ -46,16 +55,26 @@ export function CelulaFormPage() {
     enabled: isEditing,
   });
 
+  const { data: categoriasData } = useQuery({
+    queryKey: ['celulas', 'categorias'],
+    queryFn: listCelulaCategorias,
+  });
+
   useEffect(() => {
     if (detailData?.data) {
       const c = detailData.data;
       setIgrejaId(c.igreja_id);
       setNome(c.nome);
+      setDescricao(c.descricao ?? '');
+      setCapaUrl(c.capa_url ?? '');
+      setAvatarUrl(c.avatar_url ?? '');
+      setDataAbertura(c.data_abertura ? c.data_abertura.slice(0, 10) : '');
       setDiaSemana(c.dia_semana);
       setPerfilGenero(c.perfil_genero);
       setHorario(c.horario ? c.horario.slice(0, 5) : '');
       setTurno(c.turno ?? 'NAO_DEFINIDO');
       setBairro(c.bairro ?? '');
+      setSelectedCategoriaIds(c.categoria_ids ?? []);
       setSelectedLideres(
         c.membros
           .filter((m) => m.funcao === 'LIDER')
@@ -82,21 +101,31 @@ export function CelulaFormPage() {
       if (isEditing && id) {
         return updateCelula(id, {
           nome,
+          descricao: descricao.trim() || null,
+          capa_url: capaUrl || null,
+          avatar_url: avatarUrl || null,
+          data_abertura: dataAbertura || null,
           dia_semana: diaSemana,
           perfil_genero: perfilGenero,
           horario: horario || null,
           turno,
           bairro: bairro || null,
+          categoria_ids: selectedCategoriaIds,
         });
       }
       return createCelula({
         ...(isGlobalAdmin && igrejaId ? { igrejaId } : {}),
         nome,
+        descricao: descricao.trim() || null,
+        capa_url: capaUrl || null,
+        avatar_url: avatarUrl || null,
+        data_abertura: dataAbertura || null,
         dia_semana: diaSemana,
         perfil_genero: perfilGenero,
         horario: horario || null,
         turno,
         bairro: bairro || null,
+        categoria_ids: selectedCategoriaIds,
         liderIds: selectedLideres.map((l) => l.id),
       });
     },
@@ -126,6 +155,29 @@ export function CelulaFormPage() {
     setSelectedLideres((prev) => prev.filter((l) => l.id !== pessoaId));
   }
 
+  async function handleImageUpload(
+    e: ChangeEvent<HTMLInputElement>,
+    target: 'capa' | 'avatar'
+  ) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    if (target === 'capa') setUploadingCapa(true);
+    else setUploadingAvatar(true);
+
+    try {
+      const res = await uploadImagem(file, 'grupos');
+      if (target === 'capa') setCapaUrl(res.data.url);
+      else setAvatarUrl(res.data.url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao enviar imagem.');
+    } finally {
+      if (target === 'capa') setUploadingCapa(false);
+      else setUploadingAvatar(false);
+      e.target.value = '';
+    }
+  }
+
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
@@ -150,6 +202,66 @@ export function CelulaFormPage() {
         {isEditing ? 'Editar Célula' : 'Nova Célula'}
       </h2>
       {error && <p className="rounded-xl bg-red-50 border border-red-200 p-3 text-sm text-red-700">{error}</p>}
+
+      <div className="rounded-2xl bg-white p-5 border border-slate-200 space-y-4">
+        <h3 className="text-sm font-semibold text-slate-900">Imagens do Grupo (Capa e Avatar)</h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+          <div className="space-y-2">
+            <GroupCoverImage nome={nome || 'Novo Grupo'} capaUrl={capaUrl || null} />
+            <div className="flex flex-wrap gap-2">
+              <label className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700 cursor-pointer hover:bg-slate-50">
+                <Camera className="h-4 w-4" />
+                <span>{uploadingCapa ? 'Enviando...' : 'Upload Capa'}</span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={(e) => void handleImageUpload(e, 'capa')}
+                  disabled={uploadingCapa}
+                  className="sr-only"
+                />
+              </label>
+              {capaUrl && (
+                <button
+                  type="button"
+                  onClick={() => setCapaUrl('')}
+                  className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-red-200 px-3 text-sm font-medium text-red-700"
+                >
+                  <Trash2 className="h-4 w-4" /> Remover Capa
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-4">
+            <UserAvatar nome={nome || 'Grupo'} fotoUrl={avatarUrl || null} size="lg" />
+            <div className="space-y-2">
+              <p className="text-xs text-slate-500">Avatar do Grupo (opcional, até 2 MB)</p>
+              <div className="flex flex-wrap gap-2">
+                <label className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700 cursor-pointer hover:bg-slate-50">
+                  <Camera className="h-4 w-4" />
+                  <span>{uploadingAvatar ? 'Enviando...' : 'Upload Avatar'}</span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={(e) => void handleImageUpload(e, 'avatar')}
+                    disabled={uploadingAvatar}
+                    className="sr-only"
+                  />
+                </label>
+                {avatarUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setAvatarUrl('')}
+                    className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-red-200 px-3 text-sm font-medium text-red-700"
+                  >
+                    <Trash2 className="h-4 w-4" /> Remover
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
 
       <div className="rounded-2xl bg-white p-5 border border-slate-200 grid grid-cols-1 md:grid-cols-2 gap-4">
         {!isEditing && isGlobalAdmin && (
@@ -237,6 +349,61 @@ export function CelulaFormPage() {
             className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
           />
         </div>
+        <div>
+          <label className="block text-sm font-medium text-slate-700 mb-1">Data de Abertura</label>
+          <input
+            type="date"
+            value={dataAbertura}
+            onChange={(e) => setDataAbertura(e.target.value)}
+            className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+          />
+        </div>
+        <div className="md:col-span-2">
+          <label className="block text-sm font-medium text-slate-700 mb-1">Descrição</label>
+          <textarea
+            rows={2}
+            value={descricao}
+            onChange={(e) => setDescricao(e.target.value)}
+            placeholder="Breve descrição do grupo..."
+            className="w-full rounded-xl border border-slate-300 p-3 text-sm"
+          />
+        </div>
+        {(categoriasData?.data ?? []).length > 0 && (
+          <div className="md:col-span-2 space-y-2">
+            <label className="block text-sm font-medium text-slate-700">
+              Categorias do Grupo (Múltipla Seleção)
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {(categoriasData?.data ?? []).map((cat) => {
+                const checked = selectedCategoriaIds.includes(cat.id);
+                return (
+                  <label
+                    key={cat.id}
+                    className={`min-h-[44px] inline-flex items-center gap-2 rounded-xl border px-3 text-sm cursor-pointer ${
+                      checked
+                        ? 'border-primary bg-primary/10 text-primary font-medium'
+                        : 'border-slate-200 bg-white text-slate-700'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() =>
+                        setSelectedCategoriaIds((prev) =>
+                          prev.includes(cat.id)
+                            ? prev.filter((cid) => cid !== cat.id)
+                            : [...prev, cat.id]
+                        )
+                      }
+                      className="h-4 w-4"
+                    />
+                    <span>{cat.nome}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {!isEditing && (
           <div className="md:col-span-2 space-y-2">

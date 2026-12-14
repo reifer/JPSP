@@ -4,11 +4,17 @@ import { CreateCelulaInput, ListCelulasQuery, UpdateCelulaInput } from '../schem
 
 export interface CelulaRow {
   id: string;
+  codigo: number;
   igreja_id: string;
   igreja_nome?: string;
   celula_origem_id: string | null;
+  celula_origem_nome?: string | null;
   nome: string;
+  descricao: string | null;
   capa_url: string | null;
+  avatar_url: string | null;
+  categorias?: Array<{ id: string; codigo?: number; nome: string; is_sistema?: boolean }>;
+  lideres?: Array<{ pessoa_id: string; nome_completo: string; foto_url: string | null }>;
   data_abertura: string | null;
   dia_semana: string;
   horario: string | null;
@@ -66,7 +72,9 @@ export async function listCelulas(params: {
   }
 
   if (query.q) {
-    conditions.push(`(c.nome ILIKE $${idx} OR c.bairro ILIKE $${idx})`);
+    conditions.push(
+      `(c.nome ILIKE $${idx} OR COALESCE(c.bairro, '') ILIKE $${idx} OR COALESCE(c.descricao, '') ILIKE $${idx})`
+    );
     values.push(`%${query.q}%`);
     idx++;
   }
@@ -79,6 +87,11 @@ export async function listCelulas(params: {
   if (query.turno && query.turno.length > 0) {
     conditions.push(`c.turno::text = ANY($${idx++}::text[])`);
     values.push(query.turno);
+  }
+
+  if (query.horario) {
+    conditions.push(`to_char(c.horario, 'HH24:MI') = $${idx++}`);
+    values.push(query.horario);
   }
 
   if (query.perfil_genero && query.perfil_genero.length > 0) {
@@ -99,7 +112,21 @@ export async function listCelulas(params: {
   const [rowsRes, countRes] = await Promise.all([
     pool.query<CelulaRow>(
       `SELECT c.*, il.nome_juventude AS igreja_nome,
-              (SELECT COUNT(*)::int FROM celula_membros cm WHERE cm.celula_id = c.id AND cm.ativo = TRUE) AS total_membros
+              (SELECT COUNT(*)::int FROM celula_membros cm WHERE cm.celula_id = c.id AND cm.ativo = TRUE) AS total_membros,
+              COALESCE(
+                (SELECT json_agg(json_build_object('id', cc.id, 'codigo', cc.codigo, 'nome', cc.nome) ORDER BY cc.nome)
+                 FROM celula_categoria_vinculos ccv
+                 INNER JOIN celula_categorias cc ON cc.id = ccv.categoria_id
+                 WHERE ccv.celula_id = c.id AND cc.deleted_at IS NULL),
+                '[]'::json
+              ) AS categorias,
+              COALESCE(
+                (SELECT json_agg(json_build_object('pessoa_id', p.id, 'nome_completo', p.nome_completo, 'foto_url', p.foto_url) ORDER BY p.nome_completo)
+                 FROM celula_membros cm
+                 INNER JOIN pessoas p ON p.id = cm.pessoa_id
+                 WHERE cm.celula_id = c.id AND cm.ativo = TRUE AND cm.funcao IN ('LIDER', 'CO_LIDER') AND p.deleted_at IS NULL),
+                '[]'::json
+              ) AS lideres
        FROM celulas c
        INNER JOIN igrejas_locais il ON il.id = c.igreja_id
        ${whereSql}
@@ -128,10 +155,11 @@ export async function listCelulas(params: {
 
 export async function findCelulaById(id: string): Promise<CelulaRow | null> {
   const res = await pool.query<CelulaRow>(
-    `SELECT c.*, il.nome_juventude AS igreja_nome,
+    `SELECT c.*, il.nome_juventude AS igreja_nome, orig.nome AS celula_origem_nome,
             (SELECT COUNT(*)::int FROM celula_membros cm WHERE cm.celula_id = c.id AND cm.ativo = TRUE) AS total_membros
      FROM celulas c
      INNER JOIN igrejas_locais il ON il.id = c.igreja_id
+     LEFT JOIN celulas orig ON orig.id = c.celula_origem_id AND orig.deleted_at IS NULL
      WHERE c.id = $1 AND c.deleted_at IS NULL
      LIMIT 1`,
     [id]
@@ -169,22 +197,24 @@ export async function createCelula(
 ): Promise<CelulaRow> {
   const res = await client.query<CelulaRow>(
     `INSERT INTO celulas (
-       igreja_id, celula_origem_id, nome, capa_url, data_abertura,
+       igreja_id, celula_origem_id, nome, descricao, capa_url, avatar_url, data_abertura,
        dia_semana, horario, turno, perfil_genero,
        endereco, numero, bairro, cidade, estado, pais,
        latitude, longitude, anotacoes
      ) VALUES (
-       $1, $2, $3, $4, $5,
-       $6::dia_semana_enum, $7, $8::turno_enum, $9::perfil_genero_celula_enum,
-       $10, $11, $12, $13, $14, $15,
-       $16, $17, $18
+       $1, $2, $3, $4, $5, $6, $7,
+       $8::dia_semana_enum, $9, $10::turno_enum, $11::perfil_genero_celula_enum,
+       $12, $13, $14, $15, $16, $17,
+       $18, $19, $20
      )
      RETURNING *`,
     [
       igrejaId,
       input.celula_origem_id ?? null,
       input.nome,
+      input.descricao ?? null,
       input.capa_url ?? null,
+      input.avatar_url ?? null,
       input.data_abertura ?? null,
       input.dia_semana,
       input.horario ?? null,
@@ -215,8 +245,10 @@ export async function updateCelula(
 
   const cols: Array<[keyof UpdateCelulaInput, string, string?]> = [
     ['nome', 'nome'],
+    ['descricao', 'descricao'],
     ['celula_origem_id', 'celula_origem_id'],
     ['capa_url', 'capa_url'],
+    ['avatar_url', 'avatar_url'],
     ['data_abertura', 'data_abertura'],
     ['dia_semana', 'dia_semana', 'dia_semana_enum'],
     ['horario', 'horario'],
@@ -282,6 +314,23 @@ export async function syncCelulaCategorias(
 export async function listFilhasByOrigemId(celulaId: string) {
   const res = await pool.query(
     `SELECT id, nome, status FROM celulas WHERE celula_origem_id = $1 AND deleted_at IS NULL ORDER BY nome ASC`,
+    [celulaId]
+  );
+  return res.rows;
+}
+
+export async function listCategoriasByCelula(celulaId: string) {
+  const res = await pool.query<{
+    id: string;
+    codigo: number;
+    nome: string;
+    is_sistema: boolean;
+  }>(
+    `SELECT cc.id, cc.codigo, cc.nome, cc.is_sistema
+     FROM celula_categoria_vinculos ccv
+     INNER JOIN celula_categorias cc ON cc.id = ccv.categoria_id
+     WHERE ccv.celula_id = $1 AND cc.deleted_at IS NULL
+     ORDER BY cc.nome ASC`,
     [celulaId]
   );
   return res.rows;

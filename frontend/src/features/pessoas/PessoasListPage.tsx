@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Columns3, Filter, Phone, Plus, Search, Trash2, X } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useAuth } from '../../contexts/AuthContext';
@@ -25,6 +25,8 @@ const STATUS_TABS = [
 export function PessoasListPage() {
   const { contextoAtivo } = useAuth();
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const categoriaIdsParam = searchParams.get('categoriaIds') ?? '';
   const [status, setStatus] = useState<string>('ATIVO');
   const [q, setQ] = useState('');
   const [genero, setGenero] = useState('');
@@ -47,8 +49,16 @@ export function PessoasListPage() {
   ]);
 
   const { data, isLoading } = useQuery({
-    queryKey: ['pessoas', 'list', status, q, genero, page, perPage],
-    queryFn: () => listPessoas({ status, q, genero, page, perPage }),
+    queryKey: ['pessoas', 'list', status, q, genero, categoriaIdsParam, page, perPage],
+    queryFn: () =>
+      listPessoas({
+        status,
+        q,
+        genero,
+        categoriaIds: categoriaIdsParam || undefined,
+        page,
+        perPage,
+      }),
   });
 
   const statusMut = useMutation({
@@ -140,8 +150,21 @@ export function PessoasListPage() {
           className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700"
         >
           <Filter className="h-4 w-4" />
-          Filtros {genero ? '(1)' : ''}
+          Filtros {genero || categoriaIdsParam ? `(${(genero ? 1 : 0) + (categoriaIdsParam ? 1 : 0)})` : ''}
         </button>
+        {categoriaIdsParam && (
+          <button
+            type="button"
+            onClick={() => {
+              const next = new URLSearchParams(searchParams);
+              next.delete('categoriaIds');
+              setSearchParams(next);
+            }}
+            className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-primary/10 text-primary px-3 text-xs font-medium"
+          >
+            Categoria filtrada <X className="h-3.5 w-3.5" />
+          </button>
+        )}
 
         <div className="relative hidden md:block">
           <button

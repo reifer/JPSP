@@ -26,19 +26,21 @@ export async function findCategoriaById(id: string) {
 }
 
 export async function createCategoria(params: {
+  escopo: 'PRESBITERIO' | 'LOCAL';
   presbiterioId: string | null;
   igrejaId: string | null;
   input: CreateEstudoCategoriaInput;
 }) {
   const res = await pool.query(
-    `INSERT INTO ensino_estudo_categorias (escopo, presbiterio_id, igreja_id, nome)
-     VALUES ($1::escopo_recurso_enum, $2, $3, $4)
+    `INSERT INTO ensino_estudo_categorias (escopo, presbiterio_id, igreja_id, nome, descricao)
+     VALUES ($1::escopo_recurso_enum, $2, $3, $4, $5)
      RETURNING *`,
     [
-      params.input.escopo,
-      params.input.escopo === 'PRESBITERIO' ? params.presbiterioId : null,
-      params.input.escopo === 'LOCAL' ? params.igrejaId : null,
+      params.escopo,
+      params.escopo === 'PRESBITERIO' ? params.presbiterioId : null,
+      params.escopo === 'LOCAL' ? params.igrejaId : null,
       params.input.nome,
+      params.input.descricao ?? null,
     ]
   );
   return res.rows[0]!;
@@ -52,6 +54,14 @@ export async function softDeleteCategoria(id: string) {
   return (res.rowCount ?? 0) > 0;
 }
 
+const SORT_COLUMNS: Record<string, string> = {
+  titulo: 'e.titulo',
+  categoria: "COALESCE(ec.nome, '')",
+  temporada_serie: "COALESCE(e.temporada_serie, '')",
+  data_referencia: 'e.data_referencia',
+  created_at: 'e.created_at',
+};
+
 export async function listEstudos(tenantIgrejaId: string | null, query: EnsinoListQuery) {
   const conditions = [
     `e.deleted_at IS NULL`,
@@ -61,24 +71,45 @@ export async function listEstudos(tenantIgrejaId: string | null, query: EnsinoLi
   let idx = 2;
 
   if (query.q) {
-    conditions.push(`e.titulo ILIKE $${idx++}`);
+    conditions.push(
+      `(e.titulo ILIKE $${idx} OR COALESCE(e.temporada_serie, '') ILIKE $${idx} OR COALESCE(e.texto_biblico, '') ILIKE $${idx})`
+    );
     values.push(`%${query.q}%`);
+    idx++;
   }
   if (query.escopo) {
     conditions.push(`e.escopo = $${idx++}::escopo_recurso_enum`);
     values.push(query.escopo);
   }
+  if (query.categoria_id) {
+    conditions.push(`e.categoria_id = $${idx++}`);
+    values.push(query.categoria_id);
+  }
 
   const whereSql = `WHERE ${conditions.join(' AND ')}`;
   const offset = (query.page - 1) * query.per_page;
+  const orderCol = SORT_COLUMNS[query.sort_by] ?? 'e.created_at';
+  const orderDir = query.sort_dir === 'asc' ? 'ASC' : 'DESC';
 
   const [rowsRes, countRes] = await Promise.all([
     pool.query(
-      `SELECT e.*, ec.nome AS categoria_nome
+      `SELECT e.*, ec.nome AS categoria_nome,
+              COALESCE(ARRAY(SELECT to_char(d, 'YYYY-MM-DD') FROM unnest(e.datas_planejadas) AS d ORDER BY d), '{}'::text[]) AS datas_planejadas,
+              COALESCE(
+                (SELECT json_agg(json_build_object('id', c.id, 'nome', c.nome) ORDER BY c.nome)
+                 FROM ensino_estudo_grupos eeg
+                 INNER JOIN celulas c ON c.id = eeg.celula_id
+                 WHERE eeg.estudo_id = e.id AND c.deleted_at IS NULL),
+                '[]'::json
+              ) AS grupos,
+              COALESCE(
+                (SELECT array_agg(eeg.celula_id) FROM ensino_estudo_grupos eeg WHERE eeg.estudo_id = e.id),
+                '{}'::uuid[]
+              ) AS grupo_ids
        FROM ensino_estudos e
        LEFT JOIN ensino_estudo_categorias ec ON ec.id = e.categoria_id
        ${whereSql}
-       ORDER BY e.created_at DESC
+       ORDER BY ${orderCol} ${orderDir} NULLS LAST, e.created_at DESC
        LIMIT $${idx} OFFSET $${idx + 1}`,
       [...values, query.per_page, offset]
     ),
@@ -99,7 +130,19 @@ export async function listEstudos(tenantIgrejaId: string | null, query: EnsinoLi
 
 export async function findEstudoById(id: string) {
   const res = await pool.query(
-    `SELECT e.*, ec.nome AS categoria_nome
+    `SELECT e.*, ec.nome AS categoria_nome,
+            COALESCE(ARRAY(SELECT to_char(d, 'YYYY-MM-DD') FROM unnest(e.datas_planejadas) AS d ORDER BY d), '{}'::text[]) AS datas_planejadas,
+            COALESCE(
+              (SELECT json_agg(json_build_object('id', c.id, 'nome', c.nome) ORDER BY c.nome)
+               FROM ensino_estudo_grupos eeg
+               INNER JOIN celulas c ON c.id = eeg.celula_id
+               WHERE eeg.estudo_id = e.id AND c.deleted_at IS NULL),
+              '[]'::json
+            ) AS grupos,
+            COALESCE(
+              (SELECT array_agg(eeg.celula_id) FROM ensino_estudo_grupos eeg WHERE eeg.estudo_id = e.id),
+              '{}'::uuid[]
+            ) AS grupo_ids
      FROM ensino_estudos e
      LEFT JOIN ensino_estudo_categorias ec ON ec.id = e.categoria_id
      WHERE e.id = $1 AND e.deleted_at IS NULL
@@ -110,22 +153,28 @@ export async function findEstudoById(id: string) {
 }
 
 export async function createEstudo(params: {
+  escopo: 'PRESBITERIO' | 'LOCAL';
   presbiterioId: string | null;
   igrejaId: string | null;
   usuarioId: string;
   input: CreateEstudoInput;
 }) {
+  const datasUnicas = Array.from(new Set(params.input.datas_planejadas ?? [])).sort();
   const res = await pool.query(
     `INSERT INTO ensino_estudos (
-       escopo, presbiterio_id, igreja_id, categoria_id, titulo, conteudo_html, anexo_url, criado_por_usuario_id
-     ) VALUES ($1::escopo_recurso_enum, $2, $3, $4, $5, $6, $7, $8)
+       escopo, presbiterio_id, igreja_id, categoria_id, titulo, texto_biblico, temporada_serie, data_referencia, datas_planejadas, conteudo_html, anexo_url, criado_por_usuario_id
+     ) VALUES ($1::escopo_recurso_enum, $2, $3, $4, $5, $6, $7, $8::date, $9::date[], $10, $11, $12)
      RETURNING *`,
     [
-      params.input.escopo,
-      params.input.escopo === 'PRESBITERIO' ? params.presbiterioId : null,
-      params.input.escopo === 'LOCAL' ? params.igrejaId : null,
+      params.escopo,
+      params.escopo === 'PRESBITERIO' ? params.presbiterioId : null,
+      params.escopo === 'LOCAL' ? params.igrejaId : null,
       params.input.categoria_id ?? null,
       params.input.titulo,
+      params.input.texto_biblico ?? null,
+      params.input.temporada_serie ?? null,
+      params.input.data_referencia ?? null,
+      datasUnicas,
       params.input.conteudo_html ?? null,
       params.input.anexo_url ?? null,
       params.usuarioId,
@@ -135,24 +184,91 @@ export async function createEstudo(params: {
 }
 
 export async function updateEstudo(id: string, input: UpdateEstudoInput) {
+  const fields: string[] = ['updated_at = NOW()'];
+  const values: unknown[] = [];
+  let idx = 1;
+
+  if (input.categoria_id !== undefined) {
+    fields.push(`categoria_id = $${idx++}`);
+    values.push(input.categoria_id);
+  }
+  if (input.titulo !== undefined) {
+    fields.push(`titulo = $${idx++}`);
+    values.push(input.titulo);
+  }
+  if (input.texto_biblico !== undefined) {
+    fields.push(`texto_biblico = $${idx++}`);
+    values.push(input.texto_biblico);
+  }
+  if (input.temporada_serie !== undefined) {
+    fields.push(`temporada_serie = $${idx++}`);
+    values.push(input.temporada_serie);
+  }
+  if (input.data_referencia !== undefined) {
+    fields.push(`data_referencia = $${idx++}::date`);
+    values.push(input.data_referencia);
+  }
+  if (input.datas_planejadas !== undefined) {
+    const datasUnicas = Array.from(new Set(input.datas_planejadas)).sort();
+    fields.push(`datas_planejadas = $${idx++}::date[]`);
+    values.push(datasUnicas);
+  }
+  if (input.conteudo_html !== undefined) {
+    fields.push(`conteudo_html = $${idx++}`);
+    values.push(input.conteudo_html);
+  }
+  if (input.anexo_url !== undefined) {
+    fields.push(`anexo_url = $${idx++}`);
+    values.push(input.anexo_url);
+  }
+
+  values.push(id);
   const res = await pool.query(
     `UPDATE ensino_estudos
-     SET categoria_id = COALESCE($2, categoria_id),
-         titulo = COALESCE($3, titulo),
-         conteudo_html = COALESCE($4, conteudo_html),
-         anexo_url = COALESCE($5, anexo_url),
-         updated_at = NOW()
-     WHERE id = $1 AND deleted_at IS NULL
+     SET ${fields.join(', ')}
+     WHERE id = $${idx} AND deleted_at IS NULL
      RETURNING *`,
-    [
-      id,
-      input.categoria_id ?? null,
-      input.titulo ?? null,
-      input.conteudo_html ?? null,
-      input.anexo_url ?? null,
-    ]
+    values
   );
   return res.rows[0] ?? null;
+}
+
+export async function syncEstudoGrupos(estudoId: string, grupoIds: string[]): Promise<void> {
+  await pool.query(`DELETE FROM ensino_estudo_grupos WHERE estudo_id = $1`, [estudoId]);
+  const uniqueIds = Array.from(new Set(grupoIds));
+  for (const celulaId of uniqueIds) {
+    await pool.query(
+      `INSERT INTO ensino_estudo_grupos (estudo_id, celula_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+      [estudoId, celulaId]
+    );
+  }
+}
+
+export async function prepararReunioesParaEstudo(params: {
+  estudoId: string;
+  titulo: string;
+  datas: string[];
+  grupos: Array<{ id: string; igreja_id: string }>;
+  usuarioId: string;
+}): Promise<number> {
+  let criadas = 0;
+  for (const grupo of params.grupos) {
+    for (const data of params.datas) {
+      const exists = await pool.query(
+        `SELECT 1 FROM celula_reunioes WHERE celula_id = $1 AND data_reuniao = $2::date AND estudo_id = $3 LIMIT 1`,
+        [grupo.id, data, params.estudoId]
+      );
+      if ((exists.rowCount ?? 0) === 0) {
+        await pool.query(
+          `INSERT INTO celula_reunioes (igreja_id, celula_id, data_reuniao, tema, estudo_id, qtd_visitantes, valor_total, registrado_por_usuario_id)
+           VALUES ($1, $2, $3::date, $4, $5, 0, 0, $6)`,
+          [grupo.igreja_id, grupo.id, data, params.titulo, params.estudoId, params.usuarioId]
+        );
+        criadas++;
+      }
+    }
+  }
+  return criadas;
 }
 
 export async function softDeleteEstudo(id: string) {

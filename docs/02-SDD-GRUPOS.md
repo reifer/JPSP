@@ -7,6 +7,9 @@
 - **Status:** Aprovado para Implementação
 - **Versão:** 1.0.0
 
+> [!NOTE] Alinhamento Vigente em `dev`
+> Em `dev`, prevalecem as evoluções de `Ajustes.md` (A3, A10) e das Fases 2–4 (`plano-ajustes-sistema-fases.md`): `LIDER_CELULA` pode criar células na própria igreja, múltiplos líderes filtrados por igreja, `codigo BIGSERIAL`, `avatar_url`, `descricao`, cards com imagem/fallback + filtros combinados, índice único parcial em `celula_membros` (migration `013`), `valor_total`, `celula_reuniao_visitantes`, painel `Presentes nas últimas reuniões` (migration `014`) e vínculo opcional `estudo_id` (migration `015`), mantendo as anotações de reunião 100% intactas.
+
 ---
 
 ## 1. Escopo e Regras de Negócio do Presbitério

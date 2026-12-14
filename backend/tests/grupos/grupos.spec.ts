@@ -128,6 +128,20 @@ describe('Módulo Grupos / Células (Isolamento, Multiplicação, 30 Dias e Noti
         data_reuniao: '2026-12-06',
         qtd_visitantes: 0,
         presencas: [{ pessoa_id: lider1PessoaId, presente: true }],
+        recepcao_descricao: 'Boa recepção',
+        recepcao_nota: 9,
+        quebra_gelo_descricao: 'Dinâmica rápida',
+        quebra_gelo_nota: 8,
+        musica_descricao: 'Louvor acústico',
+        musica_nota: 9,
+        mensagem_descricao: 'Palavra objetiva',
+        mensagem_nota: 10,
+        comunhao_descricao: 'Lanche e oração',
+        comunhao_nota: 9,
+        avaliacao_grupo_nota: 9,
+        avaliacao_lider_nota: 9,
+        nota_geral: 9,
+        observacoes: 'Sem pendências',
       });
     expect(postOther.status).toBe(403);
   });
@@ -196,6 +210,20 @@ describe('Módulo Grupos / Células (Isolamento, Multiplicação, 30 Dias e Noti
         tema: 'Encontro de Reativação',
         qtd_visitantes: 2,
         presencas: [{ pessoa_id: lider1PessoaId, presente: true }],
+        recepcao_descricao: 'Boa recepção',
+        recepcao_nota: 9,
+        quebra_gelo_descricao: 'Dinâmica rápida',
+        quebra_gelo_nota: 8,
+        musica_descricao: 'Louvor acústico',
+        musica_nota: 9,
+        mensagem_descricao: 'Palavra objetiva',
+        mensagem_nota: 10,
+        comunhao_descricao: 'Lanche e oração',
+        comunhao_nota: 9,
+        avaliacao_grupo_nota: 9,
+        avaliacao_lider_nota: 9,
+        nota_geral: 9,
+        observacoes: 'Reativação com sucesso',
       });
     expect(reuniaoRes.status).toBe(201);
 

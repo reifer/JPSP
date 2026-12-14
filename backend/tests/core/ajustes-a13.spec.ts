@@ -173,7 +173,7 @@ describe('Fase A13 — Testes Automatizados e Validação Final (T26–T30)', ()
     expect(deactRes.status).toBe(200);
     expect(deactRes.body.data.status).toBe('INATIVO');
 
-    // Tentar cadastrar com mesmo CPF enquanto inativo -> 409 CPF_INATIVO_EXISTENTE
+    // CPF não é chave única: permite cadastrar outra pessoa com o mesmo CPF -> 201
     const dupInactiveRes = await request(app)
       .post('/api/v1/pessoas')
       .set('Authorization', `Bearer ${adminLocal1Token}`)
@@ -181,12 +181,12 @@ describe('Fase A13 — Testes Automatizados e Validação Final (T26–T30)', ()
       .set('X-Context-Igreja-Id', igreja1Id)
       .send({
         categoriaPessoa: 'MEMBRO',
-        nomeCompleto: 'Pessoa Duplicada Inativo',
+        nomeCompleto: 'Pessoa Mesmo CPF Permitido',
         cpf,
         lgpdConsent: true,
       });
-    expect(dupInactiveRes.status).toBe(409);
-    expect(dupInactiveRes.body.error).toBe('CPF_INATIVO_EXISTENTE');
+    expect(dupInactiveRes.status).toBe(201);
+    createdPessoaIds.push(dupInactiveRes.body.data.id);
 
     // Reativar
     const reactRes = await request(app)

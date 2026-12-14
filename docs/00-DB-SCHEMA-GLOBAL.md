@@ -19,7 +19,7 @@ Durante o cruzamento entre a arquitetura core e os cinco levantamentos modulares
 | **Entidades Originais nos Módulos** | **Entidade Unificada no Schema Global** | **Decisão Arquitetural e Justificativa** |
 | --- | --- | --- |
 | `organizations` (Pessoas, Grupos, Ensino, Financeiro, Agenda) | `presbiterios` + `igrejas_locais` | Substitui o *tenant* plano por hierarquia de Presbitério (global) e 13 Igrejas Locais (`igreja_id`). |
-| `people` (`Pessoas.md`) + `pessoas` (`SDD.md`) | `pessoas` | Unifica identidade única global (CPF único no presbitério) com atributos cadastrais completos (escolaridade, estado civil, batismo, conversão, endereço, LGPD). |
+| `people` (`Pessoas.md`) + `pessoas` (`SDD.md`) | `pessoas` | Unifica o cadastro com `id UUID PRIMARY KEY` + `codigo BIGSERIAL NOT NULL UNIQUE`, `cpf` opcional e não único, documentos opcionais, atributos cadastrais completos (escolaridade, estado civil + campos condicionais de cônjuge, batismo + `local_batismo`, conversão, endereço, LGPD). |
 | `users` (`Grupos.md`, `Pessoas.md`) + `usuarios` (`SDD.md`) | `usuarios` | Centraliza credenciais de autenticação em relação `1:1` estrita com `pessoas` (`pessoa_id UNIQUE`), removendo `password_hash` da tabela `pessoas`. |
 | `groups` (`Grupos.md`) + `celulas` (`SDD.md`) | `celulas` | Consolida células e grupos em uma única tabela com `igreja_id`, autorrelacionamento `celula_origem_id`, geolocalização e regra de atividade de 30 dias (`ultima_reuniao_em`). |
 | `group_members` (`Grupos.md`) + `celula_membros` (`SDD.md`) | `celula_membros` | Unifica vínculos e papéis (`LIDER`, `CO_LIDER`, `ANFITRIAO`, `MEMBRO`, `VISITANTE`), substituindo colunas rígidas `leader_1..4` por modelagem relacional com histórico (`data_entrada`, `data_saida`). |
@@ -197,7 +197,7 @@ CREATE TYPE escopo_nivel_enum AS ENUM ('PRESBITERIO', 'IGREJA', 'CELULA', 'PROPR
 CREATE TYPE escopo_recurso_enum AS ENUM ('PRESBITERIO', 'LOCAL');
 
 -- Pessoas
-CREATE TYPE status_pessoa_enum AS ENUM ('ATIVO', 'INATIVO', 'VISITANTE', 'TRANSFERIDO');
+CREATE TYPE status_pessoa_enum AS ENUM ('ATIVO', 'INATIVO', 'VISITANTE', 'TRANSFERIDO', 'PENDENTE_REVISAO');
 CREATE TYPE genero_pessoa_enum AS ENUM ('MASCULINO', 'FEMININO', 'NAO_INFORMADO');
 CREATE TYPE escolaridade_enum AS ENUM (
     'NENHUM', 'MATERNAL', 'EDUCACAO_INFANTIL', 'ENSINO_FUNDAMENTAL',
@@ -246,6 +246,8 @@ CREATE TABLE presbiterios (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     nome VARCHAR(150) NOT NULL,
     sigla VARCHAR(20) NOT NULL,
+    logo_url TEXT,
+    nome_ministerio VARCHAR(150) NOT NULL DEFAULT 'Sistema Jovens PSP',
     cidade_sede VARCHAR(100),
     uf CHAR(2),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -270,10 +272,13 @@ CREATE TABLE igrejas_locais (
 
 CREATE TABLE celulas (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    codigo BIGSERIAL NOT NULL UNIQUE,
     igreja_id UUID NOT NULL REFERENCES igrejas_locais(id) ON DELETE RESTRICT,
     celula_origem_id UUID REFERENCES celulas(id) ON DELETE SET NULL,
     nome VARCHAR(150) NOT NULL,
+    descricao TEXT,
     capa_url TEXT,
+    avatar_url TEXT,
     data_abertura DATE,
     dia_semana dia_semana_enum NOT NULL DEFAULT 'TERCA',
     horario TIME,
@@ -298,11 +303,12 @@ CREATE TABLE celulas (
 
 CREATE TABLE pessoas (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    igreja_id UUID NOT NULL REFERENCES igrejas_locais(id) ON DELETE RESTRICT,
+    codigo BIGSERIAL NOT NULL UNIQUE,
+    igreja_id UUID REFERENCES igrejas_locais(id) ON DELETE RESTRICT,
     foto_url TEXT,
     nome_completo VARCHAR(180) NOT NULL,
     nome_social VARCHAR(100),
-    cpf VARCHAR(14) UNIQUE,
+    cpf VARCHAR(14),
     documento_2 VARCHAR(50),
     email VARCHAR(255),
     telefone VARCHAR(30),
@@ -311,9 +317,13 @@ CREATE TABLE pessoas (
     genero genero_pessoa_enum NOT NULL DEFAULT 'NAO_INFORMADO',
     escolaridade escolaridade_enum NOT NULL DEFAULT 'NENHUM',
     estado_civil estado_civil_enum NOT NULL DEFAULT 'SOLTEIRO',
+    nome_conjuge VARCHAR(180),
+    conjuge_convertido BOOLEAN,
+    conjuge_pessoa_id UUID REFERENCES pessoas(id) ON DELETE SET NULL,
     data_conversao DATE,
     batizado BOOLEAN,
     data_batismo DATE,
+    local_batismo VARCHAR(180),
     endereco_logradouro VARCHAR(255),
     endereco_numero VARCHAR(20),
     endereco_bairro VARCHAR(100),
@@ -323,6 +333,7 @@ CREATE TABLE pessoas (
     endereco_pais VARCHAR(80) DEFAULT 'Brazil',
     anotacoes_publicas TEXT,
     anotacoes_privadas TEXT,
+    sem_celula BOOLEAN NOT NULL DEFAULT FALSE,
     lgpd_consent BOOLEAN NOT NULL DEFAULT FALSE,
     status status_pessoa_enum NOT NULL DEFAULT 'ATIVO',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -337,6 +348,7 @@ CREATE TABLE usuarios (
     senha_hash TEXT NOT NULL,
     ativo BOOLEAN NOT NULL DEFAULT TRUE,
     precisa_trocar_senha BOOLEAN NOT NULL DEFAULT FALSE,
+    senha_redefinida_em TIMESTAMPTZ,
     ultimo_acesso TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -398,6 +410,7 @@ CREATE TABLE audit_logs (
 -- ----------------------------------------------------------------------------
 CREATE TABLE pessoa_categorias (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    codigo BIGSERIAL NOT NULL UNIQUE,
     escopo escopo_recurso_enum NOT NULL DEFAULT 'LOCAL',
     presbiterio_id UUID REFERENCES presbiterios(id) ON DELETE CASCADE,
     igreja_id UUID REFERENCES igrejas_locais(id) ON DELETE CASCADE,
@@ -486,18 +499,19 @@ CREATE TABLE pessoa_vinculos_familiares (
 -- ----------------------------------------------------------------------------
 CREATE TABLE celula_membros (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    codigo BIGSERIAL NOT NULL UNIQUE,
     igreja_id UUID NOT NULL REFERENCES igrejas_locais(id) ON DELETE CASCADE,
     celula_id UUID NOT NULL REFERENCES celulas(id) ON DELETE CASCADE,
     pessoa_id UUID NOT NULL REFERENCES pessoas(id) ON DELETE CASCADE,
     funcao funcao_celula_enum NOT NULL DEFAULT 'MEMBRO',
     data_entrada DATE NOT NULL DEFAULT CURRENT_DATE,
     data_saida DATE,
-    ativo BOOLEAN NOT NULL DEFAULT TRUE,
-    CONSTRAINT uq_celula_pessoa_ativa UNIQUE (celula_id, pessoa_id, ativo)
+    ativo BOOLEAN NOT NULL DEFAULT TRUE
 );
 
 CREATE TABLE celula_categorias (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    codigo BIGSERIAL NOT NULL UNIQUE,
     presbiterio_id UUID REFERENCES presbiterios(id) ON DELETE CASCADE,
     igreja_id UUID REFERENCES igrejas_locais(id) ON DELETE CASCADE,
     nome VARCHAR(100) NOT NULL,
@@ -519,12 +533,30 @@ CREATE TABLE celula_categoria_vinculos (
 
 CREATE TABLE celula_reunioes (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    codigo BIGSERIAL NOT NULL UNIQUE,
     igreja_id UUID NOT NULL REFERENCES igrejas_locais(id) ON DELETE CASCADE,
     celula_id UUID NOT NULL REFERENCES celulas(id) ON DELETE CASCADE,
     data_reuniao DATE NOT NULL,
     tema VARCHAR(200),
+    estudo_id UUID REFERENCES ensino_estudos(id) ON DELETE SET NULL,
+    valor_total NUMERIC(12,2) NOT NULL DEFAULT 0.00 CHECK (valor_total >= 0),
     qtd_visitantes INTEGER NOT NULL DEFAULT 0 CHECK (qtd_visitantes >= 0),
+    offline_local_id UUID UNIQUE,
     registrado_por_usuario_id UUID REFERENCES usuarios(id) ON DELETE SET NULL,
+    recepcao_descricao TEXT,
+    recepcao_nota SMALLINT CHECK (recepcao_nota BETWEEN 0 AND 10),
+    quebra_gelo_descricao TEXT,
+    quebra_gelo_nota SMALLINT CHECK (quebra_gelo_nota BETWEEN 0 AND 10),
+    musica_descricao TEXT,
+    musica_nota SMALLINT CHECK (musica_nota BETWEEN 0 AND 10),
+    mensagem_descricao TEXT,
+    mensagem_nota SMALLINT CHECK (mensagem_nota BETWEEN 0 AND 10),
+    comunhao_descricao TEXT,
+    comunhao_nota SMALLINT CHECK (comunhao_nota BETWEEN 0 AND 10),
+    avaliacao_grupo_nota SMALLINT CHECK (avaliacao_grupo_nota BETWEEN 0 AND 10),
+    avaliacao_lider_nota SMALLINT CHECK (avaliacao_lider_nota BETWEEN 0 AND 10),
+    nota_geral SMALLINT CHECK (nota_geral BETWEEN 0 AND 10),
+    observacoes TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -536,15 +568,27 @@ CREATE TABLE celula_reuniao_presencas (
     PRIMARY KEY (reuniao_id, pessoa_id)
 );
 
+CREATE TABLE celula_reuniao_visitantes (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    codigo BIGSERIAL NOT NULL UNIQUE,
+    reuniao_id UUID NOT NULL REFERENCES celula_reunioes(id) ON DELETE CASCADE,
+    nome VARCHAR(180) NOT NULL,
+    contato VARCHAR(100),
+    pessoa_id UUID REFERENCES pessoas(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- ----------------------------------------------------------------------------
 -- 5. MÓDULO ENSINO (HÍBRIDO: PRESBITERIO | LOCAL)
 -- ----------------------------------------------------------------------------
 CREATE TABLE ensino_estudo_categorias (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    codigo BIGSERIAL NOT NULL UNIQUE,
     escopo escopo_recurso_enum NOT NULL DEFAULT 'LOCAL',
     presbiterio_id UUID REFERENCES presbiterios(id) ON DELETE CASCADE,
     igreja_id UUID REFERENCES igrejas_locais(id) ON DELETE CASCADE,
     nome VARCHAR(100) NOT NULL,
+    descricao TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ,
     CONSTRAINT chk_estudo_cat_escopo CHECK (
@@ -555,11 +599,16 @@ CREATE TABLE ensino_estudo_categorias (
 
 CREATE TABLE ensino_estudos (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    codigo BIGSERIAL NOT NULL UNIQUE,
     escopo escopo_recurso_enum NOT NULL DEFAULT 'LOCAL',
     presbiterio_id UUID REFERENCES presbiterios(id) ON DELETE CASCADE,
     igreja_id UUID REFERENCES igrejas_locais(id) ON DELETE CASCADE,
     categoria_id UUID REFERENCES ensino_estudo_categorias(id) ON DELETE SET NULL,
     titulo VARCHAR(255) NOT NULL,
+    texto_biblico VARCHAR(255),
+    temporada_serie VARCHAR(150),
+    data_referencia DATE,
+    datas_planejadas DATE[] NOT NULL DEFAULT '{}',
     conteudo_html TEXT,
     anexo_url TEXT,
     criado_por_usuario_id UUID REFERENCES usuarios(id) ON DELETE SET NULL,
@@ -571,6 +620,14 @@ CREATE TABLE ensino_estudos (
         (escopo = 'LOCAL' AND igreja_id IS NOT NULL)
     )
 );
+
+CREATE TABLE ensino_estudo_grupos (
+    estudo_id UUID NOT NULL REFERENCES ensino_estudos(id) ON DELETE CASCADE,
+    celula_id UUID NOT NULL REFERENCES celulas(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (estudo_id, celula_id)
+);
+CREATE INDEX idx_ensino_estudo_grupos_celula ON ensino_estudo_grupos(celula_id);
 
 CREATE TABLE ensino_escolas (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -808,6 +865,8 @@ CREATE TABLE agenda_atividades (
     celula_id UUID REFERENCES celulas(id) ON DELETE SET NULL,
     categoria_id UUID REFERENCES agenda_categorias(id) ON DELETE SET NULL,
     titulo VARCHAR(200) NOT NULL,
+    descricao TEXT,
+    valor_inscricao NUMERIC(15,2) NOT NULL DEFAULT 0.00 CHECK (valor_inscricao >= 0),
     inicio_em TIMESTAMPTZ NOT NULL,
     fim_em TIMESTAMPTZ NOT NULL,
     dia_inteiro BOOLEAN NOT NULL DEFAULT FALSE,
@@ -824,6 +883,22 @@ CREATE TABLE agenda_atividades (
     )
 );
 
+CREATE TABLE agenda_atividade_excecoes (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    atividade_id UUID NOT NULL REFERENCES agenda_atividades(id) ON DELETE CASCADE,
+    data_ocorrencia_original TIMESTAMPTZ NOT NULL,
+    cancelada BOOLEAN NOT NULL DEFAULT FALSE,
+    novo_inicio_em TIMESTAMPTZ,
+    novo_fim_em TIMESTAMPTZ,
+    novo_local VARCHAR(255),
+    motivo VARCHAR(255),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_atividade_excecao UNIQUE (atividade_id, data_ocorrencia_original),
+    CONSTRAINT chk_excecao_datas CHECK (
+        (cancelada = TRUE) OR (novo_inicio_em IS NOT NULL AND novo_fim_em IS NOT NULL AND novo_fim_em >= novo_inicio_em)
+    )
+);
+
 CREATE TABLE agenda_eventos (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     escopo escopo_recurso_enum NOT NULL DEFAULT 'LOCAL',
@@ -832,6 +907,8 @@ CREATE TABLE agenda_eventos (
     evento_origem_id UUID REFERENCES agenda_eventos(id) ON DELETE SET NULL,
     centro_custo_id UUID REFERENCES financeiro_centros_custos(id) ON DELETE SET NULL,
     titulo VARCHAR(200) NOT NULL,
+    descricao TEXT,
+    valor_inscricao NUMERIC(15,2) NOT NULL DEFAULT 0.00 CHECK (valor_inscricao >= 0),
     inicio_em TIMESTAMPTZ NOT NULL,
     fim_em TIMESTAMPTZ,
     local_nome VARCHAR(255),
@@ -852,6 +929,10 @@ CREATE TABLE agenda_evento_inscricoes (
     evento_id UUID NOT NULL REFERENCES agenda_eventos(id) ON DELETE CASCADE,
     igreja_id UUID NOT NULL REFERENCES igrejas_locais(id) ON DELETE RESTRICT,
     pessoa_id UUID REFERENCES pessoas(id) ON DELETE SET NULL,
+    visitante_nome VARCHAR(180),
+    visitante_email VARCHAR(255),
+    visitante_telefone VARCHAR(30),
+    checkin_por_usuario_id UUID REFERENCES usuarios(id) ON DELETE SET NULL,
     transacao_financeira_id UUID REFERENCES financeiro_transacoes(id) ON DELETE SET NULL,
     status_inscricao status_inscricao_enum NOT NULL DEFAULT 'PENDENTE',
     codigo_checkin VARCHAR(64) NOT NULL UNIQUE,
@@ -889,6 +970,10 @@ CREATE INDEX idx_celulas_igreja ON celulas(igreja_id) WHERE deleted_at IS NULL;
 CREATE INDEX idx_celulas_ultima_reuniao ON celulas(igreja_id, ultima_reuniao_em) WHERE deleted_at IS NULL;
 CREATE INDEX idx_pessoas_igreja ON pessoas(igreja_id) WHERE deleted_at IS NULL;
 CREATE INDEX idx_pessoas_status ON pessoas(igreja_id, status) WHERE deleted_at IS NULL;
+CREATE INDEX idx_pessoas_cpf ON pessoas(cpf) WHERE cpf IS NOT NULL AND deleted_at IS NULL;
+CREATE UNIQUE INDEX uq_pessoa_cat_presb_nome ON pessoa_categorias(presbiterio_id, LOWER(TRIM(nome))) WHERE escopo = 'PRESBITERIO' AND deleted_at IS NULL;
+CREATE UNIQUE INDEX uq_pessoa_cat_local_nome ON pessoa_categorias(igreja_id, LOWER(TRIM(nome))) WHERE escopo = 'LOCAL' AND deleted_at IS NULL;
+CREATE INDEX idx_pessoa_cat_vinculos_categoria ON pessoa_categoria_vinculos(categoria_id);
 CREATE INDEX idx_usuario_papeis_usuario ON usuario_papeis(usuario_id) WHERE ativo = TRUE;
 CREATE INDEX idx_usuario_papeis_igreja ON usuario_papeis(igreja_id) WHERE ativo = TRUE;
 CREATE INDEX idx_audit_igreja_data ON audit_logs(igreja_id, created_at DESC);
@@ -897,7 +982,13 @@ CREATE INDEX idx_audit_presbiterio_data ON audit_logs(presbiterio_id, created_at
 -- Grupos / Células
 CREATE INDEX idx_celula_membros_celula ON celula_membros(celula_id) WHERE ativo = TRUE;
 CREATE INDEX idx_celula_membros_pessoa ON celula_membros(pessoa_id) WHERE ativo = TRUE;
+CREATE UNIQUE INDEX uq_celula_membro_ativo_unico ON celula_membros(celula_id, pessoa_id) WHERE ativo = TRUE;
 CREATE INDEX idx_celula_reunioes_data ON celula_reunioes(igreja_id, celula_id, data_reuniao DESC);
+CREATE INDEX idx_celula_reunioes_estudo ON celula_reunioes(estudo_id) WHERE estudo_id IS NOT NULL;
+CREATE INDEX idx_celula_reuniao_visitantes_reuniao ON celula_reuniao_visitantes(reuniao_id);
+CREATE UNIQUE INDEX uq_celula_cat_presb_nome ON celula_categorias(presbiterio_id, LOWER(TRIM(nome))) WHERE is_sistema = FALSE AND presbiterio_id IS NOT NULL AND deleted_at IS NULL;
+CREATE UNIQUE INDEX uq_celula_cat_local_nome ON celula_categorias(igreja_id, LOWER(TRIM(nome))) WHERE is_sistema = FALSE AND igreja_id IS NOT NULL AND deleted_at IS NULL;
+CREATE INDEX idx_celula_cat_vinculos_categoria ON celula_categoria_vinculos(categoria_id);
 
 -- Ensino
 CREATE UNIQUE INDEX uq_ensino_estudo_cat_local ON ensino_estudo_categorias(igreja_id, nome) WHERE escopo = 'LOCAL' AND deleted_at IS NULL;
@@ -924,19 +1015,77 @@ CREATE UNIQUE INDEX uq_agenda_cat_presb ON agenda_categorias(presbiterio_id, nom
 CREATE INDEX idx_agenda_ativ_periodo ON agenda_atividades(escopo, igreja_id, inicio_em, fim_em) WHERE deleted_at IS NULL;
 CREATE INDEX idx_agenda_eventos_escopo ON agenda_eventos(escopo, igreja_id, status, inicio_em) WHERE deleted_at IS NULL;
 CREATE INDEX idx_agenda_inscricoes_evento ON agenda_evento_inscricoes(evento_id, igreja_id, status_inscricao);
+CREATE UNIQUE INDEX uq_inscricao_evento_pessoa_ativa ON agenda_evento_inscricoes(evento_id, pessoa_id) WHERE pessoa_id IS NOT NULL AND status_inscricao <> 'CANCELADA';
+
+-- Pessoas (índices adicionais - Migration 004)
+CREATE INDEX idx_pessoas_aniversario ON pessoas(EXTRACT(MONTH FROM data_nascimento), EXTRACT(DAY FROM data_nascimento)) WHERE deleted_at IS NULL AND status = 'ATIVO' AND data_nascimento IS NOT NULL;
+CREATE INDEX idx_pessoas_busca_nome ON pessoas USING gin(to_tsvector('portuguese', nome_completo)) WHERE deleted_at IS NULL;
+CREATE INDEX idx_pessoa_transf_pessoa ON pessoa_transferencias(pessoa_id, data_transferencia DESC);
+
+-- ----------------------------------------------------------------------------
+-- 8. MÓDULO NOTIFICAÇÕES (IN-APP + WEB PUSH VAPID - Migration 003)
+-- ----------------------------------------------------------------------------
+CREATE TYPE tipo_notificacao_enum AS ENUM (
+    'NOVO_ESTUDO',
+    'ANIVERSARIANTE_DIA',
+    'RELATORIO_CELULA',
+    'NOVO_EVENTO_GLOBAL',
+    'SISTEMA'
+);
+
+CREATE TABLE push_subscriptions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    usuario_id UUID NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    igreja_id UUID REFERENCES igrejas_locais(id) ON DELETE CASCADE,
+    endpoint TEXT NOT NULL UNIQUE,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    user_agent VARCHAR(255),
+    dispositivo_nome VARCHAR(100),
+    ativo BOOLEAN NOT NULL DEFAULT TRUE,
+    falhas_consecutivas SMALLINT NOT NULL DEFAULT 0,
+    ultimo_erro TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_push_sub_usuario_ativo ON push_subscriptions(usuario_id) WHERE ativo = TRUE;
+
+CREATE TABLE notificacoes (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    presbiterio_id UUID REFERENCES presbiterios(id) ON DELETE CASCADE,
+    igreja_id UUID REFERENCES igrejas_locais(id) ON DELETE CASCADE,
+    destinatario_usuario_id UUID NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    ator_usuario_id UUID REFERENCES usuarios(id) ON DELETE SET NULL,
+    tipo tipo_notificacao_enum NOT NULL,
+    titulo VARCHAR(160) NOT NULL,
+    mensagem TEXT NOT NULL,
+    url_destino VARCHAR(255),
+    entidade_origem VARCHAR(80),
+    entidade_origem_id UUID,
+    metadados JSONB NOT NULL DEFAULT '{}'::jsonb,
+    lida BOOLEAN NOT NULL DEFAULT FALSE,
+    lida_em TIMESTAMPTZ,
+    push_enviado BOOLEAN NOT NULL DEFAULT FALSE,
+    push_enviado_em TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_notificacoes_destinatario ON notificacoes(destinatario_usuario_id, lida, created_at DESC);
+CREATE INDEX idx_notificacoes_igreja_data ON notificacoes(igreja_id, created_at DESC);
 ```
 
 ---
 
 ## 5. Isolamento por Igreja Local e Consolidação para o `ADMIN_GLOBAL`
 
-O isolamento entre as **13 igrejas locais** e a visão consolidada do **Pastor do Presbitério (`ADMIN_GLOBAL`)** são garantidos em conjunto pelo esquema relacional e pelo middleware `TenantGuard` no backend. Para usuários locais (`ADMIN_LOCAL`, `TESOUREIRO_LOCAL`, `LIDER_CELULA`, `PROFESSOR_ENSINO`, `MEMBRO`), o backend ignora identificadores enviados pelo frontend e injeta `req.tenantIgrejaId` (e `req.allowedCelulaIds` para líderes de célula) a partir do vínculo ativo em `usuario_papeis`. Para o `ADMIN_GLOBAL`, o cabeçalho `X-Context-Modo = PRESBITERIO` libera consultas agregadas sem filtro restritivo de `igreja_id`, enquanto `X-Context-Igreja-Id` permite operar em suporte ou gestão direta dentro de qualquer uma das 13 unidades.
+O isolamento entre as **igrejas locais** (cadastradas dinamicamente em `igrejas_locais`) e a visão consolidada do **Pastor do Presbitério (`ADMIN_GLOBAL`)** são garantidos em conjunto pelo esquema relacional e pelo middleware `TenantGuard` no backend. Para usuários locais (`ADMIN_LOCAL`, `TESOUREIRO_LOCAL`, `LIDER_CELULA`, `PROFESSOR_ENSINO`, `MEMBRO`), o backend ignora identificadores enviados pelo frontend e injeta `req.tenantIgrejaId` (e `req.allowedCelulaIds` para líderes de célula) a partir do vínculo ativo em `usuario_papeis`. Para o `ADMIN_GLOBAL`, o cabeçalho `X-Context-Modo = PRESBITERIO` libera consultas agregadas sem filtro restritivo de `igreja_id`, enquanto `X-Context-Igreja-Id` permite operar em suporte ou gestão direta dentro de qualquer unidade — **com exceção do módulo Financeiro**, que é estritamente restrito a `ADMIN_LOCAL` e `TESOUREIRO_LOCAL` (`403 Forbidden` para `ADMIN_GLOBAL`).
 
-| **Módulo** | **Tabelas Principais** | **Isolamento Estrito entre as 13 Igrejas (`LOCAL`)** | **Visibilidade Híbrida (`PRESBITERIO + LOCAL`)** | **Consolidação e Governança para `ADMIN_GLOBAL`** |
+| **Módulo** | **Tabelas Principais** | **Isolamento Estrito entre Igrejas (`LOCAL`)** | **Visibilidade Híbrida (`PRESBITERIO + LOCAL`)** | **Consolidação e Governança para `ADMIN_GLOBAL`** |
 | --- | --- | --- | --- | --- |
-| **Core & RBAC** | `presbiterios`, `igrejas_locais`, `usuarios`, `papeis`, `usuario_papeis`, `audit_logs` | Usuários locais visualizam apenas a própria `igreja_id` e seus vínculos ativos em `usuario_papeis`; logs em `audit_logs` são filtrados por `igreja_id`. | Não aplicável a dados operacionais; apenas `papeis` é catálogo global compartilhado. | Enxerga todas as 13 unidades de `igrejas_locais`, gerencia criação de *tenants*, atribui papéis e audita ações globais (`presbiterio_id`) e locais. |
-| **Pessoas** | `pessoas`, `pessoa_transferencias`, `pessoa_categorias`, `pessoa_cargos`, `pessoa_campos_adicionais`, `pessoa_vinculos_familiares` | Consultas em `pessoas` aplicam `WHERE igreja_id = :tenantIgrejaId`. Cada igreja gerencia seu próprio rol de membros e vínculos familiares. | `pessoa_categorias`, `pessoa_cargos` e `pessoa_campos_adicionais` aceitam `escopo = 'PRESBITERIO'` (padrões do presbitério) ou `'LOCAL'`. | Visualiza o rol consolidado das 13 igrejas e executa transferências (`pessoa_transferencias`) atualizando `pessoas.igreja_id` sem duplicar CPF ou perder histórico. |
-| **Grupos / Células** | `celulas`, `celula_membros`, `celula_categorias`, `celula_reunioes`, `celula_reuniao_presencas` | `celulas` pertence estritamente a uma `igreja_id`. `LIDER_CELULA` tem acesso restringido adicionalmente por `celula_id IN (:allowedCelulaIds)`. | `celula_categorias` possui categorias nativas globais (`igreja_id IS NULL AND is_sistema = TRUE`) e categorias customizadas por igreja. | Consolida total de células ativas/inativas (regra de 30 dias via `ultima_reuniao_em`), taxa de frequência e visitantes das 13 igrejas no dashboard do Presbitério. |
-| **Ensino** | `ensino_estudos`, `ensino_escolas`, `ensino_turmas`, `ensino_turma_matriculas`, `ensino_acompanhamentos` | Turmas, escolas, estudos e acompanhamentos locais ficam isolados por `igreja_id` (`escopo = 'LOCAL'`). `ensino_acompanhamentos` suporta sub-escopo por `celula_id`. | Usuários locais leem recursos com `(escopo = 'PRESBITERIO') OR (escopo = 'LOCAL' AND igreja_id = :tenantIgrejaId)`, podendo matricular jovens locais em turmas do Presbitério. | Cria trilhas, estudos e escolas globais (`escopo = 'PRESBITERIO'`) e consolida matrículas (`ensino_turma_matriculas.igreja_id`) e certificados de todas as 13 igrejas. |
-| **Financeiro** | `financeiro_contas`, `financeiro_categorias`, `financeiro_centros_custos`, `financeiro_contatos`, `financeiro_transacoes`, `financeiro_orcamentos` | Cada igreja opera seu próprio caixa, plano de contas, contatos e orçamentos (`escopo = 'LOCAL' AND igreja_id = :tenantIgrejaId`). Opcionalmente segmenta movimentações por `celula_id`. | Operacionalmente segregado: uma igreja local nunca acessa o caixa do Presbitério nem o de outra igreja. | Gerencia o caixa próprio do Presbitério (`escopo = 'PRESBITERIO'`) e consulta relatórios consolidados de receitas, despesas e execução orçamentária das 13 igrejas. |
-| **Agenda & Eventos** | `agenda_categorias`, `agenda_atividades`, `agenda_eventos`, `agenda_evento_inscricoes`, `agenda_murais` | Atividades, eventos, inscrições e murais locais são isolados por `igreja_id`. Atividades podem vincular-se a uma `celula_id` específica. | Calendário, eventos e mural aplicam `(escopo = 'PRESBITERIO') OR (escopo = 'LOCAL' AND igreja_id = :tenantIgrejaId)` para exibição aos jovens e líderes locais. | Publica eventos e avisos globais (`escopo = 'PRESBITERIO'`, ex.: conferências do Presbitério) e consolida inscrições (`agenda_evento_inscricoes.igreja_id`) e check-ins por igreja participante. |
+| **Core & RBAC** | `presbiterios`, `igrejas_locais`, `usuarios`, `papeis`, `usuario_papeis`, `audit_logs` | Usuários locais visualizam apenas a própria `igreja_id` e seus vínculos ativos em `usuario_papeis`; logs em `audit_logs` são filtrados por `igreja_id`. | Não aplicável a dados operacionais; apenas `papeis` é catálogo global compartilhado. | Enxerga todas as unidades dinâmicas de `igrejas_locais`, gerencia criação de *tenants*, atribui papéis e audita ações globais (`presbiterio_id`) e locais. |
+| **Pessoas** | `pessoas`, `pessoa_transferencias`, `pessoa_categorias`, `pessoa_cargos`, `pessoa_campos_adicionais`, `pessoa_vinculos_familiares` | Consultas em `pessoas` aplicam `WHERE igreja_id = :tenantIgrejaId`. `cpf` é opcional e **não** possui constraint `UNIQUE` obrigatória; `id UUID PRIMARY KEY` + `codigo BIGSERIAL` garantem identificação única. | `pessoa_categorias`, `pessoa_cargos` e `pessoa_campos_adicionais` aceitam `escopo = 'PRESBITERIO'` ou `'LOCAL'`. | Visualiza o rol consolidado do presbitério e gerencia pessoas (`igreja_id` opcional para `ADMIN_GLOBAL`), além de exclusão definitiva (`HARD_DELETE`) ou desativação (`INATIVO`). |
+| **Grupos / Células** | `celulas`, `celula_membros`, `celula_categorias`, `celula_reunioes`, `celula_reuniao_presencas`, `celula_reuniao_visitantes` | `celulas` pertence estritamente a uma `igreja_id`. `LIDER_CELULA` tem acesso restringido adicionalmente por `celula_id IN (:allowedCelulaIds)`. | `celula_categorias` possui categorias nativas globais (`igreja_id IS NULL AND is_sistema = TRUE`) e categorias customizadas por igreja ou presbitério. | Consolida total de células ativas/inativas (regra de 30 dias via `ultima_reuniao_em`), taxa de frequência e visitantes das igrejas no dashboard do Presbitério. |
+| **Ensino** | `ensino_estudos`, `ensino_estudo_categorias`, `ensino_escolas`, `ensino_turmas`, `ensino_turma_matriculas`, `ensino_acompanhamentos` | Turmas, escolas, estudos e acompanhamentos locais ficam isolados por `igreja_id` (`escopo = 'LOCAL'`). `ensino_acompanhamentos` suporta sub-escopo por `celula_id`. | Usuários locais leem recursos com `(escopo = 'PRESBITERIO') OR (escopo = 'LOCAL' AND igreja_id = :tenantIgrejaId)`, podendo matricular jovens locais em turmas do Presbitério. | Cria trilhas, estudos e escolas globais (`escopo = 'PRESBITERIO'`) e consolida matrículas (`ensino_turma_matriculas.igreja_id`) e certificados das igrejas. |
+| **Financeiro** | `financeiro_contas`, `financeiro_categorias`, `financeiro_centros_custos`, `financeiro_contatos`, `financeiro_transacoes`, `financeiro_orcamentos` | Cada igreja opera seu próprio caixa, plano de contas, contatos e orçamentos (`escopo = 'LOCAL' AND igreja_id = :tenantIgrejaId`), acessível exclusivamente a `ADMIN_LOCAL` e `TESOUREIRO_LOCAL`. | Operacionalmente segregado: uma igreja local nunca acessa o caixa de outra igreja. | **Bloqueado (`403 Forbidden`)** conforme regra vigente desde a Fase A10: `ADMIN_GLOBAL` não acessa endpoints nem menus financeiros. |
+| **Agenda & Eventos** | `agenda_categorias`, `agenda_atividades`, `agenda_atividade_excecoes`, `agenda_eventos`, `agenda_evento_inscricoes`, `agenda_murais` | Atividades, eventos, inscrições e murais locais são isolados por `igreja_id`. Atividades podem vincular-se a uma `celula_id` específica. | Calendário, eventos e mural aplicam `(escopo = 'PRESBITERIO') OR (escopo = 'LOCAL' AND igreja_id = :tenantIgrejaId)` para exibição aos jovens e líderes locais. | Publica eventos e avisos globais (`escopo = 'PRESBITERIO'`) e consolida inscrições (`agenda_evento_inscricoes.igreja_id`) e check-ins por igreja participante. |

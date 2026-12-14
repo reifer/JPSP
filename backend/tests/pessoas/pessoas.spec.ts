@@ -193,8 +193,8 @@ describe('Módulo Pessoas (MDM Global, LGPD, Transferência, Deduplicação e Cr
         semCelula: true,
         lgpd_consent: true,
       });
-    expect(dupRes.status).toBe(409);
-    expect(dupRes.body.error).toBe('DUPLICATE_IDENTITY');
+    expect(dupRes.status).toBe(201);
+    createdPessoaIds.push(dupRes.body.data.id);
 
     // Transferência via ADMIN_GLOBAL da Igreja A para Igreja B
     const transfRes = await request(app)

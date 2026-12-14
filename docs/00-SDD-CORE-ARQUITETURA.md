@@ -7,6 +7,9 @@
 - **Status:** Aprovado para Implementação
 - **Versão:** 1.0.0
 
+> [!NOTE] Alinhamento Vigente em `dev`
+> Este SDD preserva a especificação fundacional do projeto. Em `dev`, prevalecem as evoluções consolidadas em `Ajustes.md` (Fases A1–A13) e `plano-ajustes-sistema-fases.md` (Fases 1–4): seed limpo com igrejas dinâmicas (sem 13 unidades fixas), `id UUID PRIMARY KEY` + `codigo BIGSERIAL NOT NULL UNIQUE` nas entidades evoluídas, `pessoas.cpf` opcional sem `UNIQUE` obrigatório, exclusão definitiva (`HARD_DELETE` em `audit_logs`) separada de desativação em Pessoas, e bloqueio financeiro do `ADMIN_GLOBAL` (`403 Forbidden`).
+
 ---
 
 ## 1. Visão Geral e Premissas Arquiteturais

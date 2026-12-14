@@ -114,12 +114,53 @@ export function PessoaDetailPage() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="rounded-2xl bg-white p-5 border border-slate-200 space-y-2 text-sm">
           <h3 className="font-semibold text-slate-900">Dados Pessoais & Contato</h3>
+          {p.codigo && <p><strong>Código:</strong> #{p.codigo}</p>}
           <p><strong>Nome social:</strong> {p.nome_social ?? '—'}</p>
+          <p><strong>Documento 1 / CPF:</strong> {p.cpf ?? '—'}</p>
+          <p><strong>Documento 2:</strong> {p.documento_2 ?? '—'}</p>
           <p><strong>E-mail:</strong> {p.email ?? '—'}</p>
           <p><strong>Telefone:</strong> {p.telefone ?? '—'}</p>
           <p><strong>Gênero:</strong> {p.genero}</p>
           <p><strong>Estado civil:</strong> {p.estado_civil}</p>
+          {p.estado_civil === 'CASADO' && (
+            <>
+              <p><strong>Cônjuge:</strong> {p.nome_conjuge ?? '—'}</p>
+              <p>
+                <strong>Cônjuge convertido:</strong>{' '}
+                {p.conjuge_convertido === true
+                  ? 'Sim'
+                  : p.conjuge_convertido === false
+                  ? 'Não'
+                  : 'Não informado'}
+              </p>
+            </>
+          )}
+          <p>
+            <strong>Batizado(a):</strong>{' '}
+            {p.batizado === true ? 'Sim' : p.batizado === false ? 'Não' : 'Não informado'}
+          </p>
+          {p.batizado === true && (
+            <>
+              <p>
+                <strong>Data do batismo:</strong>{' '}
+                {p.data_batismo ? p.data_batismo.slice(0, 10) : '—'}
+              </p>
+              <p><strong>Local do batismo:</strong> {p.local_batismo ?? '—'}</p>
+            </>
+          )}
           <p><strong>Escolaridade:</strong> {p.escolaridade}</p>
+          {(p.categorias ?? []).length > 0 && (
+            <div className="pt-1 flex flex-wrap gap-1.5">
+              {(p.categorias ?? []).map((cat) => (
+                <span
+                  key={cat.id}
+                  className="rounded-full bg-primary/10 text-primary px-2.5 py-0.5 text-xs font-medium"
+                >
+                  {cat.nome}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="rounded-2xl bg-white p-5 border border-slate-200 space-y-2 text-sm">

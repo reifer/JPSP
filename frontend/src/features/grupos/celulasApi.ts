@@ -2,10 +2,17 @@ import { apiFetch } from '../../lib/api-client';
 
 export interface CelulaItem {
   id: string;
+  codigo?: number;
   igreja_id: string;
   igreja_nome?: string;
   celula_origem_id: string | null;
+  celula_origem_nome?: string | null;
   nome: string;
+  descricao?: string | null;
+  anotacoes?: string | null;
+  capa_url?: string | null;
+  avatar_url?: string | null;
+  data_abertura?: string | null;
   dia_semana: string;
   horario: string | null;
   turno: string | null;
@@ -20,10 +27,14 @@ export interface CelulaItem {
   ultima_reuniao_em: string | null;
   status: 'ATIVO' | 'INATIVO' | 'ARQUIVADO';
   total_membros?: number;
+  categorias?: Array<{ id: string; codigo?: number; nome: string; is_sistema?: boolean }>;
+  categoria_ids?: string[];
+  lideres?: Array<{ id?: string; pessoa_id: string; nome_completo: string; foto_url: string | null; funcao?: string }>;
 }
 
 export interface CelulaMembroItem {
   id: string;
+  codigo?: number;
   pessoa_id: string;
   nome_completo: string;
   foto_url?: string | null;
@@ -31,13 +42,45 @@ export interface CelulaMembroItem {
   funcao: 'LIDER' | 'CO_LIDER' | 'ANFITRIAO' | 'MEMBRO' | 'VISITANTE';
 }
 
-export interface CelulaReuniaoItem {
+export interface CelulaReuniaoVisitanteItem {
+  id?: string;
+  codigo?: number;
+  nome: string;
+  contato?: string | null;
+  pessoa_id?: string | null;
+}
+
+export interface CelulaReuniaoAvaliacao {
+  recepcao_descricao?: string | null;
+  recepcao_nota?: number | null;
+  quebra_gelo_descricao?: string | null;
+  quebra_gelo_nota?: number | null;
+  musica_descricao?: string | null;
+  musica_nota?: number | null;
+  mensagem_descricao?: string | null;
+  mensagem_nota?: number | null;
+  comunhao_descricao?: string | null;
+  comunhao_nota?: number | null;
+  avaliacao_grupo_nota?: number | null;
+  avaliacao_lider_nota?: number | null;
+  nota_geral?: number | null;
+  observacoes?: string | null;
+}
+
+export interface CelulaReuniaoItem extends CelulaReuniaoAvaliacao {
   id: string;
+  codigo?: number;
   data_reuniao: string;
   tema: string | null;
+  estudo_id?: string | null;
+  estudo_titulo?: string | null;
+  valor_total?: number;
   qtd_visitantes: number;
   total_presentes: number;
   total_chamados: number;
+  total_geral?: number;
+  presencas?: Array<{ pessoa_id: string; presente: boolean }>;
+  visitantes?: CelulaReuniaoVisitanteItem[];
 }
 
 export function listCelulas(params: Record<string, string | undefined>) {
@@ -53,6 +96,13 @@ export function listCelulas(params: Record<string, string | undefined>) {
 export function getCelulaDetail(id: string) {
   return apiFetch<{
     data: CelulaItem & {
+      lideres?: Array<{
+        id?: string;
+        pessoa_id: string;
+        nome_completo: string;
+        foto_url: string | null;
+        funcao?: string;
+      }>;
       membros: CelulaMembroItem[];
       celulas_filhas: Array<{ id: string; nome: string; status: string }>;
     };
@@ -104,14 +154,62 @@ export function createReuniao(
   body: {
     data_reuniao: string;
     tema?: string | null;
+    estudo_id?: string | null;
+    valor_total?: number;
     qtd_visitantes: number;
+    visitantes?: CelulaReuniaoVisitanteItem[];
     presencas: Array<{ pessoa_id: string; presente: boolean }>;
-  }
+  } & CelulaReuniaoAvaliacao
 ) {
   return apiFetch(`/celulas/${celulaId}/reunioes`, {
     method: 'POST',
     body: JSON.stringify(body),
   });
+}
+
+export function updateReuniao(
+  celulaId: string,
+  reuniaoId: string,
+  body: {
+    data_reuniao?: string;
+    tema?: string | null;
+    estudo_id?: string | null;
+    valor_total?: number;
+    qtd_visitantes?: number;
+    visitantes?: CelulaReuniaoVisitanteItem[];
+    presencas?: Array<{ pessoa_id: string; presente: boolean }>;
+  } & CelulaReuniaoAvaliacao
+) {
+  return apiFetch(`/celulas/${celulaId}/reunioes/${reuniaoId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  });
+}
+
+export function getMetricasReunioes(
+  celulaId: string,
+  params?: { data_inicio?: string; data_fim?: string }
+) {
+  const qs = new URLSearchParams();
+  if (params?.data_inicio) qs.set('data_inicio', params.data_inicio);
+  if (params?.data_fim) qs.set('data_fim', params.data_fim);
+  const query = qs.toString();
+  return apiFetch<{
+    data: {
+      serie: Array<{
+        reuniao_id: string;
+        data_reuniao: string;
+        participantes: number;
+        visitantes: number;
+        total: number;
+      }>;
+      totais: {
+        participantes: number;
+        visitantes: number;
+        total: number;
+      };
+    };
+  }>(`/celulas/${celulaId}/reunioes/metricas${query ? `?${query}` : ''}`);
 }
 
 export function createVisitanteCelula(
@@ -126,7 +224,14 @@ export function createVisitanteCelula(
 
 export function listCelulaCategorias() {
   return apiFetch<{
-    data: Array<{ id: string; nome: string; is_sistema: boolean; total_celulas: number }>;
+    data: Array<{
+      id: string;
+      codigo?: number;
+      nome: string;
+      descricao?: string | null;
+      is_sistema: boolean;
+      total_celulas: number;
+    }>;
   }>('/celula-categorias');
 }
 
@@ -138,8 +243,9 @@ export function updateCelulaCategoria(id: string, body: { nome?: string; descric
   return apiFetch(`/celula-categorias/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
 }
 
-export function deleteCelulaCategoria(id: string) {
-  return apiFetch(`/celula-categorias/${id}`, { method: 'DELETE' });
+export function deleteCelulaCategoria(id: string, opts?: { desvincular?: boolean }) {
+  const qs = opts?.desvincular ? '?desvincular=true' : '';
+  return apiFetch(`/celula-categorias/${id}${qs}`, { method: 'DELETE' });
 }
 
 export function getCelulaRelatorio(tipo: string) {

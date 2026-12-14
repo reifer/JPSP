@@ -1,12 +1,14 @@
+import { PoolClient } from 'pg';
 import { pool } from '../../../config/database';
 import { RelatorioCelulaQuery } from '../schemas/celula.schemas';
 
 export async function listCategorias(tenantIgrejaId: string | null) {
   const res = await pool.query(
-    `SELECT cc.id, cc.presbiterio_id, cc.igreja_id, cc.nome, cc.descricao, cc.is_sistema, cc.created_at,
-            COUNT(ccv.celula_id)::int AS total_celulas
+    `SELECT cc.id, cc.codigo, cc.presbiterio_id, cc.igreja_id, cc.nome, cc.descricao, cc.is_sistema, cc.created_at,
+            COUNT(DISTINCT c.id)::int AS total_celulas
      FROM celula_categorias cc
      LEFT JOIN celula_categoria_vinculos ccv ON ccv.categoria_id = cc.id
+     LEFT JOIN celulas c ON c.id = ccv.celula_id AND c.deleted_at IS NULL
      WHERE cc.deleted_at IS NULL
        AND (cc.is_sistema = TRUE OR cc.presbiterio_id IS NOT NULL OR ($1::uuid IS NULL OR cc.igreja_id = $1))
      GROUP BY cc.id
@@ -14,6 +16,44 @@ export async function listCategorias(tenantIgrejaId: string | null) {
     [tenantIgrejaId]
   );
   return res.rows;
+}
+
+export async function findCategoriaByNomeEscopo(params: {
+  presbiterioId: string | null;
+  igrejaId: string | null;
+  nome: string;
+  excludeId?: string;
+}) {
+  const res = await pool.query(
+    `SELECT id, nome
+     FROM celula_categorias
+     WHERE deleted_at IS NULL
+       AND is_sistema = FALSE
+       AND (
+         ($1::uuid IS NOT NULL AND presbiterio_id = $1)
+         OR ($2::uuid IS NOT NULL AND igreja_id = $2)
+       )
+       AND LOWER(TRIM(nome)) = LOWER(TRIM($3))
+       AND ($4::uuid IS NULL OR id <> $4)
+     LIMIT 1`,
+    [params.presbiterioId, params.igrejaId, params.nome, params.excludeId ?? null]
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function countActiveCelulasByCategoria(categoriaId: string): Promise<number> {
+  const res = await pool.query<{ total: number }>(
+    `SELECT COUNT(DISTINCT c.id)::int AS total
+     FROM celula_categoria_vinculos ccv
+     INNER JOIN celulas c ON c.id = ccv.celula_id
+     WHERE ccv.categoria_id = $1 AND c.deleted_at IS NULL`,
+    [categoriaId]
+  );
+  return res.rows[0]?.total ?? 0;
+}
+
+export async function deleteVinculosByCategoria(client: PoolClient, categoriaId: string): Promise<void> {
+  await client.query(`DELETE FROM celula_categoria_vinculos WHERE categoria_id = $1`, [categoriaId]);
 }
 
 export async function findCategoriaById(id: string) {
@@ -51,8 +91,9 @@ export async function updateCategoria(id: string, nome?: string, descricao?: str
   return res.rows[0] ?? null;
 }
 
-export async function softDeleteCategoria(id: string) {
-  const res = await pool.query(
+export async function softDeleteCategoria(id: string, client?: PoolClient) {
+  const db = client ?? pool;
+  const res = await db.query(
     `UPDATE celula_categorias SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL RETURNING id`,
     [id]
   );

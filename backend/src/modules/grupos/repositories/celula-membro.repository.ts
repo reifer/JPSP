@@ -5,7 +5,7 @@ import { AddMembroCelulaInput, UpdateMembroCelulaInput } from '../schemas/celula
 export async function listMembrosByCelula(celulaId: string, incluirInativos = false) {
   const activeFilter = incluirInativos ? '' : 'AND cm.ativo = TRUE';
   const res = await pool.query(
-    `SELECT cm.id, cm.celula_id, cm.pessoa_id, cm.funcao, cm.data_entrada, cm.data_saida, cm.ativo,
+    `SELECT cm.id, cm.codigo, cm.celula_id, cm.pessoa_id, cm.funcao, cm.data_entrada, cm.data_saida, cm.ativo,
             p.nome_completo, p.foto_url, p.telefone, p.email, p.status AS pessoa_status
      FROM celula_membros cm
      INNER JOIN pessoas p ON p.id = cm.pessoa_id

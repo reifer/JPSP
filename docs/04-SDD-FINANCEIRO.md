@@ -6,6 +6,9 @@
 - **Dependências Core:** `sdd-core-arquitetura.md`, `00-DB-SCHEMA-GLOBAL.md` (`presbiterios`, `igrejas_locais`, `celulas`, `pessoas`, `usuarios`, `usuario_papeis`, `audit_logs`) e `06-UI-UX-FLUXOS.md`
 - **Status:** Pronto para Implementação em IDE
 
+> [!NOTE] Alinhamento Vigente em `dev`
+> Conforme regra vigente desde a Fase A10 (`Ajustes.md`), todas as rotas `/api/v1/financeiro/*` são restritas exclusivamente a **`ADMIN_LOCAL`** e **`TESOUREIRO_LOCAL`** da própria `igreja_id`. O **`ADMIN_GLOBAL`** recebe **`403 Forbidden`** no backend e tem o módulo Financeiro oculto no frontend.
+
 ---
 
 ## 1. Escopo e Regras de Negócio do Presbitério

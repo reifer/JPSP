@@ -3,6 +3,7 @@ import { pool } from '../../../config/database';
 import { ListPessoasQuery } from '../schemas/pessoa.schemas';
 
 const SORT_WHITELIST: Record<string, string> = {
+  codigo: 'p.codigo',
   nome_completo: 'p.nome_completo',
   nome_social: 'p.nome_social',
   cpf: 'p.cpf',
@@ -29,6 +30,7 @@ const SORT_WHITELIST: Record<string, string> = {
 
 export interface PessoaRow {
   id: string;
+  codigo: number;
   igreja_id: string | null;
   igreja_nome?: string;
   foto_url: string | null;
@@ -45,9 +47,13 @@ export interface PessoaRow {
   genero: string;
   escolaridade: string;
   estado_civil: string;
+  nome_conjuge: string | null;
+  conjuge_convertido: boolean | null;
+  conjuge_pessoa_id: string | null;
   data_conversao: string | null;
   batizado: boolean | null;
   data_batismo: string | null;
+  local_batismo: string | null;
   endereco_logradouro: string | null;
   endereco_numero: string | null;
   endereco_bairro: string | null;
@@ -324,7 +330,8 @@ export async function createPessoaRecord(
     `INSERT INTO pessoas (
        igreja_id, foto_url, nome_completo, nome_social, cpf, documento_2,
        email, telefone, telefone_2, data_nascimento, genero, escolaridade,
-       estado_civil, data_conversao, batizado, data_batismo,
+       estado_civil, nome_conjuge, conjuge_convertido, conjuge_pessoa_id,
+       data_conversao, batizado, data_batismo, local_batismo,
        endereco_logradouro, endereco_numero, endereco_bairro, endereco_cep,
        endereco_cidade, endereco_estado, endereco_pais,
        anotacoes_publicas, anotacoes_privadas, sem_celula, lgpd_consent, status
@@ -333,8 +340,9 @@ export async function createPessoaRecord(
        $7, $8, $9, $10, $11::genero_pessoa_enum, $12::escolaridade_enum,
        $13::estado_civil_enum, $14, $15, $16,
        $17, $18, $19, $20,
-       $21, $22, $23,
-       $24, $25, $26, $27, $28::status_pessoa_enum
+       $21, $22, $23, $24,
+       $25, $26, $27,
+       $28, $29, $30, $31, $32::status_pessoa_enum
      )
      RETURNING *`,
     [
@@ -351,9 +359,13 @@ export async function createPessoaRecord(
       data.genero ?? 'NAO_INFORMADO',
       data.escolaridade ?? 'NENHUM',
       data.estado_civil ?? 'SOLTEIRO',
+      data.nome_conjuge ?? null,
+      data.conjuge_convertido ?? null,
+      data.conjuge_pessoa_id ?? null,
       data.data_conversao ?? null,
       data.batizado ?? null,
       data.data_batismo ?? null,
+      data.local_batismo ?? null,
       data.endereco_logradouro ?? null,
       data.endereco_numero ?? null,
       data.endereco_bairro ?? null,
@@ -379,7 +391,8 @@ export async function updatePessoaRecord(
   const allowedCols = [
     'foto_url', 'nome_completo', 'nome_social', 'cpf', 'documento_2',
     'email', 'telefone', 'telefone_2', 'data_nascimento', 'genero',
-    'escolaridade', 'estado_civil', 'data_conversao', 'batizado', 'data_batismo',
+    'escolaridade', 'estado_civil', 'nome_conjuge', 'conjuge_convertido', 'conjuge_pessoa_id',
+    'data_conversao', 'batizado', 'data_batismo', 'local_batismo',
     'endereco_logradouro', 'endereco_numero', 'endereco_bairro', 'endereco_cep',
     'endereco_cidade', 'endereco_estado', 'endereco_pais',
     'anotacoes_publicas', 'anotacoes_privadas', 'status',

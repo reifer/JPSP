@@ -6,7 +6,7 @@ import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiFetch, uploadImagem } from '../../lib/api-client';
 import { IgrejaResumo } from '../../types/auth';
-import { createPessoa, getPessoa, updatePessoa } from './pessoasApi';
+import { createPessoa, getPessoa, listCategorias, updatePessoa } from './pessoasApi';
 
 export function PessoaFormPage() {
   const { id } = useParams();
@@ -41,17 +41,26 @@ export function PessoaFormPage() {
   const [criarAcesso, setCriarAcesso] = useState(false);
   const [perfilAcesso, setPerfilAcesso] = useState<string>('MEMBRO');
   const [celulaSelection, setCelulaSelection] = useState<string>('');
+  const [selectedCategoriaIds, setSelectedCategoriaIds] = useState<string[]>([]);
 
   const [form, setForm] = useState({
     foto_url: '',
     nome_completo: '',
     nome_social: '',
     cpf: '',
+    documento_2: '',
     email: '',
     telefone: '',
     data_nascimento: '',
     genero: 'NAO_INFORMADO',
     estado_civil: 'SOLTEIRO',
+    nome_conjuge: '',
+    conjuge_convertido: '' as '' | 'true' | 'false',
+    conjuge_pessoa_id: '',
+    data_conversao: '',
+    batizado: '' as '' | 'true' | 'false',
+    data_batismo: '',
+    local_batismo: '',
     endereco_cep: '',
     endereco_logradouro: '',
     endereco_numero: '',
@@ -80,6 +89,10 @@ export function PessoaFormPage() {
 
   const effectiveIgrejaId = isGlobalAdmin ? igrejaId : (contextoAtivo?.igreja_id ?? '');
 
+  const { data: categoriasData } = useQuery({
+    queryKey: ['pessoas', 'categorias'],
+    queryFn: listCategorias,
+  });
   const { data: celulasData } = useQuery({
     queryKey: ['celulas', 'select', effectiveIgrejaId],
     queryFn: () =>
@@ -98,16 +111,26 @@ export function PessoaFormPage() {
   useEffect(() => {
     if (pessoaData?.data) {
       const p = pessoaData.data;
+      setSelectedCategoriaIds(p.categoria_ids ?? []);
       setForm({
         foto_url: p.foto_url ?? '',
         nome_completo: p.nome_completo ?? '',
         nome_social: p.nome_social ?? '',
         cpf: p.cpf ?? '',
+        documento_2: p.documento_2 ?? '',
         email: p.email ?? '',
         telefone: p.telefone ?? '',
         data_nascimento: p.data_nascimento ? p.data_nascimento.slice(0, 10) : '',
         genero: p.genero ?? 'NAO_INFORMADO',
         estado_civil: p.estado_civil ?? 'SOLTEIRO',
+        nome_conjuge: p.nome_conjuge ?? '',
+        conjuge_convertido:
+          p.conjuge_convertido === true ? 'true' : p.conjuge_convertido === false ? 'false' : '',
+        conjuge_pessoa_id: p.conjuge_pessoa_id ?? '',
+        data_conversao: p.data_conversao ? p.data_conversao.slice(0, 10) : '',
+        batizado: p.batizado === true ? 'true' : p.batizado === false ? 'false' : '',
+        data_batismo: p.data_batismo ? p.data_batismo.slice(0, 10) : '',
+        local_batismo: p.local_batismo ?? '',
         endereco_cep: p.endereco_cep ?? '',
         endereco_logradouro: p.endereco_logradouro ?? '',
         endereco_numero: p.endereco_numero ?? '',
@@ -149,13 +172,25 @@ export function PessoaFormPage() {
 
   const saveMut = useMutation({
     mutationFn: () => {
+      const isCasado = form.estado_civil === 'CASADO';
+      const isBatizado = form.batizado === 'true';
       const payload: Record<string, unknown> = {
         ...form,
         foto_url: form.foto_url || null,
         cpf: form.cpf || null,
+        documento_2: form.documento_2 || null,
         email: form.email || null,
         telefone: form.telefone || null,
         data_nascimento: form.data_nascimento || null,
+        nome_conjuge: isCasado ? (form.nome_conjuge || null) : null,
+        conjuge_convertido:
+          isCasado && form.conjuge_convertido !== '' ? form.conjuge_convertido === 'true' : null,
+        conjuge_pessoa_id: isCasado ? (form.conjuge_pessoa_id || null) : null,
+        data_conversao: form.data_conversao || null,
+        batizado: form.batizado === '' ? null : isBatizado,
+        data_batismo: isBatizado ? (form.data_batismo || null) : null,
+        local_batismo: isBatizado ? (form.local_batismo || null) : null,
+        categoria_ids: selectedCategoriaIds,
       };
       if (!isEdit) {
         payload.igrejaId = effectiveIgrejaId;
@@ -209,6 +244,19 @@ export function PessoaFormPage() {
     }
     if (criarAcesso && !possuiUsuario && !form.email.trim()) {
       setError('Informe um e-mail válido para conceder acesso ao sistema.');
+      return;
+    }
+    if (!isEdit && !form.lgpd_consent) {
+      setError('O aceite de consentimento LGPD/GDPR é obrigatório.');
+      return;
+    }
+    if (
+      form.batizado === 'true' &&
+      form.data_conversao &&
+      form.data_batismo &&
+      form.data_batismo < form.data_conversao
+    ) {
+      setError('A data do batismo não pode ser anterior à data de conversão.');
       return;
     }
     saveMut.mutate();
@@ -364,11 +412,20 @@ export function PessoaFormPage() {
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">CPF (Único no Presbitério)</label>
+          <label className="block text-sm font-medium text-slate-700 mb-1">Documento 1 / CPF (Opcional)</label>
           <input
             value={form.cpf}
             onChange={(e) => setForm({ ...form, cpf: e.target.value })}
             placeholder="000.000.000-00"
+            className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+          />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-slate-700 mb-1">Documento 2 (Opcional)</label>
+          <input
+            value={form.documento_2}
+            onChange={(e) => setForm({ ...form, documento_2: e.target.value })}
+            placeholder="RG ou outro documento"
             className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
           />
         </div>
@@ -412,6 +469,113 @@ export function PessoaFormPage() {
           />
         </div>
         <div>
+          <label className="block text-sm font-medium text-slate-700 mb-1">Estado Civil</label>
+          <select
+            aria-label="Estado Civil"
+            value={form.estado_civil}
+            onChange={(e) => {
+              const nextEstado = e.target.value;
+              setForm((prev) => ({
+                ...prev,
+                estado_civil: nextEstado,
+                ...(nextEstado !== 'CASADO'
+                  ? { nome_conjuge: '', conjuge_convertido: '', conjuge_pessoa_id: '' }
+                  : {}),
+              }));
+            }}
+            className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+          >
+            <option value="SOLTEIRO">Solteiro(a)</option>
+            <option value="CASADO">Casado(a)</option>
+            <option value="VIUVO">Viúvo(a)</option>
+            <option value="DIVORCIADO">Divorciado(a)</option>
+            <option value="OUTRO">Outro</option>
+          </select>
+        </div>
+        {form.estado_civil === 'CASADO' && (
+          <>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Nome do cônjuge</label>
+              <input
+                value={form.nome_conjuge}
+                onChange={(e) => setForm({ ...form, nome_conjuge: e.target.value })}
+                placeholder="Nome completo do cônjuge"
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Cônjuge é convertido?</label>
+              <select
+                aria-label="Cônjuge é convertido?"
+                value={form.conjuge_convertido}
+                onChange={(e) =>
+                  setForm({ ...form, conjuge_convertido: e.target.value as '' | 'true' | 'false' })
+                }
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+              >
+                <option value="">Não informado</option>
+                <option value="true">Sim</option>
+                <option value="false">Não</option>
+              </select>
+            </div>
+          </>
+        )}
+        <div>
+          <label className="block text-sm font-medium text-slate-700 mb-1">Data de Conversão</label>
+          <input
+            type="date"
+            value={form.data_conversao}
+            onChange={(e) => setForm({ ...form, data_conversao: e.target.value })}
+            className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+          />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-slate-700 mb-1">Batizado(a)?</label>
+          <select
+            aria-label="Batizado(a)?"
+            value={form.batizado}
+            onChange={(e) => {
+              const nextBat = e.target.value as '' | 'true' | 'false';
+              setForm((prev) => ({
+                ...prev,
+                batizado: nextBat,
+                ...(nextBat !== 'true' ? { data_batismo: '', local_batismo: '' } : {}),
+              }));
+            }}
+            className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+          >
+            <option value="">Não informado</option>
+            <option value="true">Sim</option>
+            <option value="false">Não</option>
+          </select>
+        </div>
+        {form.batizado === 'true' && (
+          <>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Data do batismo</label>
+              <input
+                type="date"
+                aria-label="Data do batismo"
+                value={form.data_batismo}
+                onChange={(e) => setForm({ ...form, data_batismo: e.target.value })}
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">
+                Local / Igreja do batismo (opcional)
+              </label>
+              <input
+                aria-label="Local / Igreja do batismo"
+                value={form.local_batismo}
+                onChange={(e) => setForm({ ...form, local_batismo: e.target.value })}
+                placeholder="Ex.: IPR São Miguel"
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+              />
+            </div>
+          </>
+        )}
+        <div>
           <label className="block text-sm font-medium text-slate-700 mb-1">CEP (ViaCEP)</label>
           <input
             value={form.endereco_cep}
@@ -430,6 +594,43 @@ export function PessoaFormPage() {
           />
         </div>
       </div>
+
+      {(categoriasData?.data ?? []).length > 0 && (
+        <div className="rounded-2xl bg-white p-5 border border-slate-200 space-y-2.5">
+          <h3 className="text-sm font-semibold text-slate-900">
+            Categorias Adicionais (Múltipla Seleção)
+          </h3>
+          <div className="flex flex-wrap gap-2">
+            {(categoriasData?.data ?? []).map((cat) => {
+              const checked = selectedCategoriaIds.includes(cat.id);
+              return (
+                <label
+                  key={cat.id}
+                  className={`min-h-[44px] inline-flex items-center gap-2 rounded-xl border px-3 text-sm cursor-pointer ${
+                    checked
+                      ? 'border-primary bg-primary/10 text-primary font-medium'
+                      : 'border-slate-200 bg-white text-slate-700'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() =>
+                      setSelectedCategoriaIds((prev) =>
+                        prev.includes(cat.id)
+                          ? prev.filter((cid) => cid !== cat.id)
+                          : [...prev, cat.id]
+                      )
+                    }
+                    className="h-4 w-4"
+                  />
+                  <span>{cat.nome}</span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {isEdit && canGrantAccess && (
         <div className="rounded-2xl bg-white p-5 border border-slate-200 space-y-3">
@@ -498,23 +699,49 @@ export function PessoaFormPage() {
           )}
         </div>
         {notesTab === 'public' ? (
-          <textarea
-            rows={3}
-            value={form.anotacoes_publicas}
-            onChange={(e) => setForm({ ...form, anotacoes_publicas: e.target.value })}
-            className="w-full rounded-xl border border-slate-300 p-3 text-sm"
-            placeholder="Visível ao membro no portal..."
-          />
+          <div className="space-y-2">
+            <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+              Aviso de privacidade: estas anotações podem ser visualizadas pela própria pessoa no portal.
+            </p>
+            <textarea
+              rows={3}
+              value={form.anotacoes_publicas}
+              onChange={(e) => setForm({ ...form, anotacoes_publicas: e.target.value })}
+              className="w-full rounded-xl border border-slate-300 p-3 text-sm"
+              placeholder="Visível ao membro no portal..."
+            />
+          </div>
         ) : (
-          <textarea
-            rows={3}
-            value={form.anotacoes_privadas}
-            onChange={(e) => setForm({ ...form, anotacoes_privadas: e.target.value })}
-            className="w-full rounded-xl border border-slate-300 p-3 text-sm"
-            placeholder="Restrito à liderança (ADMIN_GLOBAL / ADMIN_LOCAL)..."
-          />
+          <div className="space-y-2">
+            <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+              Restrito à liderança (ADMIN_GLOBAL / ADMIN_LOCAL); não visível ao membro.
+            </p>
+            <textarea
+              rows={3}
+              value={form.anotacoes_privadas}
+              onChange={(e) => setForm({ ...form, anotacoes_privadas: e.target.value })}
+              className="w-full rounded-xl border border-slate-300 p-3 text-sm"
+              placeholder="Restrito à liderança (ADMIN_GLOBAL / ADMIN_LOCAL)..."
+            />
+          </div>
         )}
       </div>
+
+      {!isEdit && (
+        <div className="rounded-2xl bg-white p-5 border border-slate-200">
+          <label className="min-h-[44px] flex items-center gap-2.5 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              checked={form.lgpd_consent}
+              onChange={(e) => setForm({ ...form, lgpd_consent: e.target.checked })}
+              className="h-5 w-5"
+            />
+            <span>
+              Confirmo o aceite de consentimento LGPD/GDPR para tratamento dos dados cadastrais. *
+            </span>
+          </label>
+        </div>
+      )}
 
       {/* Sticky footer mobile-first */}
       <div className="fixed bottom-16 md:bottom-0 left-0 right-0 z-20 bg-white border-t border-slate-200 px-4 py-3 flex items-center justify-end gap-3">

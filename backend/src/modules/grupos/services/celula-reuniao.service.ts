@@ -11,6 +11,7 @@ import * as reuniaoRepo from '../repositories/celula-reuniao.repository';
 import {
   CreateReuniaoCelulaInput,
   CreateVisitanteCelulaInput,
+  MetricasReunioesQuery,
   UpdateReuniaoCelulaInput,
 } from '../schemas/celula.schemas';
 import { assertCelulaAccess } from './celula.service';
@@ -27,6 +28,15 @@ export async function listReunioes(req: Request, celulaId: string) {
     celulaId,
     isMembroOnly ? req.user!.pessoa_id : null
   );
+}
+
+export async function getMetricasReunioes(
+  req: Request,
+  celulaId: string,
+  query: MetricasReunioesQuery
+) {
+  await assertCelulaAccess(req, celulaId);
+  return reuniaoRepo.getMetricasReunioesByCelula(celulaId, query);
 }
 
 export async function criarReuniao(

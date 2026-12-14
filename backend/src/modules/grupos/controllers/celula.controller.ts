@@ -10,6 +10,7 @@ import {
   CreateReuniaoCelulaInput,
   CreateVisitanteCelulaInput,
   ListCelulasQuery,
+  MetricasReunioesQuery,
   RelatorioCelulaQuery,
   UpdateCategoriaCelulaInput,
   UpdateCelulaInput,
@@ -82,6 +83,15 @@ export async function createVisitanteController(req: Request, res: Response): Pr
 
 export async function listReunioesController(req: Request, res: Response): Promise<void> {
   const data = await reuniaoService.listReunioes(req, String(req.params.id));
+  res.status(200).json({ data });
+}
+
+export async function getMetricasReunioesController(req: Request, res: Response): Promise<void> {
+  const data = await reuniaoService.getMetricasReunioes(
+    req,
+    String(req.params.id),
+    req.query as unknown as MetricasReunioesQuery
+  );
   res.status(200).json({ data });
 }
 

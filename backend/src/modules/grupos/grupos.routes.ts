@@ -15,6 +15,7 @@ import {
   createVisitanteController,
   deleteCategoriaController,
   getCelulaDetailController,
+  getMetricasReunioesController,
   listCategoriasController,
   listCelulasController,
   listMembrosController,
@@ -34,6 +35,7 @@ import {
   CreateReuniaoCelulaSchema,
   CreateVisitanteCelulaSchema,
   ListCelulasQuerySchema,
+  MetricasReunioesQuerySchema,
   RelatorioCelulaQuerySchema,
   RelatorioCelulaTipoParamSchema,
   UpdateCategoriaCelulaSchema,
@@ -117,6 +119,12 @@ celulasRouter.get(
   roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL', 'LIDER_CELULA', 'MEMBRO'),
   validateDto({ params: UuidIdParamSchema }),
   asyncHandler(listReunioesController)
+);
+celulasRouter.get(
+  '/:id/reunioes/metricas',
+  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL', 'LIDER_CELULA', 'MEMBRO'),
+  validateDto({ params: UuidIdParamSchema, query: MetricasReunioesQuerySchema }),
+  asyncHandler(getMetricasReunioesController)
 );
 celulasRouter.post(
   '/:id/reunioes/sync',

@@ -90,10 +90,30 @@ export const listPessoasQuerySchema = z.object({
 const normalizePessoaBody = (val: unknown) => {
   if (!val || typeof val !== 'object') return val;
   const obj = val as Record<string, unknown>;
+  const composedNomeCompleto =
+    obj.nome_completo ??
+    obj.nomeCompleto ??
+    (obj.nome || obj.sobrenome
+      ? [obj.nome, obj.sobrenome].filter((v) => typeof v === 'string' && v.trim()).join(' ').trim()
+      : undefined);
+  const rawCpf = obj.cpf ?? obj.documento_1 ?? obj.documento1;
+  const normalizedCpf = typeof rawCpf === 'string' && rawCpf.trim() === '' ? null : rawCpf;
+  const rawDoc2 = obj.documento_2 ?? obj.documento2;
+  const normalizedDoc2 = typeof rawDoc2 === 'string' && rawDoc2.trim() === '' ? null : rawDoc2;
+
   return {
     ...obj,
     igreja_id: obj.igreja_id ?? obj.igrejaId,
-    nome_completo: obj.nome_completo ?? obj.nomeCompleto,
+    nome_completo: composedNomeCompleto,
+    cpf: normalizedCpf,
+    documento_2: normalizedDoc2,
+    estado_civil: obj.estado_civil ?? obj.estadoCivil,
+    nome_conjuge: obj.nome_conjuge ?? obj.nomeConjuge,
+    conjuge_convertido: obj.conjuge_convertido ?? obj.conjugeConvertido,
+    conjuge_pessoa_id: obj.conjuge_pessoa_id ?? obj.conjugePessoaId,
+    data_conversao: obj.data_conversao ?? obj.dataConversao,
+    data_batismo: obj.data_batismo ?? obj.dataBatismo,
+    local_batismo: obj.local_batismo ?? obj.localBatismo,
     lgpd_consent: obj.lgpd_consent ?? obj.lgpdConsent,
     criar_usuario: obj.criar_usuario ?? obj.criarAcesso,
     senha_inicial: obj.senha_inicial ?? obj.senhaInicial,
@@ -133,9 +153,13 @@ const createPessoaBaseSchema = z.object({
     genero: z.enum(['MASCULINO', 'FEMININO', 'NAO_INFORMADO']).default('NAO_INFORMADO'),
     escolaridade: z.enum(ESCOLARIDADE_VALUES).default('NENHUM'),
     estado_civil: z.enum(['SOLTEIRO', 'CASADO', 'VIUVO', 'DIVORCIADO', 'OUTRO']).default('SOLTEIRO'),
+    nome_conjuge: z.string().trim().max(180).nullable().optional(),
+    conjuge_convertido: z.boolean().nullable().optional(),
+    conjuge_pessoa_id: z.string().uuid().nullable().optional(),
     data_conversao: z.coerce.date().nullable().optional(),
     batizado: z.boolean().nullable().optional(),
     data_batismo: z.coerce.date().nullable().optional(),
+    local_batismo: z.string().trim().max(180).nullable().optional(),
     endereco_logradouro: z.string().max(255).nullable().optional(),
     endereco_numero: z.string().max(20).nullable().optional(),
     endereco_bairro: z.string().max(100).nullable().optional(),
@@ -192,12 +216,36 @@ export const createPessoaSchema = z
         message: 'Não é permitido informar celulaId e semCelula=true simultaneamente.',
       });
     }
+    if (
+      data.batizado === true &&
+      data.data_conversao &&
+      data.data_batismo &&
+      data.data_batismo < data.data_conversao
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['data_batismo'],
+        message: 'Data do batismo não pode ser anterior à data de conversão',
+      });
+    }
   });
 
-export const updatePessoaSchema = z.preprocess(
-  normalizePessoaBody,
-  createPessoaBaseSchema.partial()
-);
+export const updatePessoaSchema = z
+  .preprocess(normalizePessoaBody, createPessoaBaseSchema.partial())
+  .superRefine((data, ctx) => {
+    if (
+      data.batizado === true &&
+      data.data_conversao &&
+      data.data_batismo &&
+      data.data_batismo < data.data_conversao
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['data_batismo'],
+        message: 'Data do batismo não pode ser anterior à data de conversão',
+      });
+    }
+  });
 
 export const arquivarPessoaSchema = z.object({
   arquivar: z.boolean().default(true),

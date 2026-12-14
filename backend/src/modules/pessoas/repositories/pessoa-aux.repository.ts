@@ -3,12 +3,73 @@ import { pool } from '../../../config/database';
 
 export async function listCategorias(tenantIgrejaId: string | null) {
   const res = await pool.query(
-    `SELECT id, escopo, presbiterio_id, igreja_id, nome, descricao, created_at
+    `SELECT pc.id, pc.codigo, pc.escopo, pc.presbiterio_id, pc.igreja_id, pc.nome, pc.descricao, pc.created_at,
+            COUNT(DISTINCT p.id)::int AS total_pessoas
+     FROM pessoa_categorias pc
+     LEFT JOIN pessoa_categoria_vinculos pcv ON pcv.categoria_id = pc.id
+     LEFT JOIN pessoas p ON p.id = pcv.pessoa_id AND p.deleted_at IS NULL AND ($1::uuid IS NULL OR p.igreja_id = $1)
+     WHERE pc.deleted_at IS NULL
+       AND (pc.escopo = 'PRESBITERIO' OR ($1::uuid IS NULL OR pc.igreja_id = $1))
+     GROUP BY pc.id
+     ORDER BY pc.escopo ASC, pc.nome ASC`,
+    [tenantIgrejaId]
+  );
+  return res.rows;
+}
+
+export async function findCategoriaByNomeEscopo(params: {
+  escopo: 'PRESBITERIO' | 'LOCAL';
+  presbiterioId: string | null;
+  igrejaId: string | null;
+  nome: string;
+  excludeId?: string;
+}) {
+  const res = await pool.query(
+    `SELECT id, nome
      FROM pessoa_categorias
      WHERE deleted_at IS NULL
-       AND (escopo = 'PRESBITERIO' OR ($1::uuid IS NULL OR igreja_id = $1))
-     ORDER BY escopo ASC, nome ASC`,
-    [tenantIgrejaId]
+       AND escopo = $1::escopo_recurso_enum
+       AND (
+         ($1 = 'PRESBITERIO' AND presbiterio_id = $2)
+         OR ($1 = 'LOCAL' AND igreja_id = $3)
+       )
+       AND LOWER(TRIM(nome)) = LOWER(TRIM($4))
+       AND ($5::uuid IS NULL OR id <> $5)
+     LIMIT 1`,
+    [params.escopo, params.presbiterioId, params.igrejaId, params.nome, params.excludeId ?? null]
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function countActivePessoasByCategoria(categoriaId: string): Promise<number> {
+  const res = await pool.query<{ total: number }>(
+    `SELECT COUNT(DISTINCT p.id)::int AS total
+     FROM pessoa_categoria_vinculos pcv
+     INNER JOIN pessoas p ON p.id = pcv.pessoa_id
+     WHERE pcv.categoria_id = $1 AND p.deleted_at IS NULL`,
+    [categoriaId]
+  );
+  return res.rows[0]?.total ?? 0;
+}
+
+export async function deleteVinculosByCategoria(client: PoolClient, categoriaId: string): Promise<void> {
+  await client.query(`DELETE FROM pessoa_categoria_vinculos WHERE categoria_id = $1`, [categoriaId]);
+}
+
+export async function listCategoriasByPessoa(pessoaId: string) {
+  const res = await pool.query<{
+    id: string;
+    codigo: number;
+    escopo: string;
+    nome: string;
+    descricao: string | null;
+  }>(
+    `SELECT pc.id, pc.codigo, pc.escopo, pc.nome, pc.descricao
+     FROM pessoa_categoria_vinculos pcv
+     INNER JOIN pessoa_categorias pc ON pc.id = pcv.categoria_id
+     WHERE pcv.pessoa_id = $1 AND pc.deleted_at IS NULL
+     ORDER BY pc.nome ASC`,
+    [pessoaId]
   );
   return res.rows;
 }
@@ -58,8 +119,9 @@ export async function updateCategoria(
   return res.rows[0] ?? null;
 }
 
-export async function softDeleteCategoria(id: string) {
-  const res = await pool.query(
+export async function softDeleteCategoria(id: string, client?: PoolClient) {
+  const db = client ?? pool;
+  const res = await db.query(
     `UPDATE pessoa_categorias SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL RETURNING id`,
     [id]
   );

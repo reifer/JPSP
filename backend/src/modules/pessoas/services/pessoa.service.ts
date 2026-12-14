@@ -222,9 +222,10 @@ export async function getPessoaById(req: Request, id: string) {
     }
   }
 
-  const [vinculosFamiliares, transferencias, usuarioRes] = await Promise.all([
+  const [vinculosFamiliares, transferencias, categorias, usuarioRes] = await Promise.all([
     auxRepo.listVinculosFamiliares(id),
     auxRepo.listTransferenciasByPessoa(id),
+    auxRepo.listCategoriasByPessoa(id),
     pool.query<{
       id: string;
       email_login: string;
@@ -245,6 +246,8 @@ export async function getPessoaById(req: Request, id: string) {
 
   return {
     ...sanitizePessoaForRole(pessoa, req),
+    categorias,
+    categoria_ids: categorias.map((c) => c.id),
     possui_usuario: Boolean(usuarioRow),
     possuiUsuario: Boolean(usuarioRow),
     usuario_email: usuarioRow?.email_login ?? null,
@@ -324,32 +327,19 @@ export async function createPessoa(req: Request, input: CreatePessoaInput) {
     }
   }
 
-  if (input.cpf) {
-    const existingCpf = await pessoaRepo.findPessoaByCpfGlobal(input.cpf);
-    if (existingCpf) {
-      if (existingCpf.status === 'INATIVO' || existingCpf.deleted_at !== null) {
-        throw new AppError(
-          409,
-          `CPF pertence a um cadastro inativo/arquivado (${existingCpf.igreja_nome}). Reative o cadastro existente ou exclua-o definitivamente para reutilizar o CPF.`,
-          'CPF_INATIVO_EXISTENTE',
-          { existingPessoaId: existingCpf.id, existingIgrejaNome: existingCpf.igreja_nome }
-        );
-      }
-      throw new AppError(
-        409,
-        `CPF já cadastrado no presbitério (${existingCpf.igreja_nome}). Utilize o fluxo de transferência.`,
-        'DUPLICATE_IDENTITY',
-        { existingIgrejaNome: existingCpf.igreja_nome }
-      );
-    }
-  }
-
   const created = await withTransaction(async (client) => {
     const normalizedEmail = input.email ? input.email.trim().toLowerCase() : null;
+    const isCasado = input.estado_civil === 'CASADO';
+    const isBatizado = input.batizado === true;
     const pessoa = await pessoaRepo.createPessoaRecord(client, {
       ...input,
       email: normalizedEmail,
       igreja_id: targetIgrejaId,
+      nome_conjuge: isCasado ? (input.nome_conjuge ?? null) : null,
+      conjuge_convertido: isCasado ? (input.conjuge_convertido ?? null) : null,
+      conjuge_pessoa_id: isCasado ? (input.conjuge_pessoa_id ?? null) : null,
+      data_batismo: isBatizado ? (input.data_batismo ?? null) : null,
+      local_batismo: isBatizado ? (input.local_batismo ?? null) : null,
       sem_celula: input.celula_id ? false : Boolean(input.sem_celula),
       status: liderOnly && !input.criar_usuario ? 'VISITANTE' : input.status,
       anotacoes_privadas: canViewPrivateNotes(req) ? input.anotacoes_privadas : null,
@@ -453,14 +443,33 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
     };
   }
 
-  if (payload.cpf && typeof payload.cpf === 'string') {
-    const existingCpf = await pessoaRepo.findPessoaByCpfGlobal(payload.cpf, id);
-    if (existingCpf) {
+  const effectiveEstadoCivil =
+    (typeof payload.estado_civil === 'string' ? payload.estado_civil : before.estado_civil);
+  if (effectiveEstadoCivil !== 'CASADO') {
+    payload.nome_conjuge = null;
+    payload.conjuge_convertido = null;
+    payload.conjuge_pessoa_id = null;
+  }
+
+  const effectiveBatizado =
+    payload.batizado !== undefined ? Boolean(payload.batizado) : Boolean(before.batizado);
+  if (!effectiveBatizado) {
+    payload.data_batismo = null;
+    payload.local_batismo = null;
+  } else {
+    const effectiveConversao =
+      payload.data_conversao !== undefined ? payload.data_conversao : before.data_conversao;
+    const effectiveBatismo =
+      payload.data_batismo !== undefined ? payload.data_batismo : before.data_batismo;
+    if (
+      effectiveConversao &&
+      effectiveBatismo &&
+      new Date(effectiveBatismo as string | Date) < new Date(effectiveConversao as string | Date)
+    ) {
       throw new AppError(
-        409,
-        `CPF já cadastrado no presbitério (${existingCpf.igreja_nome}).`,
-        'DUPLICATE_IDENTITY',
-        { existingIgrejaNome: existingCpf.igreja_nome }
+        400,
+        'Data do batismo não pode ser anterior à data de conversão.',
+        'VALIDATION_ERROR'
       );
     }
   }

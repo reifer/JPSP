@@ -11,6 +11,11 @@ export const papelAcompanhamentoSchema = z.enum(['LIDER', 'MEMBRO']);
 export const ensinoListQuerySchema = z.object({
   q: z.string().trim().max(150).optional(),
   escopo: escopoRecursoSchema.optional(),
+  categoria_id: z.string().uuid().optional(),
+  sort_by: z
+    .enum(['titulo', 'categoria', 'temporada_serie', 'data_referencia', 'created_at'])
+    .default('created_at'),
+  sort_dir: z.enum(['asc', 'desc']).default('desc'),
   page: z.coerce.number().int().min(1).default(1),
   per_page: z.coerce
     .number()
@@ -22,14 +27,21 @@ export const ensinoListQuerySchema = z.object({
 });
 
 export const createEstudoCategoriaSchema = z.object({
-  escopo: escopoRecursoSchema.default('LOCAL'),
+  escopo: escopoRecursoSchema.optional(),
   nome: z.string().trim().min(2).max(100),
+  descricao: z.string().trim().max(500).nullable().optional(),
 });
 
 export const createEstudoSchema = z.object({
-  escopo: escopoRecursoSchema.default('LOCAL'),
+  escopo: escopoRecursoSchema.optional(),
   categoria_id: z.string().uuid().nullable().optional(),
   titulo: z.string().trim().min(3).max(255),
+  texto_biblico: z.string().trim().max(255).nullable().optional(),
+  temporada_serie: z.string().trim().max(150).nullable().optional(),
+  data_referencia: z.string().date().nullable().optional(),
+  datas_planejadas: z.array(z.string().date()).optional(),
+  grupo_ids: z.array(z.string().uuid()).optional(),
+  gerar_reunioes: z.boolean().optional().default(false),
   conteudo_html: z.string().nullable().optional(),
   anexo_url: z.string().url().nullable().optional(),
 });

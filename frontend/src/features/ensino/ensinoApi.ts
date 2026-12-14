@@ -1,10 +1,26 @@
 import { apiFetch } from '../../lib/api-client';
 
+export interface EstudoCategoriaItem {
+  id: string;
+  codigo?: number;
+  escopo: 'PRESBITERIO' | 'LOCAL';
+  nome: string;
+  descricao?: string | null;
+}
+
 export interface EstudoItem {
   id: string;
+  codigo?: number;
   escopo: 'PRESBITERIO' | 'LOCAL';
+  categoria_id?: string | null;
   titulo: string;
+  texto_biblico?: string | null;
   categoria_nome: string | null;
+  temporada_serie?: string | null;
+  data_referencia?: string | null;
+  datas_planejadas?: string[];
+  grupo_ids?: string[];
+  grupos?: Array<{ id: string; nome: string }>;
   conteudo_html: string | null;
   anexo_url: string | null;
   created_at: string;
@@ -48,9 +64,49 @@ export interface AcompanhamentoItem {
   participantes: Array<{ pessoa_id: string; papel: 'LIDER' | 'MEMBRO'; nome_completo: string }>;
 }
 
-export function listEstudos(q?: string) {
-  const qs = q ? `?q=${encodeURIComponent(q)}` : '';
-  return apiFetch<{ data: EstudoItem[] }>(`/ensino/estudos${qs}`);
+export function listEstudoCategorias() {
+  return apiFetch<{ data: EstudoCategoriaItem[] }>('/ensino/estudos/categorias');
+}
+
+export function createEstudoCategoria(body: { nome: string; descricao?: string | null }) {
+  return apiFetch<{ data: EstudoCategoriaItem }>('/ensino/estudos/categorias', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export function deleteEstudoCategoria(id: string) {
+  return apiFetch(`/ensino/estudos/categorias/${id}`, { method: 'DELETE' });
+}
+
+export function listEstudos(
+  params?:
+    | string
+    | {
+        q?: string;
+        categoria_id?: string;
+        page?: number;
+        per_page?: number;
+        sort_by?: string;
+        sort_dir?: 'asc' | 'desc';
+      }
+) {
+  const qs = new URLSearchParams();
+  if (typeof params === 'string') {
+    if (params) qs.set('q', params);
+  } else if (params) {
+    if (params.q) qs.set('q', params.q);
+    if (params.categoria_id) qs.set('categoria_id', params.categoria_id);
+    if (params.page) qs.set('page', String(params.page));
+    if (params.per_page) qs.set('per_page', String(params.per_page));
+    if (params.sort_by) qs.set('sort_by', params.sort_by);
+    if (params.sort_dir) qs.set('sort_dir', params.sort_dir);
+  }
+  const query = qs.toString();
+  return apiFetch<{
+    data: EstudoItem[];
+    meta?: { page: number; per_page: number; total: number; total_pages: number };
+  }>(`/ensino/estudos${query ? `?${query}` : ''}`);
 }
 
 export function createEstudo(body: Record<string, unknown>) {

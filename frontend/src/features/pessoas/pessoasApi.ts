@@ -2,12 +2,14 @@ import { apiFetch } from '../../lib/api-client';
 
 export interface PessoaItem {
   id: string;
+  codigo?: number;
   igreja_id: string;
   igreja_nome?: string;
   foto_url: string | null;
   nome_completo: string;
   nome_social: string | null;
   cpf: string | null;
+  documento_2?: string | null;
   email: string | null;
   telefone: string | null;
   telefone_2: string | null;
@@ -17,7 +19,13 @@ export interface PessoaItem {
   genero: 'MASCULINO' | 'FEMININO' | 'NAO_INFORMADO';
   escolaridade: string;
   estado_civil: string;
+  nome_conjuge?: string | null;
+  conjuge_convertido?: boolean | null;
+  conjuge_pessoa_id?: string | null;
+  data_conversao?: string | null;
   batizado: boolean | null;
+  data_batismo?: string | null;
+  local_batismo?: string | null;
   endereco_cep: string | null;
   endereco_logradouro: string | null;
   endereco_numero: string | null;
@@ -33,6 +41,14 @@ export interface PessoaItem {
   usuarioEmail?: string | null;
   usuarioAtivo?: boolean | null;
   perfilAcesso?: string | null;
+  categorias?: Array<{
+    id: string;
+    codigo?: number;
+    escopo: string;
+    nome: string;
+    descricao?: string | null;
+  }>;
+  categoria_ids?: string[];
   vinculos_familiares?: Array<{
     id: string;
     pessoa_relacionada_id: string;
@@ -183,7 +199,16 @@ export function listHistoricoPessoas() {
 }
 
 export function listCategorias() {
-  return apiFetch<{ data: Array<{ id: string; escopo: string; nome: string; descricao: string | null }> }>('/pessoas/categorias');
+  return apiFetch<{
+    data: Array<{
+      id: string;
+      codigo?: number;
+      escopo: string;
+      nome: string;
+      descricao: string | null;
+      total_pessoas?: number;
+    }>;
+  }>('/pessoas/categorias');
 }
 
 export function createCategoria(body: { escopo: 'PRESBITERIO' | 'LOCAL'; nome: string; descricao?: string }) {
@@ -194,8 +219,9 @@ export function updateCategoria(id: string, body: { nome?: string; descricao?: s
   return apiFetch(`/pessoas/categorias/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
 }
 
-export function deleteCategoria(id: string) {
-  return apiFetch(`/pessoas/categorias/${id}`, { method: 'DELETE' });
+export function deleteCategoria(id: string, opts?: { desvincular?: boolean }) {
+  const qs = opts?.desvincular ? '?desvincular=true' : '';
+  return apiFetch(`/pessoas/categorias/${id}${qs}`, { method: 'DELETE' });
 }
 
 export function listCargos() {

@@ -46,6 +46,10 @@ const envSchema = z
     SEED_ADMIN_EMAIL: z.string().trim().email('SEED_ADMIN_EMAIL deve ser um e-mail válido.').optional(),
     FORGOT_PASSWORD_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(5),
     FORGOT_PASSWORD_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900000),
+    STEALTH_GATE_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((val) => val === 'true'),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV !== 'test') {
@@ -94,4 +98,5 @@ export const env = {
     parsed.data.RESEND_FROM_EMAIL || 'Sistema Jovens PSP <no-reply@jovenspsp.org.br>',
   APP_WEB_URL: parsed.data.APP_WEB_URL || 'http://localhost:5173',
   SEED_ADMIN_EMAIL: parsed.data.SEED_ADMIN_EMAIL || 'admin.test@jovenspsp.org.br',
+  STEALTH_GATE_ENABLED: parsed.data.NODE_ENV === 'test' ? false : parsed.data.STEALTH_GATE_ENABLED,
 };

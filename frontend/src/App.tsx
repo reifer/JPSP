@@ -6,6 +6,7 @@ import { TenantThemeProvider } from './contexts/TenantThemeContext';
 import { ForceChangePasswordPage } from './features/auth/ForceChangePasswordPage';
 import { ForgotPasswordPage } from './features/auth/ForgotPasswordPage';
 import { LoginPage } from './features/auth/LoginPage';
+import { StealthGateWrapper } from './features/stealth-gate/StealthGateWrapper';
 
 const IgrejasAdminPage = lazy(() =>
   import('./features/core/IgrejasAdminPage').then((m) => ({ default: m.IgrejasAdminPage }))
@@ -196,8 +197,9 @@ export default function App() {
   return (
     <AuthProvider>
       <TenantThemeProvider>
-        <Suspense fallback={<RouteFallback />}>
-          <Routes>
+        <StealthGateWrapper>
+          <Suspense fallback={<RouteFallback />}>
+            <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/esqueci-minha-senha" element={<ForgotPasswordPage />} />
           <Route
@@ -276,8 +278,10 @@ export default function App() {
           </Route>
             <Route path="igrejas" element={<IgrejasAdminPage />} />
           </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-        </Suspense>
+          </Suspense>
+        </StealthGateWrapper>
       </TenantThemeProvider>
     </AuthProvider>
   );

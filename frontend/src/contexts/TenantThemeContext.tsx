@@ -1,4 +1,5 @@
 import { createContext, ReactNode, useContext, useEffect } from 'react';
+import { isStealthGateEnabled } from '../features/stealth-gate/stealthGateConfig';
 import { useAuth } from './AuthContext';
 
 interface TenantTheme {
@@ -22,7 +23,8 @@ const TenantThemeContext = createContext<TenantTheme>({
 });
 
 export function TenantThemeProvider({ children }: { children: ReactNode }) {
-  const { contextoAtivo, presbiterio, celulasLideradas } = useAuth();
+  const { contextoAtivo, presbiterio, celulasLideradas, isAuthenticated } = useAuth();
+  const hideIdentity = isStealthGateEnabled() && !isAuthenticated;
 
   const isPresbiterioMode =
     !contextoAtivo ||
@@ -68,13 +70,21 @@ export function TenantThemeProvider({ children }: { children: ReactNode }) {
   const logoUrl = headerLogoUrl;
 
   useEffect(() => {
-    document.documentElement.style.setProperty('--color-primary', corPrimaria);
     const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (hideIdentity) {
+      if (metaTheme) {
+        metaTheme.setAttribute('content', '#FFFFFF');
+      }
+      document.title = 'Lighthouse';
+      return;
+    }
+
+    document.documentElement.style.setProperty('--color-primary', corPrimaria);
     if (metaTheme) {
       metaTheme.setAttribute('content', corPrimaria);
     }
     document.title = headerTitle;
-  }, [corPrimaria, headerTitle]);
+  }, [corPrimaria, headerTitle, hideIdentity]);
 
   return (
     <TenantThemeContext.Provider

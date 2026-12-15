@@ -523,4 +523,30 @@ describe('Fase A13 — Testes Automatizados e Validação Final (T26–T30)', ()
       resetEmailServiceForTests();
     }
   });
+
+  it('T34 — GET /public/manifest retorna logo_url após PATCH /presbiterio/branding e POST /presbiterio/branding/logo', async () => {
+    const patchRes = await request(app)
+      .patch('/api/v1/presbiterio/branding')
+      .set('Authorization', `Bearer ${adminGlobalToken}`)
+      .send({ logoUrl: 'https://cdn.exemplo.com/lighthouse-logo.png' });
+    expect(patchRes.status).toBe(200);
+    expect(patchRes.body.data.logo_url).toBe('https://cdn.exemplo.com/lighthouse-logo.png');
+
+    const manifestRes = await request(app).get('/api/v1/public/manifest');
+    expect(manifestRes.status).toBe(200);
+    expect(manifestRes.body.logo_url).toBe('https://cdn.exemplo.com/lighthouse-logo.png');
+
+    const png1x1Base64 =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    const uploadLogoRes = await request(app)
+      .post('/api/v1/presbiterio/branding/logo')
+      .set('Authorization', `Bearer ${adminGlobalToken}`)
+      .send({ dataUrl: `data:image/png;base64,${png1x1Base64}` });
+    expect(uploadLogoRes.status).toBe(200);
+    expect(uploadLogoRes.body.data.logo_url).toMatch(/^\/uploads\/logos\/.+\.png$/);
+
+    const manifestAfterUpload = await request(app).get('/api/v1/public/manifest.webmanifest');
+    expect(manifestAfterUpload.status).toBe(200);
+    expect(manifestAfterUpload.body.logo_url).toBe(uploadLogoRes.body.data.logo_url);
+  });
 });

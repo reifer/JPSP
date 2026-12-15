@@ -12,7 +12,10 @@ import {
 } from './core.schemas';
 
 export async function getManifest(igrejaSlug?: string) {
-  const igreja = igrejaSlug ? await coreRepo.findIgrejaBySlug(igrejaSlug) : null;
+  const [igreja, presbiterio] = await Promise.all([
+    igrejaSlug ? coreRepo.findIgrejaBySlug(igrejaSlug) : Promise.resolve(null),
+    coreRepo.getPresbiterioBranding(null),
+  ]);
 
   return {
     name: igreja ? igreja.nome_juventude : 'Lighthouse Sistema de Gestão Ministerial',
@@ -20,6 +23,8 @@ export async function getManifest(igrejaSlug?: string) {
     description: igreja
       ? `${igreja.nome_igreja} — Lighthouse Sistema de Gestão Ministerial`
       : 'Lighthouse Sistema de Gestão Ministerial',
+    logo_url: igreja?.logo_url ?? presbiterio?.logo_url ?? null,
+    presbiterio_nome: presbiterio?.nome_ministerio ?? 'Lighthouse Sistema de Gestão Ministerial',
     theme_color: igreja?.cor_primaria ?? '#1E3A8A',
     background_color: '#F8FAFC',
     display: 'standalone',

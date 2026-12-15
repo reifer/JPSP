@@ -40,6 +40,7 @@ export function PessoaFormPage() {
   const [criarAcesso, setCriarAcesso] = useState(false);
   const [perfilAcesso, setPerfilAcesso] = useState<string>('MEMBRO');
   const [celulaSelection, setCelulaSelection] = useState<string>('');
+  const [celulasLideradasIds, setCelulasLideradasIds] = useState<string[]>([]);
   const [selectedCategoriaIds, setSelectedCategoriaIds] = useState<string[]>([]);
 
   const [form, setForm] = useState({
@@ -92,13 +93,17 @@ export function PessoaFormPage() {
     queryKey: ['pessoas', 'categorias'],
     queryFn: listCategorias,
   });
+  const targetIgrejaIdForCelulas = isEdit
+    ? (pessoaData?.data?.igreja_id ?? '')
+    : effectiveIgrejaId;
+
   const { data: celulasData } = useQuery({
-    queryKey: ['celulas', 'select', effectiveIgrejaId],
+    queryKey: ['celulas', 'select', targetIgrejaIdForCelulas],
     queryFn: () =>
       apiFetch<{ data: Array<{ id: string; nome: string }> }>(
-        `/celulas?igrejaId=${effectiveIgrejaId}&per_page=100`
+        `/celulas?igrejaId=${targetIgrejaIdForCelulas}&per_page=100`
       ),
-    enabled: !isEdit && Boolean(effectiveIgrejaId),
+    enabled: Boolean(targetIgrejaIdForCelulas) && (!isEdit || canSeePrivate),
   });
 
   const possuiUsuario = Boolean(
@@ -111,6 +116,8 @@ export function PessoaFormPage() {
     if (pessoaData?.data) {
       const p = pessoaData.data;
       setSelectedCategoriaIds(p.categoria_ids ?? []);
+      setCelulasLideradasIds(p.celulas_lideradas_ids ?? []);
+      setPerfilAcesso(p.perfilAcesso ?? p.perfil_acesso ?? 'MEMBRO');
       setForm({
         foto_url: p.foto_url ?? '',
         nome_completo: p.nome_completo ?? '',
@@ -189,10 +196,18 @@ export function PessoaFormPage() {
         batizado: form.batizado === '' ? null : isBatizado,
         data_batismo: isBatizado ? (form.data_batismo || null) : null,
         local_batismo: isBatizado ? (form.local_batismo || null) : null,
-        ...(isSelfEdit ? {} : { categoria_ids: selectedCategoriaIds }),
+        ...(isEdit && !canSeePrivate ? {} : { categoria_ids: selectedCategoriaIds }),
       };
-      if (isSelfEdit) {
+      if (isEdit && !canSeePrivate) {
         delete payload.anotacoes_privadas;
+      } else if (isEdit && canSeePrivate) {
+        payload.celulas_lideradas_ids = celulasLideradasIds;
+        if (possuiUsuario) {
+          payload.perfilAcesso = perfilAcesso;
+        } else if (criarAcesso) {
+          payload.criarAcesso = true;
+          payload.perfilAcesso = perfilAcesso;
+        }
       } else if (!isEdit) {
         payload.igrejaId = effectiveIgrejaId;
         payload.categoriaPessoa = categoriaPessoa;
@@ -205,14 +220,12 @@ export function PessoaFormPage() {
         } else if (celulaSelection) {
           payload.celulaId = celulaSelection;
         }
-      } else if (criarAcesso && !possuiUsuario) {
-        payload.criarAcesso = true;
-        payload.perfilAcesso = perfilAcesso;
       }
       return isEdit ? updatePessoa(id!, payload) : createPessoa(payload);
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['pessoas'] });
+      void queryClient.invalidateQueries({ queryKey: ['celulas'] });
       navigate('/pessoas');
     },
     onError: (err: Error) => setError(err.message),
@@ -245,6 +258,16 @@ export function PessoaFormPage() {
     }
     if (criarAcesso && !possuiUsuario && !form.email.trim()) {
       setError('Informe um e-mail válido para conceder acesso ao sistema.');
+      return;
+    }
+    if (
+      isEdit &&
+      canSeePrivate &&
+      (possuiUsuario || criarAcesso) &&
+      perfilAcesso === 'LIDER_CELULA' &&
+      celulasLideradasIds.length === 0
+    ) {
+      setError('Selecione ao menos uma célula/grupo para vincular à liderança.');
       return;
     }
     if (!isEdit && !form.lgpd_consent) {
@@ -733,6 +756,80 @@ export function PessoaFormPage() {
           </div>
         )}
       </div>
+
+      {isEdit && canSeePrivate && (
+        <div className="rounded-2xl bg-white p-5 border border-slate-200 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">
+                Liderança de Células / Grupos
+              </h3>
+              <p className="text-xs text-slate-500">
+                Visualize, adicione, transfira ou remova as células lideradas por esta pessoa.
+              </p>
+            </div>
+            {celulasLideradasIds.length > 0 && (
+              <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
+                {celulasLideradasIds.length} célula(s) liderada(s)
+              </span>
+            )}
+          </div>
+
+          {possuiUsuario && (
+            <div className="max-w-xs">
+              <label
+                htmlFor="edit-perfil-acesso"
+                className="block text-xs font-medium text-slate-600 mb-1"
+              >
+                Perfil de Acesso (promoção / papel)
+              </label>
+              <select
+                id="edit-perfil-acesso"
+                value={perfilAcesso}
+                onChange={(e) => setPerfilAcesso(e.target.value)}
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm bg-white"
+              >
+                {perfilOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {(celulasData?.data ?? []).map((cel) => {
+              const checked = celulasLideradasIds.includes(cel.id);
+              return (
+                <label
+                  key={cel.id}
+                  className={`min-h-[44px] flex items-center gap-2.5 rounded-xl border px-3 py-2 text-sm cursor-pointer transition ${
+                    checked
+                      ? 'border-primary bg-primary/5 text-slate-900 font-medium'
+                      : 'border-slate-200 bg-white text-slate-700'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() =>
+                      setCelulasLideradasIds((prev) =>
+                        checked ? prev.filter((cid) => cid !== cel.id) : [...prev, cel.id]
+                      )
+                    }
+                    className="h-4 w-4"
+                  />
+                  <span className="truncate">{cel.nome}</span>
+                </label>
+              );
+            })}
+          </div>
+          {(celulasData?.data ?? []).length === 0 && (
+            <p className="text-xs text-slate-500">Nenhuma célula cadastrada nesta igreja.</p>
+          )}
+        </div>
+      )}
 
       {!isEdit && (
         <div className="rounded-2xl bg-white p-5 border border-slate-200">

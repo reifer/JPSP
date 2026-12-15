@@ -23,6 +23,7 @@ export function IgrejasAdminPage() {
 
   const [presbNomeMinisterio, setPresbNomeMinisterio] = useState('Lighthouse Sistema de Gestão Ministerial');
   const [presbLogoUrl, setPresbLogoUrl] = useState('');
+  const [presbImgError, setPresbImgError] = useState(false);
   const [uploadingPresbLogo, setUploadingPresbLogo] = useState(false);
   const [presbMsg, setPresbMsg] = useState<string | null>(null);
   const [expandedDesignacoesId, setExpandedDesignacoesId] = useState<string | null>(null);
@@ -49,17 +50,18 @@ export function IgrejasAdminPage() {
   });
 
   const savePresbMut = useMutation({
-    mutationFn: () =>
+    mutationFn: (overrideLogoUrl?: string | null) =>
       apiFetch<{ data: PresbiterioBranding }>('/presbiterio/branding', {
         method: 'PATCH',
         body: JSON.stringify({
           nomeMinisterio: presbNomeMinisterio,
-          logoUrl: presbLogoUrl || null,
+          logoUrl: overrideLogoUrl !== undefined ? overrideLogoUrl : (presbLogoUrl.trim() || null),
         }),
       }),
     onSuccess: (res) => {
       updatePresbiterioBrandingState(res.data);
       void qc.invalidateQueries({ queryKey: ['core', 'presbiterio', 'branding'] });
+      void qc.invalidateQueries({ queryKey: ['public', 'manifest'] });
       setPresbMsg('Identidade do Presbitério atualizada com sucesso.');
     },
     onError: (err: Error) => setPresbMsg(err.message),
@@ -125,6 +127,7 @@ export function IgrejasAdminPage() {
     try {
       const res = await uploadImagem(file, 'logos');
       setPresbLogoUrl(res.data.url);
+      setPresbImgError(false);
     } catch (err) {
       setPresbMsg(err instanceof Error ? err.message : 'Erro ao enviar logo.');
     } finally {
@@ -179,28 +182,47 @@ export function IgrejasAdminPage() {
         )}
 
         <div className="flex flex-wrap items-center gap-4">
-          {resolvedPresbLogo ? (
+          {resolvedPresbLogo && !presbImgError ? (
             <img
               src={resolvedPresbLogo}
-              alt="Logo do Presbitério"
-              className="h-14 w-14 rounded-2xl object-cover border border-slate-200"
+              alt="Logo do Sistema Lighthouse"
+              onError={() => setPresbImgError(true)}
+              className="h-14 w-14 rounded-2xl object-contain bg-white border border-slate-200 p-1 shrink-0"
             />
           ) : (
-            <div className="h-14 w-14 rounded-2xl bg-primary text-white flex items-center justify-center font-bold text-sm">
-              PSP
+            <div className="h-14 w-14 rounded-2xl bg-primary text-white flex items-center justify-center shrink-0">
+              <ShieldCheck className="h-7 w-7" />
             </div>
           )}
 
           <div className="flex-1 min-w-[220px] space-y-2">
-            <label className="block text-xs font-medium text-slate-700">
-              Nome do Ministério do Presbitério
-            </label>
-            <input
-              type="text"
-              value={presbNomeMinisterio}
-              onChange={(e) => setPresbNomeMinisterio(e.target.value)}
-              className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm"
-            />
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Nome do Ministério do Presbitério
+              </label>
+              <input
+                type="text"
+                value={presbNomeMinisterio}
+                onChange={(e) => setPresbNomeMinisterio(e.target.value)}
+                className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="presb-logo-url" className="block text-xs font-medium text-slate-700 mb-1">
+                Link de URL da Logo do Sistema (Lighthouse)
+              </label>
+              <input
+                id="presb-logo-url"
+                type="url"
+                value={presbLogoUrl}
+                onChange={(e) => {
+                  setPresbLogoUrl(e.target.value);
+                  setPresbImgError(false);
+                }}
+                placeholder="https://exemplo.com/logo.png ou /uploads/logos/..."
+                className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm"
+              />
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -209,7 +231,7 @@ export function IgrejasAdminPage() {
               <span>{uploadingPresbLogo ? 'Enviando...' : 'Enviar Logo'}</span>
               <input
                 type="file"
-                accept="image/jpeg,image/png,image/webp"
+                accept="image/jpeg,image/png,image/webp,image/svg+xml"
                 onChange={(e) => void handlePresbLogoUpload(e)}
                 disabled={uploadingPresbLogo}
                 className="sr-only"
@@ -218,16 +240,20 @@ export function IgrejasAdminPage() {
             {presbLogoUrl && (
               <button
                 type="button"
-                onClick={() => setPresbLogoUrl('')}
+                onClick={() => {
+                  setPresbLogoUrl('');
+                  setPresbImgError(false);
+                  savePresbMut.mutate(null);
+                }}
                 className="min-h-[44px] px-3 rounded-xl border border-red-200 text-xs font-medium text-red-700"
               >
-                Remover
+                Remover / Padrão
               </button>
             )}
             <button
               type="button"
               disabled={savePresbMut.isPending}
-              onClick={() => savePresbMut.mutate()}
+              onClick={() => savePresbMut.mutate(undefined)}
               className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium disabled:opacity-60"
             >
               {savePresbMut.isPending ? 'Salvando...' : 'Salvar Identidade'}

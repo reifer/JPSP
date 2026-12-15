@@ -119,6 +119,8 @@ const normalizePessoaBody = (val: unknown) => {
     senha_inicial: obj.senha_inicial ?? obj.senhaInicial,
     celula_id: obj.celula_id ?? obj.celulaId,
     sem_celula: obj.sem_celula ?? obj.semCelula,
+    celulas_lideradas_ids:
+      obj.celulas_lideradas_ids ?? obj.celulasLideradasIds ?? obj.liderar_celula_ids,
   };
 };
 
@@ -137,6 +139,7 @@ const createPessoaBaseSchema = z.object({
       .enum(['ADMIN_GLOBAL', 'ADMIN_LOCAL', 'LIDER_CELULA', 'MEMBRO'])
       .optional(),
     sem_celula: z.boolean().optional(),
+    celulas_lideradas_ids: z.array(z.string().uuid()).optional(),
     foto_url: imageUrlSchema.nullable().optional(),
     nome_completo: z.string().trim().min(3).max(180),
     nome_social: z.string().trim().max(100).nullable().optional(),

@@ -217,32 +217,47 @@ export async function getPessoaById(req: Request, id: string) {
     }
   }
 
-  const [vinculosFamiliares, transferencias, categorias, usuarioRes] = await Promise.all([
-    auxRepo.listVinculosFamiliares(id),
-    auxRepo.listTransferenciasByPessoa(id),
-    auxRepo.listCategoriasByPessoa(id),
-    pool.query<{
-      id: string;
-      email_login: string;
-      ativo: boolean;
-      papel_codigo: string | null;
-    }>(
-      `SELECT u.id, u.email_login, u.ativo, pa.codigo AS papel_codigo
-       FROM usuarios u
-       LEFT JOIN usuario_papeis up ON up.usuario_id = u.id AND up.ativo = TRUE
-       LEFT JOIN papeis pa ON pa.id = up.papel_id
-       WHERE u.pessoa_id = $1
-       LIMIT 1`,
-      [id]
-    ),
-  ]);
+  const [vinculosFamiliares, transferencias, categorias, usuarioRes, celulasLideradasRes] =
+    await Promise.all([
+      auxRepo.listVinculosFamiliares(id),
+      auxRepo.listTransferenciasByPessoa(id),
+      auxRepo.listCategoriasByPessoa(id),
+      pool.query<{
+        id: string;
+        email_login: string;
+        ativo: boolean;
+        papel_codigo: string | null;
+      }>(
+        `SELECT u.id, u.email_login, u.ativo, pa.codigo AS papel_codigo
+         FROM usuarios u
+         LEFT JOIN usuario_papeis up ON up.usuario_id = u.id AND up.ativo = TRUE
+         LEFT JOIN papeis pa ON pa.id = up.papel_id
+         WHERE u.pessoa_id = $1
+         LIMIT 1`,
+        [id]
+      ),
+      pool.query<{ id: string; nome: string; funcao: string }>(
+        `SELECT c.id, c.nome, cm.funcao
+         FROM celula_membros cm
+         INNER JOIN celulas c ON c.id = cm.celula_id
+         WHERE cm.pessoa_id = $1
+           AND cm.ativo = TRUE
+           AND cm.funcao IN ('LIDER', 'CO_LIDER')
+           AND c.deleted_at IS NULL
+         ORDER BY c.nome ASC`,
+        [id]
+      ),
+    ]);
 
   const usuarioRow = usuarioRes.rows[0] ?? null;
+  const celulasLideradas = celulasLideradasRes.rows;
 
   return {
     ...sanitizePessoaForRole(pessoa, req),
     categorias,
     categoria_ids: categorias.map((c) => c.id),
+    celulas_lideradas: celulasLideradas,
+    celulas_lideradas_ids: celulasLideradas.map((c) => c.id),
     possui_usuario: Boolean(usuarioRow),
     possuiUsuario: Boolean(usuarioRow),
     usuario_email: usuarioRow?.email_login ?? null,
@@ -419,17 +434,33 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
 
   let payload: Record<string, unknown> = { ...input };
   if (!isGlobal && !isAdminLocal) {
-    if (before.id !== req.user!.pessoa_id) {
+    const isSelf = before.id === req.user!.pessoa_id;
+    if (isSelf) {
+      if (
+        input.celula_id !== undefined ||
+        input.sem_celula !== undefined ||
+        input.celulas_lideradas_ids !== undefined
+      ) {
+        throw new AppError(
+          403,
+          'Não é permitido alterar o próprio grupo na autoedição.',
+          'FORBIDDEN'
+        );
+      }
+    } else if (isLiderCelulaOnly(req)) {
+      const inCelula = await pessoaRepo.isPessoaInCelulas(id, req.allowedCelulaIds ?? []);
+      if (!inCelula) {
+        throw new AppError(
+          403,
+          'Sem permissão para editar pessoa fora das suas células.',
+          'FORBIDDEN_CELULA'
+        );
+      }
+    } else {
       throw new AppError(403, 'Sem permissão para editar este perfil.', 'FORBIDDEN');
     }
-    if (input.celula_id !== undefined || input.sem_celula !== undefined) {
-      throw new AppError(
-        403,
-        'Não é permitido alterar o próprio grupo na autoedição.',
-        'FORBIDDEN'
-      );
-    }
-    // Autoedição universal: permite campos pessoais, bloqueando grupo e campos administrativos
+
+    // Edição segura (autoedição ou líder editando membro da célula): bloqueia grupo e campos administrativos
     payload = {
       foto_url: input.foto_url,
       nome_completo: input.nome_completo,
@@ -519,6 +550,46 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
     payload.email = payload.email.trim().toLowerCase();
   }
 
+  const targetCelulaIds =
+    (isGlobal || isAdminLocal) && input.celulas_lideradas_ids !== undefined
+      ? Array.from(new Set(input.celulas_lideradas_ids))
+      : null;
+
+  if (
+    (isGlobal || isAdminLocal) &&
+    input.perfilAcesso === 'LIDER_CELULA' &&
+    targetCelulaIds !== null &&
+    targetCelulaIds.length === 0
+  ) {
+    throw new AppError(
+      400,
+      'Selecione ao menos uma célula/grupo para vincular à liderança.',
+      'VALIDATION_ERROR'
+    );
+  }
+
+  if (targetCelulaIds && targetCelulaIds.length > 0) {
+    const celRes = await pool.query<{ id: string; igreja_id: string }>(
+      `SELECT id, igreja_id FROM celulas WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL`,
+      [targetCelulaIds]
+    );
+    if (celRes.rows.length !== targetCelulaIds.length) {
+      throw new AppError(400, 'Uma ou mais células informadas não foram encontradas.', 'VALIDATION_ERROR');
+    }
+    const crossTenant = celRes.rows.some((c) => c.igreja_id !== before.igreja_id);
+    if (crossTenant) {
+      throw new AppError(
+        403,
+        'Não é permitido vincular liderança a célula de outra igreja.',
+        'CROSS_TENANT_FORBIDDEN'
+      );
+    }
+  }
+
+  if ((isGlobal || isAdminLocal) && input.perfilAcesso && !input.criar_usuario) {
+    await assertCanAssignPerfilAcesso(req, input.perfilAcesso, before.igreja_id);
+  }
+
   const updated = await withTransaction(async (client) => {
     const p = await pessoaRepo.updatePessoaRecord(client, id, payload);
     if (grantAccessEmail && grantAccessPerfil && p) {
@@ -529,9 +600,136 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
         targetIgrejaId: p.igreja_id,
         presbiterioId: req.presbiterioId ?? null,
         perfilAcesso: grantAccessPerfil,
-        celulaId: input.celula_id ?? null,
+        celulaId: input.celula_id ?? targetCelulaIds?.[0] ?? null,
         senhaInicial: input.senha_inicial,
       });
+    }
+    if ((isGlobal || isAdminLocal) && targetCelulaIds !== null) {
+      await client.query(
+        `UPDATE celula_membros
+         SET ativo = FALSE, data_saida = CURRENT_DATE
+         WHERE pessoa_id = $1
+           AND ativo = TRUE
+           AND funcao IN ('LIDER', 'CO_LIDER')
+           AND NOT (celula_id = ANY($2::uuid[]))`,
+        [id, targetCelulaIds]
+      );
+
+      for (const cid of targetCelulaIds) {
+        const existingMember = await client.query<{ id: string }>(
+          `SELECT id FROM celula_membros WHERE celula_id = $1 AND pessoa_id = $2 AND ativo = TRUE LIMIT 1`,
+          [cid, id]
+        );
+        if (existingMember.rows[0]) {
+          await client.query(
+            `UPDATE celula_membros SET funcao = 'LIDER' WHERE id = $1`,
+            [existingMember.rows[0].id]
+          );
+        } else if (before.igreja_id) {
+          await client.query(
+            `INSERT INTO celula_membros (celula_id, pessoa_id, igreja_id, funcao, ativo)
+             VALUES ($1, $2, $3, 'LIDER', TRUE)`,
+            [cid, id, before.igreja_id]
+          );
+        }
+      }
+
+      if (targetCelulaIds.length > 0 && before.igreja_id) {
+        const catLiderRes = await client.query<{ id: string }>(
+          `SELECT id FROM pessoa_categorias
+           WHERE nome = 'Líder' AND deleted_at IS NULL
+             AND (escopo = 'PRESBITERIO' OR igreja_id = $1)
+           LIMIT 1`,
+          [before.igreja_id]
+        );
+        if (catLiderRes.rows[0]) {
+          await client.query(
+            `INSERT INTO pessoa_categoria_vinculos (pessoa_id, categoria_id)
+             VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+            [id, catLiderRes.rows[0].id]
+          );
+        }
+      }
+
+      const userRow = await client.query<{ id: string }>(
+        `SELECT id FROM usuarios WHERE pessoa_id = $1 LIMIT 1`,
+        [id]
+      );
+      const usuarioId = userRow.rows[0]?.id;
+      if (usuarioId && before.igreja_id) {
+        await client.query(
+          `UPDATE usuario_papeis
+           SET ativo = FALSE
+           WHERE usuario_id = $1
+             AND ativo = TRUE
+             AND papel_id = (SELECT id FROM papeis WHERE codigo = 'LIDER_CELULA')
+             AND (celula_id IS NULL OR NOT (celula_id = ANY($2::uuid[])))`,
+          [usuarioId, targetCelulaIds]
+        );
+
+        for (const cid of targetCelulaIds) {
+          const existsRole = await client.query<{ id: string }>(
+            `SELECT id FROM usuario_papeis
+             WHERE usuario_id = $1
+               AND papel_id = (SELECT id FROM papeis WHERE codigo = 'LIDER_CELULA')
+               AND celula_id = $2
+               AND ativo = TRUE
+             LIMIT 1`,
+            [usuarioId, cid]
+          );
+          if (!existsRole.rows[0]) {
+            await client.query(
+              `INSERT INTO usuario_papeis (usuario_id, papel_id, igreja_id, celula_id, ativo)
+               SELECT $1, id, $2, $3, TRUE FROM papeis WHERE codigo = 'LIDER_CELULA'`,
+              [usuarioId, before.igreja_id, cid]
+            );
+          }
+        }
+
+        if (targetCelulaIds.length === 0) {
+          const remainingRoles = await client.query<{ id: string }>(
+            `SELECT id FROM usuario_papeis WHERE usuario_id = $1 AND ativo = TRUE LIMIT 1`,
+            [usuarioId]
+          );
+          if (!remainingRoles.rows[0]) {
+            await client.query(
+              `INSERT INTO usuario_papeis (usuario_id, papel_id, igreja_id, ativo)
+               SELECT $1, id, $2, TRUE FROM papeis WHERE codigo = 'MEMBRO'`,
+              [usuarioId, before.igreja_id]
+            );
+          }
+        }
+      }
+    }
+
+    if ((isGlobal || isAdminLocal) && input.perfilAcesso && !input.criar_usuario) {
+      const userRow = await client.query<{ id: string }>(
+        `SELECT id FROM usuarios WHERE pessoa_id = $1 LIMIT 1`,
+        [id]
+      );
+      const usuarioId = userRow.rows[0]?.id;
+      if (usuarioId && before.igreja_id && input.perfilAcesso !== 'LIDER_CELULA') {
+        const hasRole = await client.query<{ id: string }>(
+          `SELECT id FROM usuario_papeis
+           WHERE usuario_id = $1
+             AND papel_id = (SELECT id FROM papeis WHERE codigo = $2)
+             AND ativo = TRUE
+           LIMIT 1`,
+          [usuarioId, input.perfilAcesso]
+        );
+        if (!hasRole.rows[0]) {
+          await client.query(
+            `INSERT INTO usuario_papeis (usuario_id, papel_id, presbiterio_id, igreja_id, ativo)
+             SELECT $1, id, $2, $3, TRUE FROM papeis WHERE codigo = $4`,
+            [
+              usuarioId,
+              input.perfilAcesso === 'ADMIN_GLOBAL' ? (req.presbiterioId ?? null) : null,
+              input.perfilAcesso === 'ADMIN_GLOBAL' ? null : before.igreja_id,
+              input.perfilAcesso,
+            ]
+          );
+        }
+      }
     }
     if ((isGlobal || isAdminLocal) && input.categoria_ids) {
       await auxRepo.syncPessoaCategorias(client, id, input.categoria_ids);

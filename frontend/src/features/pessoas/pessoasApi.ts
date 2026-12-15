@@ -41,6 +41,9 @@ export interface PessoaItem {
   usuarioEmail?: string | null;
   usuarioAtivo?: boolean | null;
   perfilAcesso?: string | null;
+  perfil_acesso?: string | null;
+  celulas_lideradas?: Array<{ id: string; nome: string; funcao: string }>;
+  celulas_lideradas_ids?: string[];
   categorias?: Array<{
     id: string;
     codigo?: number;

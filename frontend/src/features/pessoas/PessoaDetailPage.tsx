@@ -20,7 +20,10 @@ export function PessoaDetailPage() {
   const canHardDelete =
     contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL' ||
     contextoAtivo?.papel_codigo === 'ADMIN_LOCAL';
-  const canEdit = canHardDelete || usuario?.pessoa_id === id;
+  const canEdit =
+    canHardDelete ||
+    usuario?.pessoa_id === id ||
+    contextoAtivo?.papel_codigo === 'LIDER_CELULA';
   const canTransferCelula =
     canHardDelete || contextoAtivo?.papel_codigo === 'LIDER_CELULA';
 

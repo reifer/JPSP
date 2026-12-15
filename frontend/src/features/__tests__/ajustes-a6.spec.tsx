@@ -86,6 +86,21 @@ describe('T01 — LoginPage: mostrar/ocultar senha', () => {
     const link = screen.getByRole('link', { name: 'Esqueci minha senha' });
     expect(link.getAttribute('href')).toBe('/esqueci-minha-senha');
   });
+
+  it('exibe logo do sistema quando /public/manifest retorna logo_url e usa fallback em erro', async () => {
+    mocks.apiFetch.mockResolvedValueOnce({
+      logo_url: 'https://cdn.exemplo.com/lighthouse.png',
+      name: 'Lighthouse Sistema de Gestão Ministerial',
+    });
+
+    renderWithProviders(<LoginPage />);
+
+    const img = (await screen.findByAltText('Logo Lighthouse')) as HTMLImageElement;
+    expect(img.src).toBe('https://cdn.exemplo.com/lighthouse.png');
+
+    fireEvent.error(img);
+    expect(screen.queryByAltText('Logo Lighthouse')).toBeNull();
+  });
 });
 
 describe('T10 — PessoaFormPage: Igreja bloqueada, Perfil de Acesso e Célula', () => {

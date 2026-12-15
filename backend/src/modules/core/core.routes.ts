@@ -1,9 +1,12 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
+import { z } from 'zod';
 import { authMiddleware } from '../../shared/middlewares/auth.middleware';
 import { roleGuard } from '../../shared/middlewares/role-guard.middleware';
 import { tenantGuard } from '../../shared/middlewares/tenant-guard.middleware';
 import { validateDto } from '../../shared/middlewares/validate-dto.middleware';
 import { asyncHandler } from '../../shared/utils/async-handler';
+import { saveBase64Image } from '../uploads/uploads.routes';
+import * as coreService from './core.service';
 import {
   atribuirDesignacaoController,
   atribuirPapelController,
@@ -36,6 +39,7 @@ import {
 
 export const publicCoreRouter = Router();
 publicCoreRouter.get('/manifest.webmanifest', asyncHandler(getManifestController));
+publicCoreRouter.get('/manifest', asyncHandler(getManifestController));
 
 export const igrejasRouter = Router();
 igrejasRouter.use(authMiddleware, tenantGuard);
@@ -118,4 +122,16 @@ presbiterioRouter.patch(
   roleGuard('ADMIN_GLOBAL'),
   validateDto({ body: updatePresbiterioBrandingSchema }),
   asyncHandler(updatePresbiterioBrandingController)
+);
+presbiterioRouter.post(
+  '/branding/logo',
+  express.json({ limit: '4mb' }),
+  roleGuard('ADMIN_GLOBAL'),
+  validateDto({ body: z.object({ dataUrl: z.string().min(20) }) }),
+  asyncHandler(async (req, res) => {
+    const { dataUrl } = req.body as { dataUrl: string };
+    const saved = saveBase64Image(dataUrl, 'logos');
+    const updated = await coreService.updatePresbiterioBranding(req, { logo_url: saved.url });
+    res.status(200).json({ data: updated });
+  })
 );

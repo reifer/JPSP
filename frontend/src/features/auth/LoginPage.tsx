@@ -1,7 +1,9 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import { apiFetch, resolveAssetUrl } from '../../lib/api-client';
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -11,6 +13,20 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [logoError, setLogoError] = useState(false);
+
+  const { data: manifest } = useQuery({
+    queryKey: ['public', 'manifest'],
+    queryFn: () => apiFetch<{ logo_url?: string | null; name?: string }>('/public/manifest'),
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+
+  const resolvedLogoUrl = resolveAssetUrl(manifest?.logo_url ?? null);
+
+  useEffect(() => {
+    setLogoError(false);
+  }, [resolvedLogoUrl]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -33,9 +49,18 @@ export function LoginPage() {
         className="w-full max-w-md rounded-2xl bg-white p-6 shadow-sm border border-slate-200 space-y-5"
       >
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-white">
-            <ShieldCheck className="h-6 w-6" />
-          </div>
+          {resolvedLogoUrl && !logoError ? (
+            <img
+              src={resolvedLogoUrl}
+              alt="Logo Lighthouse"
+              onError={() => setLogoError(true)}
+              className="h-11 w-11 rounded-xl object-contain bg-white border border-slate-200 p-1 shrink-0"
+            />
+          ) : (
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-white shrink-0">
+              <ShieldCheck className="h-6 w-6" />
+            </div>
+          )}
           <div>
             <h1 className="text-lg font-semibold text-slate-900">Lighthouse Sistema de Gestão Ministerial</h1>
             <p className="text-sm text-slate-500">Acesse com sua conta</p>

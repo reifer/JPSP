@@ -98,9 +98,16 @@ export async function uploadImagem(
   file: File,
   categoria: 'avatars' | 'logos' | 'grupos' = 'avatars'
 ): Promise<{ data: { url: string; mimeType: string; size: number } }> {
-  const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+  const allowedTypes =
+    categoria === 'logos'
+      ? ['image/jpeg', 'image/png', 'image/webp', 'image/svg+xml']
+      : ['image/jpeg', 'image/png', 'image/webp'];
   if (!allowedTypes.includes(file.type)) {
-    throw new Error('Formato inválido. Use apenas imagens JPEG, PNG ou WebP.');
+    throw new Error(
+      categoria === 'logos'
+        ? 'Formato inválido. Use apenas imagens JPEG, PNG, WebP ou SVG.'
+        : 'Formato inválido. Use apenas imagens JPEG, PNG ou WebP.'
+    );
   }
   if (file.size > 2 * 1024 * 1024) {
     throw new Error('A imagem deve ter no máximo 2 MB.');

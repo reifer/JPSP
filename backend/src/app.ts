@@ -60,7 +60,7 @@ app.use(express.json({ limit: '2mb' }));
 
 app.get('/api/v1/health', async (_req, res) => {
   const stealthActive = isStealthGateActive();
-  const serviceName = stealthActive ? 'lighthouse-api' : 'sistema-jovens-psp-api';
+  const serviceName = stealthActive ? 'lighthouse-api' : 'lighthouse-sistema-gestao-ministerial-api';
   try {
     const timestamp = await checkDatabaseConnection();
     res.status(200).json({

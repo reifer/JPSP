@@ -5,13 +5,14 @@ import { withTransaction } from '../../config/database';
 import { env } from '../../config/env';
 import { AppError } from '../../shared/errors/AppError';
 import { recordAuditLog } from '../../shared/middlewares/audit-log.interceptor';
-import { ContextoDisponivel, JwtPayload, PapelCodigo } from '../../shared/types/auth.types';
+import { ContextoDisponivel, DesignacaoTipo, JwtPayload, PapelCodigo } from '../../shared/types/auth.types';
 import {
   findIgrejaBrandingById,
   findUsuarioByEmail,
   findUsuarioById,
   getCelulasLideradas,
   getContextosDisponiveis,
+  getDesignacoesAtivasByPessoa,
   getPresbiterioBrandingDefault,
   updatePasswordAndClearResetFlag,
   updatePasswordWithResetFlag,
@@ -52,14 +53,22 @@ export async function login(input: LoginInput, ipAddress: string | null) {
     throw new AppError(401, 'Credenciais inválidas ou usuário inativo.', 'INVALID_CREDENTIALS');
   }
 
-  const contextos = await getContextosDisponiveis(user.usuario_id);
-  if (contextos.length === 0) {
+  const contextosRaw = await getContextosDisponiveis(user.usuario_id);
+  if (contextosRaw.length === 0) {
     throw new AppError(403, 'Usuário sem papéis ativos vinculados.', 'FORBIDDEN');
   }
 
-  const isGlobalAdmin = contextos.some(
-    (c) => c.papel_codigo === 'ADMIN_GLOBAL' || c.papel_codigo === 'DIRETORIA_PRESBITERIO'
-  );
+  const isGlobalAdmin = contextosRaw.some((c) => c.papel_codigo === 'ADMIN_GLOBAL');
+  const designacoesPessoa = isGlobalAdmin ? [] : await getDesignacoesAtivasByPessoa(user.pessoa_id);
+  const contextos = contextosRaw.map((c) => ({
+    ...c,
+    designacoes:
+      c.modo === 'LOCAL' && c.igreja_id
+        ? designacoesPessoa
+            .filter((d) => d.igreja_id === c.igreja_id)
+            .map((d) => d.tipo_designacao)
+        : [],
+  }));
 
   const jwtPayload: JwtPayload = {
     sub: user.usuario_id,
@@ -126,10 +135,18 @@ export async function refresh(refreshToken: string | undefined) {
     throw new AppError(401, 'Usuário inativo ou não encontrado.', 'UNAUTHORIZED');
   }
 
-  const contextos = await getContextosDisponiveis(user.usuario_id);
-  const isGlobalAdmin = contextos.some(
-    (c) => c.papel_codigo === 'ADMIN_GLOBAL' || c.papel_codigo === 'DIRETORIA_PRESBITERIO'
-  );
+  const contextosRaw = await getContextosDisponiveis(user.usuario_id);
+  const isGlobalAdmin = contextosRaw.some((c) => c.papel_codigo === 'ADMIN_GLOBAL');
+  const designacoesPessoa = isGlobalAdmin ? [] : await getDesignacoesAtivasByPessoa(user.pessoa_id);
+  const contextos = contextosRaw.map((c) => ({
+    ...c,
+    designacoes:
+      c.modo === 'LOCAL' && c.igreja_id
+        ? designacoesPessoa
+            .filter((d) => d.igreja_id === c.igreja_id)
+            .map((d) => d.tipo_designacao)
+        : [],
+  }));
 
   const accessToken = signAccessToken({
     sub: user.usuario_id,
@@ -186,7 +203,8 @@ export async function getMe(
     modo: 'PRESBITERIO' | 'LOCAL';
     presbiterio_id: string | null;
     igreja_id: string | null;
-    active_roles: PapelCodigo[];
+    active_roles: (PapelCodigo | string)[];
+    active_designacoes: DesignacaoTipo[];
     allowed_celula_ids: string[];
   }
 ) {
@@ -231,6 +249,7 @@ export async function getMe(
       presbiterio_id: context.presbiterio_id,
       igreja_id: context.igreja_id,
       papeis_ativos: context.active_roles,
+      designacoes: context.active_designacoes,
       allowed_celula_ids: context.allowed_celula_ids,
       igreja: igrejaAtiva,
     },
@@ -244,9 +263,7 @@ export async function switchContext(
   ipAddress: string | null
 ) {
   const contextos = await getContextosDisponiveis(usuarioId);
-  const isGlobal = contextos.some(
-    (c) => c.papel_codigo === 'ADMIN_GLOBAL' || c.papel_codigo === 'DIRETORIA_PRESBITERIO'
-  );
+  const isGlobal = contextos.some((c) => c.papel_codigo === 'ADMIN_GLOBAL');
 
   if (input.modo === 'PRESBITERIO') {
     if (!isGlobal) {
@@ -269,6 +286,7 @@ export async function switchContext(
       presbiterio_id: globalCtx.presbiterio_id,
       igreja_id: null,
       papel_codigo: globalCtx.papel_codigo,
+      designacoes: [] as DesignacaoTipo[],
       igreja: null,
     };
   }
@@ -310,11 +328,18 @@ export async function switchContext(
     ip_address: ipAddress,
   });
 
+  const user = await findUsuarioById(usuarioId);
+  const designacoes =
+    !isGlobal && user
+      ? (await getDesignacoesAtivasByPessoa(user.pessoa_id, igreja.id)).map((d) => d.tipo_designacao)
+      : ([] as DesignacaoTipo[]);
+
   return {
     modo: 'LOCAL' as const,
     presbiterio_id: isGlobal ? igreja.presbiterio_id : null,
     igreja_id: igreja.id,
     papel_codigo: papelCodigo,
+    designacoes,
     celula_id: matchedCtx?.celula_id ?? null,
     celula_nome: matchedCtx?.celula_nome ?? null,
     igreja,

@@ -3,6 +3,7 @@ import { AppError } from '../../shared/errors/AppError';
 import { recordAuditLog } from '../../shared/middlewares/audit-log.interceptor';
 import * as coreRepo from './core.repository';
 import {
+  AtribuirDesignacaoInput,
   AtribuirPapelInput,
   AuditLogsQuery,
   CreateIgrejaInput,
@@ -14,11 +15,11 @@ export async function getManifest(igrejaSlug?: string) {
   const igreja = igrejaSlug ? await coreRepo.findIgrejaBySlug(igrejaSlug) : null;
 
   return {
-    name: igreja ? igreja.nome_juventude : 'Sistema Jovens PSP',
-    short_name: igreja ? igreja.nome_juventude.slice(0, 18) : 'Jovens PSP',
+    name: igreja ? igreja.nome_juventude : 'Lighthouse Sistema de Gestão Ministerial',
+    short_name: igreja ? igreja.nome_juventude.slice(0, 18) : 'Lighthouse',
     description: igreja
-      ? `${igreja.nome_igreja} — Juventude do Presbitério`
-      : 'Gestão Integrada da Juventude do Presbitério',
+      ? `${igreja.nome_igreja} — Lighthouse Sistema de Gestão Ministerial`
+      : 'Lighthouse Sistema de Gestão Ministerial',
     theme_color: igreja?.cor_primaria ?? '#1E3A8A',
     background_color: '#F8FAFC',
     display: 'standalone',
@@ -39,9 +40,7 @@ export async function getManifest(igrejaSlug?: string) {
 }
 
 export async function listIgrejas(req: Request) {
-  const isGlobal =
-    req.activeRoles?.includes('ADMIN_GLOBAL') ||
-    req.activeRoles?.includes('DIRETORIA_PRESBITERIO');
+  const isGlobal = req.activeRoles?.includes('ADMIN_GLOBAL');
 
   const ativoParam =
     req.query.ativo === 'true' ? true : req.query.ativo === 'false' ? false : undefined;
@@ -61,9 +60,7 @@ export async function listIgrejas(req: Request) {
 }
 
 export async function getIgrejaById(req: Request, id: string) {
-  const isGlobal =
-    req.activeRoles?.includes('ADMIN_GLOBAL') ||
-    req.activeRoles?.includes('DIRETORIA_PRESBITERIO');
+  const isGlobal = req.activeRoles?.includes('ADMIN_GLOBAL');
 
   if (!isGlobal) {
     const allowedIds = (req.papeisAtivos ?? [])
@@ -149,6 +146,75 @@ export async function deleteIgreja(req: Request, id: string) {
   });
 
   return deleted;
+}
+
+export async function listDesignacoesByIgreja(req: Request, igrejaId: string) {
+  const isGlobal = req.activeRoles?.includes('ADMIN_GLOBAL');
+  if (!isGlobal && req.tenantIgrejaId !== igrejaId) {
+    throw new AppError(403, 'Acesso negado às designações de outra igreja.', 'FORBIDDEN_TENANT');
+  }
+  return coreRepo.listDesignacoesByIgreja(igrejaId);
+}
+
+export async function atribuirDesignacao(
+  req: Request,
+  igrejaId: string,
+  input: AtribuirDesignacaoInput
+) {
+  if (req.tenantIgrejaId !== igrejaId) {
+    throw new AppError(403, 'Acesso negado para designar em outra igreja.', 'FORBIDDEN_TENANT');
+  }
+
+  const pessoa = await coreRepo.findPessoaAtivaNaIgreja(input.pessoa_id, igrejaId);
+  if (!pessoa) {
+    throw new AppError(
+      400,
+      'A pessoa informada deve ser um membro ativo pertencente à mesma igreja.',
+      'INVALID_DESIGNACAO_TARGET'
+    );
+  }
+
+  const created = await coreRepo.atribuirDesignacao(igrejaId, req.user!.id, input);
+  await recordAuditLog({
+    usuario_id: req.user!.id,
+    presbiterio_id: req.presbiterioId ?? null,
+    igreja_id: igrejaId,
+    entidade: 'igreja_designacoes',
+    entidade_id: created.id as string,
+    acao: 'CREATE',
+    dados_novos: created,
+    ip_address: req.ip ?? null,
+  });
+
+  return created;
+}
+
+export async function revogarDesignacao(
+  req: Request,
+  igrejaId: string,
+  designacaoId: string
+) {
+  if (req.tenantIgrejaId !== igrejaId) {
+    throw new AppError(403, 'Acesso negado para revogar designação em outra igreja.', 'FORBIDDEN_TENANT');
+  }
+
+  const revoked = await coreRepo.revogarDesignacao(igrejaId, designacaoId);
+  if (!revoked) {
+    throw new AppError(404, 'Designação ativa não encontrada.', 'NOT_FOUND');
+  }
+
+  await recordAuditLog({
+    usuario_id: req.user!.id,
+    presbiterio_id: req.presbiterioId ?? null,
+    igreja_id: igrejaId,
+    entidade: 'igreja_designacoes',
+    entidade_id: designacaoId,
+    acao: 'REVOKE',
+    dados_anteriores: revoked,
+    ip_address: req.ip ?? null,
+  });
+
+  return revoked;
 }
 
 export async function listPapeisByIgreja(req: Request, igrejaId: string) {

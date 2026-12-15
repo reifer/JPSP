@@ -24,7 +24,7 @@ export class ResendEmailService implements EmailService {
     const bodyText = [
       `Olá, ${params.nomeCompleto},`,
       '',
-      'Recebemos uma solicitação de recuperação de acesso para a sua conta no Sistema Jovens PSP.',
+      'Recebemos uma solicitação de recuperação de acesso para a sua conta no Lighthouse Sistema de Gestão Ministerial.',
       '',
       'Use a senha provisória abaixo para entrar no aplicativo:',
       '',
@@ -40,7 +40,7 @@ export class ResendEmailService implements EmailService {
     const { data, error } = await this.client.emails.send({
       from: env.RESEND_FROM_EMAIL,
       to: params.to,
-      subject: 'Sua senha provisória de acesso — Sistema Jovens PSP',
+      subject: 'Sua senha provisória de acesso — Lighthouse Sistema de Gestão Ministerial',
       text: bodyText,
     });
 

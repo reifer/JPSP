@@ -81,12 +81,12 @@ No modelo anterior, o sistema operava com 7 papéis (`ADMIN_GLOBAL`, `DIRETORIA_
 - [x] **Tarefa 1.4** (`Status: Concluído`) `[RBAC]`: Executar `npm run db:migrate` em `dev` validando a integridade das tabelas e constraints.
 
 ### Fase 2 — Core Backend: Tipos, Guards, Auth, Designações e Textos Core
-- **Status:** `Pendente`
-- [ ] **Tarefa 2.1** (`Status: Pendente`) `[RBAC]`: Atualizar `backend/src/shared/types/auth.types.ts` removendo os 3 papéis extintos de `PapelCodigo` e adicionando `DesignacaoTipo = 'FINANCEIRO' | 'ESTUDOS'` e `req.activeDesignacoes`.
-- [ ] **Tarefa 2.2** (`Status: Pendente`) `[RBAC]`: Atualizar `backend/src/shared/middlewares/tenant-guard.middleware.ts` e `role-guard.middleware.ts` para carregar `igreja_designacoes` ativas em `req.activeDesignacoes`, remover referências a `DIRETORIA_PRESBITERIO` e criar `roleOrDesignacaoGuard`.
-- [ ] **Tarefa 2.3** (`Status: Pendente`) `[RBAC]`: Atualizar `backend/src/modules/auth/auth.schemas.ts` e `auth.service.ts` removendo os papéis extintos e retornando `designacoes` nos payloads de `/auth/login`, `/auth/refresh`, `/auth/me` e `/auth/switch-context`.
-- [ ] **Tarefa 2.4** (`Status: Pendente`) `[RBAC + Marca]`: Atualizar `backend/src/modules/core/core.schemas.ts`, `core.service.ts` e `core.routes.ts` com endpoints `GET/POST/DELETE /api/v1/igrejas/:igrejaId/designacoes` (com `audit_logs` e leitura pelo `ADMIN_GLOBAL`) e fallback textual `Lighthouse Sistema de Gestão Ministerial`.
-- [ ] **Tarefa 2.5** (`Status: Pendente`) `[Marca]`: Atualizar textos seguros de marca em `backend/src/modules/auth/resend-email.service.ts`, `backend/src/config/env.ts` (fallback de `RESEND_FROM_EMAIL`) e `backend/src/app.ts` (`service` no healthcheck quando Stealth Gate estiver desligado), validando `npm run typecheck`.
+- **Status:** `Concluído`
+- [x] **Tarefa 2.1** (`Status: Concluído`) `[RBAC]`: Atualizar `backend/src/shared/types/auth.types.ts` removendo os 3 papéis extintos de `PapelCodigo` e adicionando `DesignacaoTipo = 'FINANCEIRO' | 'ESTUDOS'` e `req.activeDesignacoes`.
+- [x] **Tarefa 2.2** (`Status: Concluído`) `[RBAC]`: Atualizar `backend/src/shared/middlewares/tenant-guard.middleware.ts` e `role-guard.middleware.ts` para carregar `igreja_designacoes` ativas em `req.activeDesignacoes`, remover referências a `DIRETORIA_PRESBITERIO` e criar `roleOrDesignacaoGuard`.
+- [x] **Tarefa 2.3** (`Status: Concluído`) `[RBAC]`: Atualizar `backend/src/modules/auth/auth.schemas.ts` e `auth.service.ts` removendo os papéis extintos e retornando `designacoes` nos payloads de `/auth/login`, `/auth/refresh`, `/auth/me` e `/auth/switch-context`.
+- [x] **Tarefa 2.4** (`Status: Concluído`) `[RBAC + Marca]`: Atualizar `backend/src/modules/core/core.schemas.ts`, `core.service.ts` e `core.routes.ts` com endpoints `GET/POST/DELETE /api/v1/igrejas/:igrejaId/designacoes` (com `audit_logs` e leitura pelo `ADMIN_GLOBAL`) e fallback textual `Lighthouse Sistema de Gestão Ministerial`.
+- [x] **Tarefa 2.5** (`Status: Concluído`) `[Marca]`: Atualizar textos seguros de marca em `backend/src/modules/auth/resend-email.service.ts`, `backend/src/config/env.ts` (fallback de `RESEND_FROM_EMAIL`) e `backend/src/app.ts` (`service` no healthcheck quando Stealth Gate estiver desligado), validando `npm run typecheck`.
 
 ### Fase 3 — Módulo Pessoas: Autoedição Universal (Exceto Grupo) e Hierarquia RBAC
 - **Status:** `Pendente`
@@ -124,7 +124,7 @@ No modelo anterior, o sistema operava com 7 papéis (`ADMIN_GLOBAL`, `DIRETORIA_
 | :--- | :--- | :--- |
 | **Fase 0** | Alinhamento Documental (Pré-Código) | `Concluído` |
 | **Fase 1** | Banco de Dados, Migration `018` e Seed | `Concluído` |
-| **Fase 2** | Core Backend, Guards, Designações e Textos Core | `Pendente` |
+| **Fase 2** | Core Backend, Guards, Designações e Textos Core | `Concluído` |
 | **Fase 3** | Módulo Pessoas (Autoedição + Hierarquia RBAC) | `Pendente` |
 | **Fase 4** | Demais Módulos Backend | `Pendente` |
 | **Fase 5** | Frontend (Contexto, Marca, UI de Designações e Autoedição) | `Pendente` |

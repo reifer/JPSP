@@ -48,13 +48,7 @@ export const updateIgrejaSchema = z.preprocess(
 export const atribuirPapelSchema = z
   .object({
     usuario_id: z.string().uuid(),
-    papel_codigo: z.enum([
-      'ADMIN_LOCAL',
-      'TESOUREIRO_LOCAL',
-      'LIDER_CELULA',
-      'PROFESSOR_ENSINO',
-      'MEMBRO',
-    ]),
+    papel_codigo: z.enum(['ADMIN_LOCAL', 'LIDER_CELULA', 'MEMBRO']),
     celula_id: z.string().uuid().optional().nullable(),
   })
   .refine((data) => data.papel_codigo !== 'LIDER_CELULA' || Boolean(data.celula_id), {
@@ -72,6 +66,16 @@ export const igrejaPapeisParamsSchema = z.object({
 export const revogarPapelParamsSchema = z.object({
   igrejaId: z.string().uuid(),
   usuarioPapelId: z.string().uuid(),
+});
+
+export const atribuirDesignacaoSchema = z.object({
+  pessoa_id: z.string().uuid(),
+  tipo_designacao: z.enum(['FINANCEIRO', 'ESTUDOS']),
+});
+
+export const revogarDesignacaoParamsSchema = z.object({
+  igrejaId: z.string().uuid(),
+  designacaoId: z.string().uuid(),
 });
 
 export const auditLogsQuerySchema = z.object({
@@ -102,4 +106,5 @@ export type CreateIgrejaInput = z.infer<typeof createIgrejaSchema>;
 export type UpdateIgrejaInput = z.infer<typeof updateIgrejaSchema>;
 export type UpdatePresbiterioBrandingInput = z.infer<typeof updatePresbiterioBrandingSchema>;
 export type AtribuirPapelInput = z.infer<typeof atribuirPapelSchema>;
+export type AtribuirDesignacaoInput = z.infer<typeof atribuirDesignacaoSchema>;
 export type AuditLogsQuery = z.infer<typeof auditLogsQuerySchema>;

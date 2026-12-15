@@ -1,6 +1,6 @@
 import { PoolClient } from 'pg';
 import { pool } from '../../config/database';
-import { ContextoDisponivel, PapelCodigo } from '../../shared/types/auth.types';
+import { ContextoDisponivel, DesignacaoTipo, PapelCodigo } from '../../shared/types/auth.types';
 
 export interface UsuarioAuthRow {
   usuario_id: string;
@@ -234,5 +234,25 @@ export async function getCelulasLideradas(usuarioId: string): Promise<
      ORDER BY c.nome ASC`,
     [usuarioId]
   );
+  return result.rows;
+}
+
+export async function getDesignacoesAtivasByPessoa(
+  pessoaId: string,
+  igrejaId?: string | null
+): Promise<Array<{ igreja_id: string; tipo_designacao: DesignacaoTipo }>> {
+  const result = igrejaId
+    ? await pool.query<{ igreja_id: string; tipo_designacao: DesignacaoTipo }>(
+        `SELECT igreja_id, tipo_designacao
+         FROM igreja_designacoes
+         WHERE pessoa_id = $1 AND igreja_id = $2 AND ativo = TRUE`,
+        [pessoaId, igrejaId]
+      )
+    : await pool.query<{ igreja_id: string; tipo_designacao: DesignacaoTipo }>(
+        `SELECT igreja_id, tipo_designacao
+         FROM igreja_designacoes
+         WHERE pessoa_id = $1 AND ativo = TRUE`,
+        [pessoaId]
+      );
   return result.rows;
 }

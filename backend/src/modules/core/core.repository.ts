@@ -1,5 +1,6 @@
 import { pool } from '../../config/database';
 import {
+  AtribuirDesignacaoInput,
   AtribuirPapelInput,
   AuditLogsQuery,
   CreateIgrejaInput,
@@ -310,4 +311,63 @@ export async function listAuditLogs(
   );
 
   return res.rows;
+}
+
+export async function listDesignacoesByIgreja(igrejaId: string) {
+  const res = await pool.query(
+    `SELECT
+       d.id,
+       d.igreja_id,
+       d.pessoa_id,
+       d.tipo_designacao,
+       d.ativo,
+       d.atribuido_em,
+       p.nome_completo,
+       p.email,
+       p.foto_url
+     FROM igreja_designacoes d
+     INNER JOIN pessoas p ON p.id = d.pessoa_id
+     WHERE d.igreja_id = $1 AND d.ativo = TRUE AND p.deleted_at IS NULL
+     ORDER BY d.tipo_designacao ASC, p.nome_completo ASC`,
+    [igrejaId]
+  );
+  return res.rows;
+}
+
+export async function findPessoaAtivaNaIgreja(pessoaId: string, igrejaId: string) {
+  const res = await pool.query<{ id: string; nome_completo: string }>(
+    `SELECT id, nome_completo
+     FROM pessoas
+     WHERE id = $1 AND igreja_id = $2 AND status = 'ATIVO' AND deleted_at IS NULL
+     LIMIT 1`,
+    [pessoaId, igrejaId]
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function atribuirDesignacao(
+  igrejaId: string,
+  atribuidoPorUsuarioId: string,
+  input: AtribuirDesignacaoInput
+) {
+  const res = await pool.query(
+    `INSERT INTO igreja_designacoes (igreja_id, pessoa_id, tipo_designacao, ativo, atribuido_por_usuario_id)
+     VALUES ($1, $2, $3, TRUE, $4)
+     ON CONFLICT (igreja_id, pessoa_id, tipo_designacao) WHERE ativo = TRUE
+     DO UPDATE SET atribuido_por_usuario_id = EXCLUDED.atribuido_por_usuario_id
+     RETURNING id, igreja_id, pessoa_id, tipo_designacao, ativo, atribuido_em`,
+    [igrejaId, input.pessoa_id, input.tipo_designacao, atribuidoPorUsuarioId]
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function revogarDesignacao(igrejaId: string, designacaoId: string) {
+  const res = await pool.query(
+    `UPDATE igreja_designacoes
+     SET ativo = FALSE, revogado_em = NOW()
+     WHERE id = $1 AND igreja_id = $2 AND ativo = TRUE
+     RETURNING id, igreja_id, pessoa_id, tipo_designacao, ativo, revogado_em`,
+    [designacaoId, igrejaId]
+  );
+  return res.rows[0] ?? null;
 }

@@ -9,15 +9,7 @@ export const switchContextSchema = z.object({
   modo: z.enum(['PRESBITERIO', 'LOCAL']),
   igreja_id: z.string().uuid().nullable().optional(),
   papel_codigo: z
-    .enum([
-      'ADMIN_GLOBAL',
-      'DIRETORIA_PRESBITERIO',
-      'ADMIN_LOCAL',
-      'TESOUREIRO_LOCAL',
-      'LIDER_CELULA',
-      'PROFESSOR_ENSINO',
-      'MEMBRO',
-    ])
+    .enum(['ADMIN_GLOBAL', 'ADMIN_LOCAL', 'LIDER_CELULA', 'MEMBRO'])
     .optional(),
 });
 

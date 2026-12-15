@@ -1,11 +1,10 @@
 export type PapelCodigo =
   | 'ADMIN_GLOBAL'
-  | 'DIRETORIA_PRESBITERIO'
   | 'ADMIN_LOCAL'
-  | 'TESOUREIRO_LOCAL'
   | 'LIDER_CELULA'
-  | 'PROFESSOR_ENSINO'
   | 'MEMBRO';
+
+export type DesignacaoTipo = 'FINANCEIRO' | 'ESTUDOS';
 
 export type CategoriaPadraoPessoa = 'PASTOR' | 'LIDER' | 'MEMBRO';
 
@@ -53,6 +52,7 @@ export interface ContextoDisponivel {
   cor_primaria: string | null;
   celula_id: string | null;
   celula_nome: string | null;
+  designacoes?: DesignacaoTipo[];
 }
 
 declare global {
@@ -69,7 +69,9 @@ declare global {
       tenantIgrejaId?: string | null;
       requestedIgrejaId?: string | null;
       allowedCelulaIds?: string[];
-      activeRoles?: PapelCodigo[];
+      // TODO(Fase 4): estreitar para PapelCodigo[] após limpeza dos módulos
+      activeRoles?: (PapelCodigo | string)[];
+      activeDesignacoes?: DesignacaoTipo[];
     }
   }
 }

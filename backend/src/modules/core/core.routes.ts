@@ -5,6 +5,7 @@ import { tenantGuard } from '../../shared/middlewares/tenant-guard.middleware';
 import { validateDto } from '../../shared/middlewares/validate-dto.middleware';
 import { asyncHandler } from '../../shared/utils/async-handler';
 import {
+  atribuirDesignacaoController,
   atribuirPapelController,
   createIgrejaController,
   deleteIgrejaController,
@@ -12,17 +13,21 @@ import {
   getManifestController,
   getPresbiterioBrandingController,
   listAuditLogsController,
+  listDesignacoesController,
   listIgrejasController,
   listPapeisController,
+  revogarDesignacaoController,
   revogarPapelController,
   updateIgrejaController,
   updatePresbiterioBrandingController,
 } from './core.controller';
 import {
+  atribuirDesignacaoSchema,
   atribuirPapelSchema,
   auditLogsQuerySchema,
   createIgrejaSchema,
   igrejaPapeisParamsSchema,
+  revogarDesignacaoParamsSchema,
   revogarPapelParamsSchema,
   updateIgrejaSchema,
   updatePresbiterioBrandingSchema,
@@ -76,6 +81,24 @@ igrejasRouter.delete(
   roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
   validateDto({ params: revogarPapelParamsSchema }),
   asyncHandler(revogarPapelController)
+);
+igrejasRouter.get(
+  '/:igrejaId/designacoes',
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
+  validateDto({ params: igrejaPapeisParamsSchema }),
+  asyncHandler(listDesignacoesController)
+);
+igrejasRouter.post(
+  '/:igrejaId/designacoes',
+  roleGuard('ADMIN_LOCAL'),
+  validateDto({ params: igrejaPapeisParamsSchema, body: atribuirDesignacaoSchema }),
+  asyncHandler(atribuirDesignacaoController)
+);
+igrejasRouter.delete(
+  '/:igrejaId/designacoes/:designacaoId',
+  roleGuard('ADMIN_LOCAL'),
+  validateDto({ params: revogarDesignacaoParamsSchema }),
+  asyncHandler(revogarDesignacaoController)
 );
 
 export const auditLogsRouter = Router();

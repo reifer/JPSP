@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import * as coreService from './core.service';
 import {
+  AtribuirDesignacaoInput,
   AtribuirPapelInput,
   AuditLogsQuery,
   CreateIgrejaInput,
@@ -63,6 +64,29 @@ export async function revogarPapelController(req: Request, res: Response): Promi
     req,
     String(req.params.igrejaId),
     String(req.params.usuarioPapelId)
+  );
+  res.status(200).json({ data: revoked });
+}
+
+export async function listDesignacoesController(req: Request, res: Response): Promise<void> {
+  const data = await coreService.listDesignacoesByIgreja(req, String(req.params.igrejaId));
+  res.status(200).json({ data });
+}
+
+export async function atribuirDesignacaoController(req: Request, res: Response): Promise<void> {
+  const created = await coreService.atribuirDesignacao(
+    req,
+    String(req.params.igrejaId),
+    req.body as AtribuirDesignacaoInput
+  );
+  res.status(201).json({ data: created });
+}
+
+export async function revogarDesignacaoController(req: Request, res: Response): Promise<void> {
+  const revoked = await coreService.revogarDesignacao(
+    req,
+    String(req.params.igrejaId),
+    String(req.params.designacaoId)
   );
   res.status(200).json({ data: revoked });
 }

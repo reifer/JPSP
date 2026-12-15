@@ -95,7 +95,7 @@ export const env = {
   ...parsed.data,
   RESEND_API_KEY: parsed.data.RESEND_API_KEY || 're_test_mock_key',
   RESEND_FROM_EMAIL:
-    parsed.data.RESEND_FROM_EMAIL || 'Sistema Jovens PSP <no-reply@jovenspsp.org.br>',
+    parsed.data.RESEND_FROM_EMAIL || 'Lighthouse Sistema de Gestão Ministerial <no-reply@jovenspsp.org.br>',
   APP_WEB_URL: parsed.data.APP_WEB_URL || 'http://localhost:5173',
   SEED_ADMIN_EMAIL: parsed.data.SEED_ADMIN_EMAIL || 'admin.test@jovenspsp.org.br',
   STEALTH_GATE_ENABLED: parsed.data.NODE_ENV === 'test' ? false : parsed.data.STEALTH_GATE_ENABLED,

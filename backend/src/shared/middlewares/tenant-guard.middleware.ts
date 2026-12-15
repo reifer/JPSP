@@ -2,7 +2,7 @@ import { NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
 import { pool } from '../../config/database';
 import { AppError } from '../errors/AppError';
-import { ContextModo, PapelCodigo, UsuarioPapelAtivo } from '../types/auth.types';
+import { ContextModo, DesignacaoTipo, PapelCodigo, UsuarioPapelAtivo } from '../types/auth.types';
 
 const uuidSchema = z.string().uuid();
 
@@ -60,9 +60,7 @@ export async function tenantGuard(req: Request, _res: Response, next: NextFuncti
       throw new AppError(400, 'Cabeçalho X-Context-Modo inválido.', 'INVALID_CONTEXT');
     }
 
-    const globalRoles = papeisAtivos.filter(
-      (p) => p.papel_codigo === 'ADMIN_GLOBAL' || p.papel_codigo === 'DIRETORIA_PRESBITERIO'
-    );
+    const globalRoles = papeisAtivos.filter((p) => p.papel_codigo === 'ADMIN_GLOBAL');
     const hasGlobalRole = globalRoles.length > 0;
 
     if (hasGlobalRole) {
@@ -88,6 +86,7 @@ export async function tenantGuard(req: Request, _res: Response, next: NextFuncti
         req.presbiterioId = igreja.presbiterio_id;
         req.allowedCelulaIds = [];
         req.activeRoles = Array.from(new Set(globalRoles.map((r) => r.papel_codigo)));
+        req.activeDesignacoes = [];
         next();
         return;
       }
@@ -97,6 +96,7 @@ export async function tenantGuard(req: Request, _res: Response, next: NextFuncti
       req.presbiterioId = globalRoles[0]?.presbiterio_id ?? null;
       req.allowedCelulaIds = [];
       req.activeRoles = Array.from(new Set(globalRoles.map((r) => r.papel_codigo)));
+      req.activeDesignacoes = [];
       next();
       return;
     }
@@ -162,11 +162,20 @@ export async function tenantGuard(req: Request, _res: Response, next: NextFuncti
       allowedCelulaIds = Array.from(new Set([...celulasFromRoles, ...celulasFromMembers]));
     }
 
+    const designacoesRes = await pool.query<{ tipo_designacao: DesignacaoTipo }>(
+      `SELECT tipo_designacao
+       FROM igreja_designacoes
+       WHERE pessoa_id = $1 AND igreja_id = $2 AND ativo = TRUE`,
+      [req.user.pessoa_id, selectedIgrejaId]
+    );
+    const activeDesignacoes = designacoesRes.rows.map((r) => r.tipo_designacao);
+
     req.contextModo = 'LOCAL';
     req.tenantIgrejaId = selectedIgrejaId;
     req.presbiterioId = null;
     req.allowedCelulaIds = allowedCelulaIds;
     req.activeRoles = activeRoles;
+    req.activeDesignacoes = activeDesignacoes;
     next();
   } catch (error) {
     next(error);

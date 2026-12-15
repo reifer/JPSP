@@ -68,6 +68,7 @@ export async function meController(req: Request, res: Response): Promise<void> {
     presbiterio_id: req.presbiterioId ?? null,
     igreja_id: req.tenantIgrejaId ?? null,
     active_roles: req.activeRoles ?? [],
+    active_designacoes: req.activeDesignacoes ?? [],
     allowed_celula_ids: req.allowedCelulaIds ?? [],
   });
   res.status(200).json(result);

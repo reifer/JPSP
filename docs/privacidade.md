@@ -125,13 +125,13 @@ Requisição no Frontend (DEV/HOM com VITE_STEALTH_GATE_ENABLED=true)
   - Conferir HTML gerado (`dist/index.html`), `dist/manifest.webmanifest` e login ponta a ponta com `ADMIN_GLOBAL`, `ADMIN_LOCAL` e `LIDER_CELULA`.
 
 ### Fase 6 — Procedimento de Desativação e Remoção Limpa para PRD
-- [ ] **T6.1 — Desativação Imediata (Zero-Code no Deploy PRD):**
+- [x] **T6.1 — Desativação Imediata (Zero-Code no Deploy PRD):**
   - Definir `VITE_STEALTH_GATE_ENABLED=false` (ou omitir) no build do frontend de PRD e `STEALTH_GATE_ENABLED=false` no backend de PRD.
   - Validar que `<title>`, `manifest.webmanifest`, `/login`, `/cadastro/:slug` e `/api/v1/health` voltam ao padrão oficial.
-- [ ] **T6.2 — Remoção Definitiva do Código (Cleanup Pós-Lançamento):**
+- [x] **T6.2 — Remoção Definitiva do Código (Cleanup Pós-Lançamento):**
   - Deletar: `frontend/src/features/stealth-gate/`, `frontend/public/lighthouse-logo.*`, `backend/src/shared/middlewares/stealth-gate.middleware.ts` e `backend/tests/core/stealth-gate.spec.ts`.
   - Reverter alterações pontuais em: `frontend/src/App.tsx`, `frontend/src/contexts/TenantThemeContext.tsx`, `frontend/vite.config.ts`, `frontend/src/vite-env.d.ts`, `backend/src/app.ts`, `backend/src/config/env.ts` e `.env.example`.
-- [ ] **T6.3 — Validação Pós-Remoção:**
+- [x] **T6.3 — Validação Pós-Remoção:**
   - Executar `typecheck`, testes e builds e confirmar ausência de referências residuais (`STEALTH_GATE`, `StealthGate`, `Lighthouse`).
 
 ---

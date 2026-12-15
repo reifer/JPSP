@@ -21,11 +21,6 @@ import { ensinoRouter } from './modules/ensino/ensino.routes';
 import { financeiroRouter } from './modules/financeiro/routes/financeiro.routes';
 import { dashboardRouter } from './modules/dashboard/routes/dashboard.routes';
 import { getUploadsRootDir, uploadsRouter } from './modules/uploads/uploads.routes';
-import {
-  isStealthGateActive,
-  stealthGatePublicBlockMiddleware,
-  stealthGateRobotsHeaderMiddleware,
-} from './shared/middlewares/stealth-gate.middleware';
 
 export const app = express();
 
@@ -41,7 +36,6 @@ app.use(
     referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   })
 );
-app.use(stealthGateRobotsHeaderMiddleware);
 app.use(
   cors({
     origin: (origin, callback) => {
@@ -59,26 +53,20 @@ app.use('/api/v1/uploads', uploadsRouter);
 app.use(express.json({ limit: '2mb' }));
 
 app.get('/api/v1/health', async (_req, res) => {
-  const stealthActive = isStealthGateActive();
-  const serviceName = stealthActive ? 'lighthouse-api' : 'lighthouse-sistema-gestao-ministerial-api';
   try {
     const timestamp = await checkDatabaseConnection();
     res.status(200).json({
       status: 'ok',
-      service: serviceName,
+      service: 'lighthouse-sistema-gestao-ministerial-api',
       database: 'connected',
       timestamp,
     });
   } catch (error) {
     res.status(503).json({
       status: 'error',
-      service: serviceName,
+      service: 'lighthouse-sistema-gestao-ministerial-api',
       database: 'disconnected',
-      message: stealthActive
-        ? 'Service unavailable'
-        : error instanceof Error
-          ? error.message
-          : 'Database unavailable',
+      message: error instanceof Error ? error.message : 'Database unavailable',
     });
   }
 });
@@ -94,7 +82,6 @@ app.use(
   express.static(uploadsRoot, { maxAge: '7d' })
 );
 
-app.use('/api/v1/public', stealthGatePublicBlockMiddleware);
 app.use('/api/v1/public', publicCoreRouter);
 app.use('/api/v1/public', publicPessoasRouter);
 app.use('/api/v1/public', publicAgendaRouter);

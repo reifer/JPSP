@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { apiFetch } from '../../lib/api-client';
+import { formatDateOnlyPtBr } from '../../lib/formatDate';
 import { enqueueChamadaOffline } from '../../lib/offline-celula-db';
 import { dashboardApi, PeriodoDashboard } from './dashboardApi';
 
@@ -158,9 +159,13 @@ export function DashboardCelulaPage() {
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={d?.historico_reunioes ?? []}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="data_reuniao" fontSize={11} />
+              <XAxis
+                dataKey="data_reuniao"
+                tickFormatter={(v) => formatDateOnlyPtBr(String(v))}
+                fontSize={11}
+              />
               <YAxis fontSize={11} />
-              <Tooltip />
+              <Tooltip labelFormatter={(label) => formatDateOnlyPtBr(String(label))} />
               <Bar dataKey="presentes" name="Presentes" stackId="a" fill="#1E3A8A" />
               <Bar dataKey="visitantes" name="Visitantes" stackId="a" fill="#10B981" />
             </BarChart>

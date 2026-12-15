@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CelulaDetailPage } from '../grupos/CelulaDetailPage';
 import { CelulaChamadaDrawer } from '../grupos/CelulaChamadaDrawer';
+import { formatDateOnlyPtBr } from '../../lib/formatDate';
 
 const mocks = vi.hoisted(() => ({
   apiFetch: vi.fn(),
@@ -255,5 +256,11 @@ describe('Fase 3 — Parte 2: Reuniões, Visitantes e Painel Analítico de Prese
     const checkbox = screen.getByLabelText(/Marcos Líder/i) as HTMLInputElement;
     expect(checkbox.checked).toBe(true);
     expect(screen.getByText('Participantes: 1')).toBeTruthy();
+  });
+
+  it('formata datas puras e ISO meia-noite UTC sem deslocamento D-1 (Bug 1)', () => {
+    expect(formatDateOnlyPtBr('2026-12-19')).toBe('19/12/2026');
+    expect(formatDateOnlyPtBr('2026-12-19T00:00:00.000Z')).toBe('19/12/2026');
+    expect(formatDateOnlyPtBr('2026-12-26T00:00:00Z')).toBe('26/12/2026');
   });
 });

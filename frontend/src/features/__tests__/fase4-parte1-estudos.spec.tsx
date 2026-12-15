@@ -199,4 +199,69 @@ describe('Fase 4 — Parte 1: EstudosPage e Vínculo Opcional em CelulaChamadaDr
       );
     });
   });
+
+  it('inclui data pendente digitada no input e mantém gerar_reunioes ativo na edição com planejamento', async () => {
+    mocks.apiFetch.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === '/ensino/estudos/categorias') {
+        return { data: [{ id: 'cat-1', nome: 'Doutrina', escopo: 'LOCAL' }] };
+      }
+      if (path.startsWith('/celulas')) {
+        return { data: [{ id: 'cel-1', nome: 'Amplie I' }] };
+      }
+      if (path.startsWith('/ensino/estudos') && (!init || init.method === undefined)) {
+        return {
+          data: [
+            {
+              id: 'est-1',
+              codigo: 1,
+              escopo: 'LOCAL',
+              categoria_id: 'cat-1',
+              categoria_nome: 'Doutrina',
+              titulo: 'Estudo Planejado',
+              temporada_serie: null,
+              data_referencia: '2026-12-15',
+              datas_planejadas: ['2026-12-19'],
+              grupo_ids: ['cel-1'],
+              grupos: [{ id: 'cel-1', nome: 'Amplie I' }],
+              conteudo_html: null,
+              anexo_url: null,
+              created_at: '2026-12-15T10:00:00Z',
+            },
+          ],
+          meta: { page: 1, per_page: 20, total: 1, total_pages: 1 },
+        };
+      }
+      if (path === '/ensino/estudos/est-1' && init?.method === 'PATCH') {
+        return { data: { id: 'est-1', reunioes_preparadas: 1 } };
+      }
+      return { data: [] };
+    });
+
+    renderWithQuery(<EstudosPage />);
+
+    expect(await screen.findByText('Estudo Planejado')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Editar Estudo Planejado/i }));
+
+    // Checkbox de preparar reuniões deve iniciar marcado ao editar estudo com datas + grupos
+    const gerarCheckbox = (await screen.findByLabelText(
+      /Preparar reuniões automaticamente/i
+    )) as HTMLInputElement;
+    expect(gerarCheckbox.checked).toBe(true);
+
+    // Digitar nova data sem clicar em "Adicionar data" e salvar direto
+    fireEvent.change(screen.getByLabelText('Adicionar data planejada'), {
+      target: { value: '2026-12-26' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    await waitFor(() => {
+      const patchCall = mocks.apiFetch.mock.calls.find(
+        (c) => c[0] === '/ensino/estudos/est-1' && c[1]?.method === 'PATCH'
+      );
+      expect(patchCall).toBeTruthy();
+      const body = JSON.parse(String(patchCall?.[1]?.body ?? '{}'));
+      expect(body.datas_planejadas).toEqual(['2026-12-19', '2026-12-26']);
+      expect(body.gerar_reunioes).toBe(true);
+    });
+  });
 });

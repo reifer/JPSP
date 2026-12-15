@@ -23,6 +23,7 @@ import {
   YAxis,
 } from 'recharts';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
+import { formatDateOnlyPtBr } from '../../lib/formatDate';
 import { GroupCoverImage } from '../../components/ui/GroupCoverImage';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useAuth } from '../../contexts/AuthContext';
@@ -443,7 +444,7 @@ export function CelulaDetailPage() {
               <dt className="text-xs font-medium text-slate-500">Data de abertura</dt>
               <dd className="text-slate-900">
                 {celula.data_abertura
-                  ? new Date(celula.data_abertura).toLocaleDateString('pt-BR')
+                  ? formatDateOnlyPtBr(celula.data_abertura)
                   : 'Não informada'}
               </dd>
             </div>
@@ -607,7 +608,7 @@ export function CelulaDetailPage() {
                     return (
                       <tr key={r.id}>
                         <td className="px-4 py-3 font-medium text-slate-900 whitespace-nowrap">
-                          {new Date(r.data_reuniao).toLocaleDateString('pt-BR')}
+                          {formatDateOnlyPtBr(r.data_reuniao)}
                         </td>
                         <td className="px-4 py-3 text-slate-700">
                           <div>{r.tema || 'Reunião Semanal'}</div>
@@ -701,11 +702,11 @@ export function CelulaDetailPage() {
                   <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                   <XAxis
                     dataKey="data_reuniao"
-                    tickFormatter={(v) => new Date(v).toLocaleDateString('pt-BR')}
+                    tickFormatter={(v) => formatDateOnlyPtBr(String(v))}
                     tick={{ fontSize: 11 }}
                   />
                   <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                  <Tooltip />
+                  <Tooltip labelFormatter={(label) => formatDateOnlyPtBr(String(label))} />
                   <Bar dataKey="participantes" name="Participantes" fill="#10b981" radius={[4, 4, 0, 0]} />
                   <Bar dataKey="visitantes" name="Visitantes" fill="#f59e0b" radius={[4, 4, 0, 0]} />
                 </BarChart>

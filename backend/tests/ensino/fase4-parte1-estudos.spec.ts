@@ -226,4 +226,76 @@ describe('Fase 4 — Parte 1: Estudos, Categorias, Ordenação/Paginação e Ví
       });
     expect(crossRes.status).toBe(403);
   });
+
+  it('prepara todas as reuniões (N datas x M células) em POST e PATCH sem perder a segunda data', async () => {
+    const ig1 = await pool.query<{ id: string }>(
+      `SELECT id FROM igrejas_locais WHERE slug = 'igreja-01' LIMIT 1`
+    );
+    const igreja1Id = ig1.rows[0]!.id;
+
+    const celARes = await pool.query<{ id: string }>(
+      `INSERT INTO celulas (igreja_id, nome, dia_semana, perfil_genero)
+       VALUES ($1, 'Célula Multi A', 'SABADO', 'AMBOS') RETURNING id`,
+      [igreja1Id]
+    );
+    const celBRes = await pool.query<{ id: string }>(
+      `INSERT INTO celulas (igreja_id, nome, dia_semana, perfil_genero)
+       VALUES ($1, 'Célula Multi B', 'SABADO', 'AMBOS') RETURNING id`,
+      [igreja1Id]
+    );
+    const celAId = celARes.rows[0]!.id;
+    const celBId = celBRes.rows[0]!.id;
+    createdCelulaIds.push(celAId, celBId);
+
+    const createRes = await request(app)
+      .post('/api/v1/ensino/estudos')
+      .set('Authorization', `Bearer ${adminLocal1Token}`)
+      .send({
+        titulo: 'Série Multiplas Datas',
+        datas_planejadas: ['2026-12-19', '2026-12-26'],
+        grupo_ids: [celAId, celBId],
+        gerar_reunioes: true,
+      });
+
+    expect(createRes.status).toBe(201);
+    expect(createRes.body.data.reunioes_preparadas).toBe(4);
+    const estudoId = createRes.body.data.id as string;
+    createdEstudoIds.push(estudoId);
+
+    for (const cid of [celAId, celBId]) {
+      const reuRes = await request(app)
+        .get(`/api/v1/celulas/${cid}/reunioes`)
+        .set('Authorization', `Bearer ${adminLocal1Token}`);
+      expect(reuRes.status).toBe(200);
+      const datas = (reuRes.body.data as Array<{ data_reuniao: string; estudo_id: string }>)
+        .filter((r) => r.estudo_id === estudoId)
+        .map((r) => r.data_reuniao.slice(0, 10))
+        .sort();
+      expect(datas).toEqual(['2026-12-19', '2026-12-26']);
+    }
+
+    const patchRes = await request(app)
+      .patch(`/api/v1/ensino/estudos/${estudoId}`)
+      .set('Authorization', `Bearer ${adminLocal1Token}`)
+      .send({
+        datas_planejadas: ['2026-12-19', '2026-12-26', '2027-01-02'],
+        grupo_ids: [celAId, celBId],
+        gerar_reunioes: true,
+      });
+
+    expect(patchRes.status).toBe(200);
+    expect(patchRes.body.data.reunioes_preparadas).toBe(2);
+
+    for (const cid of [celAId, celBId]) {
+      const reuRes = await request(app)
+        .get(`/api/v1/celulas/${cid}/reunioes`)
+        .set('Authorization', `Bearer ${adminLocal1Token}`);
+      expect(reuRes.status).toBe(200);
+      const datas = (reuRes.body.data as Array<{ data_reuniao: string; estudo_id: string }>)
+        .filter((r) => r.estudo_id === estudoId)
+        .map((r) => r.data_reuniao.slice(0, 10))
+        .sort();
+      expect(datas).toEqual(['2026-12-19', '2026-12-26', '2027-01-02']);
+    }
+  });
 });

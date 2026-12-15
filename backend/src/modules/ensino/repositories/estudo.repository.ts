@@ -251,9 +251,13 @@ export async function prepararReunioesParaEstudo(params: {
   grupos: Array<{ id: string; igreja_id: string }>;
   usuarioId: string;
 }): Promise<number> {
+  const datasUnicas = Array.from(
+    new Set(params.datas.map((d) => String(d).slice(0, 10)).filter(Boolean))
+  ).sort();
+
   let criadas = 0;
   for (const grupo of params.grupos) {
-    for (const data of params.datas) {
+    for (const data of datasUnicas) {
       const exists = await pool.query(
         `SELECT 1 FROM celula_reunioes WHERE celula_id = $1 AND data_reuniao = $2::date AND estudo_id = $3 LIMIT 1`,
         [grupo.id, data, params.estudoId]

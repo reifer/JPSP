@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { useAuth } from '../../contexts/AuthContext';
+import { formatDateOnlyPtBr } from '../../lib/formatDate';
 import { listCelulas } from '../grupos/celulasApi';
 import {
   createEstudo,
@@ -102,6 +103,12 @@ export function EstudosPage() {
 
   const saveMut = useMutation({
     mutationFn: () => {
+      const datasEfetivas = Array.from(
+        new Set([
+          ...formDatasPlanejadas,
+          ...(novaDataPlanejada.trim() ? [novaDataPlanejada.trim()] : []),
+        ]),
+      ).sort();
       const payload = {
         titulo: formTitulo.trim(),
         texto_biblico: formTextoBiblico.trim() || null,
@@ -109,7 +116,7 @@ export function EstudosPage() {
         temporada_serie: formTemporada.trim() || null,
         data_referencia: formDataRef || null,
         conteudo_html: formConteudo.trim() || null,
-        datas_planejadas: formDatasPlanejadas,
+        datas_planejadas: datasEfetivas,
         grupo_ids: formGrupoIds,
         gerar_reunioes: formGerarReunioes,
       };
@@ -118,7 +125,10 @@ export function EstudosPage() {
     onSuccess: () => {
       setModalOpen(false);
       setEditingEstudo(null);
+      setNovaDataPlanejada('');
       void qc.invalidateQueries({ queryKey: ['ensino', 'estudos'] });
+      void qc.invalidateQueries({ queryKey: ['celulas'] });
+      void qc.invalidateQueries({ queryKey: ['celula'] });
     },
   });
 
@@ -167,7 +177,9 @@ export function EstudosPage() {
     setFormDatasPlanejadas((item.datas_planejadas ?? []).map((d) => d.slice(0, 10)));
     setNovaDataPlanejada('');
     setFormGrupoIds(item.grupo_ids ?? []);
-    setFormGerarReunioes(false);
+    setFormGerarReunioes(
+      (item.datas_planejadas?.length ?? 0) > 0 && (item.grupo_ids?.length ?? 0) > 0,
+    );
     setNovaCatOpen(false);
     setModalOpen(true);
   }
@@ -428,7 +440,7 @@ export function EstudosPage() {
                       {visibleCols.dataReferencia && (
                         <td className="px-4 py-3 text-slate-600">
                           {e.data_referencia
-                            ? new Date(e.data_referencia).toLocaleDateString('pt-BR')
+                            ? formatDateOnlyPtBr(e.data_referencia)
                             : '—'}
                         </td>
                       )}
@@ -524,7 +536,7 @@ export function EstudosPage() {
               <p className="text-xs text-slate-600">
                 Datas planejadas:{' '}
                 {selected.datas_planejadas!
-                  .map((d) => new Date(d).toLocaleDateString('pt-BR'))
+                  .map((d) => formatDateOnlyPtBr(d))
                   .join(', ')}
               </p>
             )}
@@ -718,7 +730,7 @@ export function EstudosPage() {
                       key={d}
                       className="inline-flex items-center gap-1 rounded-full bg-white border border-slate-200 px-2.5 py-1 text-xs text-slate-700"
                     >
-                      {d}
+                      {formatDateOnlyPtBr(d)}
                       <button
                         type="button"
                         aria-label={`Remover data ${d}`}
@@ -762,7 +774,7 @@ export function EstudosPage() {
                 </div>
               )}
 
-              {formDatasPlanejadas.length > 0 && formGrupoIds.length > 0 && (
+              {(formDatasPlanejadas.length > 0 || Boolean(novaDataPlanejada.trim())) && formGrupoIds.length > 0 && (
                 <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer pt-1">
                   <input
                     type="checkbox"

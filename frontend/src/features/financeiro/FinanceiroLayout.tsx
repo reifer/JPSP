@@ -5,8 +5,9 @@ export function FinanceiroLayout() {
   const { contextoAtivo } = useAuth();
   const location = useLocation();
   const papel = contextoAtivo?.papel_codigo ?? 'MEMBRO';
+  const designacoes = contextoAtivo?.designacoes ?? [];
 
-  if (papel === 'LIDER_CELULA' || papel === 'PROFESSOR_ENSINO') {
+  if (papel !== 'ADMIN_LOCAL' && !designacoes.includes('FINANCEIRO')) {
     return (
       <div className="rounded-2xl bg-white p-6 border border-slate-200 shadow-sm">
         <h2 className="text-lg font-semibold text-slate-900">Acesso Restrito</h2>

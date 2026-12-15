@@ -18,9 +18,7 @@ import {
 export function CalendarioPage() {
   const { contextoAtivo } = useAuth();
   const qc = useQueryClient();
-  const isGlobal =
-    contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL' ||
-    contextoAtivo?.papel_codigo === 'DIRETORIA_PRESBITERIO';
+  const isGlobal = contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL';
   const canManage = isGlobal || contextoAtivo?.papel_codigo === 'ADMIN_LOCAL';
 
   const [modalOpen, setModalOpen] = useState(false);

@@ -7,12 +7,14 @@ export function BottomNav() {
   const { contextoAtivo } = useAuth();
   const [moreOpen, setMoreOpen] = useState(false);
   const papel = contextoAtivo?.papel_codigo ?? 'MEMBRO';
+  const designacoes = contextoAtivo?.designacoes ?? [];
+  const hasFinanceiro = papel === 'ADMIN_LOCAL' || designacoes.includes('FINANCEIRO');
 
   const primaryItems = [
     { to: '/', label: 'Início', icon: Home },
-    ...(papel !== 'TESOUREIRO_LOCAL' ? [{ to: '/celulas', label: 'Células', icon: Network }] : []),
+    { to: '/celulas', label: 'Células', icon: Network },
     { to: '/agenda', label: 'Agenda', icon: Calendar },
-    ...(papel === 'TESOUREIRO_LOCAL' || papel === 'ADMIN_LOCAL'
+    ...(hasFinanceiro
       ? [{ to: '/financeiro', label: 'Caixa', icon: DollarSign }]
       : [{ to: '/pessoas', label: 'Pessoas', icon: Users }]),
   ].slice(0, 4);
@@ -50,7 +52,7 @@ export function BottomNav() {
               >
                 <BookOpen className="h-4 w-4" /> Ensino
               </NavLink>
-              {(papel === 'ADMIN_LOCAL' || papel === 'TESOUREIRO_LOCAL') && (
+              {hasFinanceiro && (
                 <NavLink
                   to="/financeiro"
                   onClick={() => setMoreOpen(false)}

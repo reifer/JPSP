@@ -29,10 +29,11 @@ type SortByField = 'titulo' | 'categoria' | 'temporada_serie' | 'data_referencia
 export function EstudosPage() {
   const qc = useQueryClient();
   const { contextoAtivo } = useAuth();
-  const isGlobal =
-    contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL' ||
-    contextoAtivo?.papel_codigo === 'DIRETORIA_PRESBITERIO';
-  const canManage = isGlobal || contextoAtivo?.papel_codigo === 'ADMIN_LOCAL';
+  const isGlobal = contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL';
+  const canManage =
+    isGlobal ||
+    contextoAtivo?.papel_codigo === 'ADMIN_LOCAL' ||
+    (contextoAtivo?.designacoes ?? []).includes('ESTUDOS');
 
   const [q, setQ] = useState('');
   const [categoriaFiltro, setCategoriaFiltro] = useState('');

@@ -5,6 +5,7 @@ import {
   CelulaLideradaResumo,
   ContextModo,
   ContextoDisponivel,
+  DesignacaoTipo,
   PresbiterioBranding,
   UsuarioAuth,
 } from '../types/auth';
@@ -131,6 +132,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         presbiterio_id: string | null;
         igreja_id: string | null;
         papel_codigo: ContextoDisponivel['papel_codigo'];
+        designacoes?: DesignacaoTipo[];
         celula_id?: string | null;
         celula_nome?: string | null;
         igreja: {
@@ -154,6 +156,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setContextoAtivo({
         modo: result.modo,
         papel_codigo: result.papel_codigo,
+        designacoes: result.designacoes ?? [],
         papel_nome: result.papel_codigo,
         presbiterio_id: result.presbiterio_id,
         igreja_id: result.igreja_id,

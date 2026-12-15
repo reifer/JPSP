@@ -31,11 +31,11 @@ export default defineConfig(({ mode }) => {
         registerType: 'prompt',
         includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icons/*.png'],
         manifest: {
-          name: stealthEnabled ? 'Lighthouse' : 'Sistema Jovens PSP',
-          short_name: stealthEnabled ? 'Lighthouse' : 'Jovens PSP',
+          name: stealthEnabled ? 'Lighthouse' : 'Lighthouse Sistema de Gestão Ministerial',
+          short_name: 'Lighthouse',
           description: stealthEnabled
             ? 'Sistema Lighthouse'
-            : 'Gestão Integrada da Juventude do Presbitério',
+            : 'Lighthouse — Sistema de Gestão Ministerial',
           theme_color: stealthEnabled ? '#FFFFFF' : '#1E3A8A',
           background_color: stealthEnabled ? '#FFFFFF' : '#F8FAFC',
         display: 'standalone',

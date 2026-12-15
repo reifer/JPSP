@@ -31,8 +31,7 @@ export function FinanceiroOverviewPage() {
 
   const isGlobalPresbiterio =
     contextoAtivo?.modo === 'PRESBITERIO' &&
-    (contextoAtivo.papel_codigo === 'ADMIN_GLOBAL' ||
-      contextoAtivo.papel_codigo === 'DIRETORIA_PRESBITERIO');
+    contextoAtivo.papel_codigo === 'ADMIN_GLOBAL';
 
   const visaoQuery = useQuery({
     queryKey: ['financeiro', 'visao-geral', janela, contextoAtivo?.igreja_id, contextoAtivo?.modo],

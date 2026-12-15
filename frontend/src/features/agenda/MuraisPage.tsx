@@ -8,9 +8,7 @@ import { createMural, deleteMural, listMurais, MuralItem, updateMural } from './
 export function MuraisPage() {
   const qc = useQueryClient();
   const { contextoAtivo } = useAuth();
-  const isGlobal =
-    contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL' ||
-    contextoAtivo?.papel_codigo === 'DIRETORIA_PRESBITERIO';
+  const isGlobal = contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL';
   const canManage = isGlobal || contextoAtivo?.papel_codigo === 'ADMIN_LOCAL';
 
   const [titulo, setTitulo] = useState('');

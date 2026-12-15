@@ -13,24 +13,23 @@ export function PessoaFormPage() {
   const isEdit = Boolean(id);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { contextoAtivo } = useAuth();
+  const { contextoAtivo, usuario } = useAuth();
   const canSeePrivate =
     contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL' ||
     contextoAtivo?.papel_codigo === 'ADMIN_LOCAL';
   const isGlobalAdmin = contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL';
   const isLiderCelula = contextoAtivo?.papel_codigo === 'LIDER_CELULA';
+  const isSelfEdit = isEdit && Boolean(usuario?.pessoa_id) && usuario?.pessoa_id === id && !canSeePrivate;
 
   const perfilOptions = isGlobalAdmin
     ? [
         { value: 'ADMIN_GLOBAL', label: 'Admin Global' },
         { value: 'ADMIN_LOCAL', label: 'Admin Local' },
-        { value: 'TESOUREIRO_LOCAL', label: 'Tesoureiro' },
         { value: 'LIDER_CELULA', label: 'Líder' },
         { value: 'MEMBRO', label: 'Membro' },
       ]
     : contextoAtivo?.papel_codigo === 'ADMIN_LOCAL'
     ? [
-        { value: 'TESOUREIRO_LOCAL', label: 'Tesoureiro' },
         { value: 'LIDER_CELULA', label: 'Líder' },
         { value: 'MEMBRO', label: 'Membro' },
       ]
@@ -190,9 +189,11 @@ export function PessoaFormPage() {
         batizado: form.batizado === '' ? null : isBatizado,
         data_batismo: isBatizado ? (form.data_batismo || null) : null,
         local_batismo: isBatizado ? (form.local_batismo || null) : null,
-        categoria_ids: selectedCategoriaIds,
+        ...(isSelfEdit ? {} : { categoria_ids: selectedCategoriaIds }),
       };
-      if (!isEdit) {
+      if (isSelfEdit) {
+        delete payload.anotacoes_privadas;
+      } else if (!isEdit) {
         payload.igrejaId = effectiveIgrejaId;
         payload.categoriaPessoa = categoriaPessoa;
         payload.criarAcesso = criarAcesso;
@@ -273,6 +274,12 @@ export function PessoaFormPage() {
       {error && (
         <div className="rounded-xl bg-red-50 border border-red-200 p-3 text-sm text-red-700">
           {error}
+        </div>
+      )}
+
+      {isSelfEdit && (
+        <div className="rounded-xl bg-blue-50 border border-blue-200 p-3 text-xs text-blue-800">
+          Você está editando o seu próprio cadastro. Alterações de grupo/célula são gerenciadas pela liderança da igreja.
         </div>
       )}
 

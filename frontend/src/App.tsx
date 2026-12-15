@@ -11,6 +11,9 @@ import { StealthGateWrapper } from './features/stealth-gate/StealthGateWrapper';
 const IgrejasAdminPage = lazy(() =>
   import('./features/core/IgrejasAdminPage').then((m) => ({ default: m.IgrejasAdminPage }))
 );
+const DesignacoesPage = lazy(() =>
+  import('./features/core/DesignacoesPage').then((m) => ({ default: m.DesignacoesPage }))
+);
 const AniversariantesPage = lazy(() =>
   import('./features/pessoas/AniversariantesPage').then((m) => ({ default: m.AniversariantesPage }))
 );
@@ -179,7 +182,8 @@ function ProtectedRoute({ children }: { children: JSX.Element }) {
 function FinanceiroRoute({ children }: { children: JSX.Element }) {
   const { contextoAtivo } = useAuth();
   const papel = contextoAtivo?.papel_codigo;
-  if (papel !== 'ADMIN_LOCAL' && papel !== 'TESOUREIRO_LOCAL') {
+  const designacoes = contextoAtivo?.designacoes ?? [];
+  if (papel !== 'ADMIN_LOCAL' && !designacoes.includes('FINANCEIRO')) {
     return <Navigate to="/" replace />;
   }
   return children;
@@ -231,6 +235,7 @@ export default function App() {
               <Route path="relatorios" element={<PessoaRelatoriosPage />} />
               <Route path="historico" element={<PessoaHistoricoPage />} />
               <Route path="igrejas" element={<IgrejasAdminPage />} />
+            <Route path="designacoes" element={<DesignacoesPage />} />
           </Route>
             <Route path="celulas" element={<CelulasLayout />}>
               <Route index element={<CelulasListPage />} />
@@ -240,6 +245,7 @@ export default function App() {
               <Route path="categorias" element={<CelulaCategoriasPage />} />
               <Route path="relatorios" element={<CelulaRelatoriosPage />} />
               <Route path="igrejas" element={<IgrejasAdminPage />} />
+            <Route path="designacoes" element={<DesignacoesPage />} />
           </Route>
             <Route path="agenda" element={<AgendaLayout />}>
               <Route index element={<CalendarioPage />} />
@@ -247,6 +253,7 @@ export default function App() {
               <Route path="eventos/:id" element={<EventoDetailPage />} />
               <Route path="murais" element={<MuraisPage />} />
               <Route path="igrejas" element={<IgrejasAdminPage />} />
+            <Route path="designacoes" element={<DesignacoesPage />} />
           </Route>
             <Route path="ensino" element={<EnsinoLayout />}>
               <Route index element={<EstudosPage />} />
@@ -255,6 +262,7 @@ export default function App() {
               <Route path="turmas/:id" element={<TurmaDetailPage />} />
               <Route path="acompanhamentos" element={<AcompanhamentosPage />} />
               <Route path="igrejas" element={<IgrejasAdminPage />} />
+            <Route path="designacoes" element={<DesignacoesPage />} />
           </Route>
             <Route
               path="financeiro"
@@ -275,8 +283,10 @@ export default function App() {
               <Route path="historico" element={<FinanceiroHistoricoPage />} />
               <Route path="meus-comprovantes" element={<MeusComprovantesPage />} />
               <Route path="igrejas" element={<IgrejasAdminPage />} />
+            <Route path="designacoes" element={<DesignacoesPage />} />
           </Route>
             <Route path="igrejas" element={<IgrejasAdminPage />} />
+            <Route path="designacoes" element={<DesignacoesPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

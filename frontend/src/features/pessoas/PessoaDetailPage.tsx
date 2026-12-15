@@ -12,7 +12,7 @@ export function PessoaDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { contextoAtivo } = useAuth();
+  const { contextoAtivo, usuario } = useAuth();
   const [confirmStatusOpen, setConfirmStatusOpen] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [transferCelulaOpen, setTransferCelulaOpen] = useState(false);
@@ -20,6 +20,7 @@ export function PessoaDetailPage() {
   const canHardDelete =
     contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL' ||
     contextoAtivo?.papel_codigo === 'ADMIN_LOCAL';
+  const canEdit = canHardDelete || usuario?.pessoa_id === id;
   const canTransferCelula =
     canHardDelete || contextoAtivo?.papel_codigo === 'LIDER_CELULA';
 
@@ -77,12 +78,14 @@ export function PessoaDetailPage() {
           >
             <ArrowLeft className="h-4 w-4" /> Voltar
           </button>
-          <Link
-            to={`/pessoas/${p.id}/editar`}
-            className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-medium text-white"
-          >
-            <Pencil className="h-4 w-4" /> Editar
-          </Link>
+          {canEdit && (
+            <Link
+              to={`/pessoas/${p.id}/editar`}
+              className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-medium text-white"
+            >
+              <Pencil className="h-4 w-4" /> Editar
+            </Link>
+          )}
           {canTransferCelula && p.igreja_id && (
             <button
               type="button"
@@ -92,13 +95,15 @@ export function PessoaDetailPage() {
               <ArrowRightLeft className="h-4 w-4" /> Transferir de Célula
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setConfirmStatusOpen(true)}
-            className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-amber-200 px-3.5 text-sm font-medium text-amber-800"
-          >
-            <Archive className="h-4 w-4" /> {isInativo ? 'Reativar' : 'Desativar'}
-          </button>
+          {canHardDelete && (
+            <button
+              type="button"
+              onClick={() => setConfirmStatusOpen(true)}
+              className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-amber-200 px-3.5 text-sm font-medium text-amber-800"
+            >
+              <Archive className="h-4 w-4" /> {isInativo ? 'Reativar' : 'Desativar'}
+            </button>
+          )}
           {canHardDelete && (
             <button
               type="button"

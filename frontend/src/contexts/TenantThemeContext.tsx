@@ -13,11 +13,11 @@ interface TenantTheme {
 }
 
 const TenantThemeContext = createContext<TenantTheme>({
-  nomeJuventude: 'Sistema Jovens PSP',
-  headerTitle: 'Sistema Jovens PSP',
+  nomeJuventude: 'Lighthouse Sistema de Gestão Ministerial',
+  headerTitle: 'Lighthouse Sistema de Gestão Ministerial',
   headerSubtitle: 'Gestão Integrada da Juventude',
   headerLogoUrl: null,
-  headerFallbackText: 'PSP',
+  headerFallbackText: 'LH',
   corPrimaria: '#1E3A8A',
   logoUrl: null,
 });
@@ -29,14 +29,12 @@ export function TenantThemeProvider({ children }: { children: ReactNode }) {
   const isPresbiterioMode =
     !contextoAtivo ||
     contextoAtivo.modo === 'PRESBITERIO' ||
-    ((contextoAtivo.papel_codigo === 'ADMIN_GLOBAL' ||
-      contextoAtivo.papel_codigo === 'DIRETORIA_PRESBITERIO') &&
-      !contextoAtivo.igreja_id);
+    (contextoAtivo.papel_codigo === 'ADMIN_GLOBAL' && !contextoAtivo.igreja_id);
 
-  let headerTitle = presbiterio?.nome_ministerio || 'Sistema Jovens PSP';
+  let headerTitle = presbiterio?.nome_ministerio || 'Lighthouse Sistema de Gestão Ministerial';
   let headerSubtitle = 'Administrador do Presbitério';
   let headerLogoUrl: string | null = presbiterio?.logo_url ?? null;
-  let headerFallbackText = presbiterio?.sigla || 'PSP';
+  let headerFallbackText = presbiterio?.sigla || 'LH';
 
   if (!isPresbiterioMode && contextoAtivo) {
     if (contextoAtivo.papel_codigo === 'LIDER_CELULA') {
@@ -55,17 +53,17 @@ export function TenantThemeProvider({ children }: { children: ReactNode }) {
     } else {
       headerTitle = contextoAtivo.nome_juventude
         ? `Sistema de Jovens ${contextoAtivo.nome_juventude}`
-        : 'Sistema Jovens PSP';
+        : 'Lighthouse Sistema de Gestão Ministerial';
       headerSubtitle = contextoAtivo.nome_igreja ?? 'Igreja Local';
       headerLogoUrl = contextoAtivo.logo_url ?? null;
-      headerFallbackText = (contextoAtivo.nome_juventude ?? 'PSP').slice(0, 3).toUpperCase();
+      headerFallbackText = (contextoAtivo.nome_juventude ?? 'LH').slice(0, 3).toUpperCase();
     }
   }
 
   const nomeJuventude =
     contextoAtivo?.modo === 'LOCAL' && contextoAtivo.nome_juventude
       ? contextoAtivo.nome_juventude
-      : (presbiterio?.nome_ministerio || 'Sistema Jovens PSP');
+      : (presbiterio?.nome_ministerio || 'Lighthouse Sistema de Gestão Ministerial');
   const corPrimaria = contextoAtivo?.cor_primaria ?? '#1E3A8A';
   const logoUrl = headerLogoUrl;
 

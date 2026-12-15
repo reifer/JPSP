@@ -4,6 +4,7 @@ import { ChangeEvent, FormEvent, useEffect, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiFetch, resolveAssetUrl, uploadImagem } from '../../lib/api-client';
 import { IgrejaResumo, PresbiterioBranding } from '../../types/auth';
+import { DesignacoesPanel } from './DesignacoesPanel';
 
 export function IgrejasAdminPage() {
   const { contextoAtivo, updatePresbiterioBrandingState } = useAuth();
@@ -20,10 +21,11 @@ export function IgrejasAdminPage() {
   const [uploadingIgrejaLogo, setUploadingIgrejaLogo] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [presbNomeMinisterio, setPresbNomeMinisterio] = useState('Sistema Jovens PSP');
+  const [presbNomeMinisterio, setPresbNomeMinisterio] = useState('Lighthouse Sistema de Gestão Ministerial');
   const [presbLogoUrl, setPresbLogoUrl] = useState('');
   const [uploadingPresbLogo, setUploadingPresbLogo] = useState(false);
   const [presbMsg, setPresbMsg] = useState<string | null>(null);
+  const [expandedDesignacoesId, setExpandedDesignacoesId] = useState<string | null>(null);
 
   const isGlobalAdmin = contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL';
 
@@ -35,7 +37,7 @@ export function IgrejasAdminPage() {
 
   useEffect(() => {
     if (presbiterioQuery.data?.data) {
-      setPresbNomeMinisterio(presbiterioQuery.data.data.nome_ministerio || 'Sistema Jovens PSP');
+      setPresbNomeMinisterio(presbiterioQuery.data.data.nome_ministerio || 'Lighthouse Sistema de Gestão Ministerial');
       setPresbLogoUrl(presbiterioQuery.data.data.logo_url ?? '');
     }
   }, [presbiterioQuery.data]);
@@ -295,6 +297,15 @@ export function IgrejasAdminPage() {
                 </button>
                 <button
                   type="button"
+                  onClick={() =>
+                    setExpandedDesignacoesId((prev) => (prev === ig.id ? null : ig.id))
+                  }
+                  className="min-h-[44px] inline-flex items-center justify-center rounded-xl border border-slate-200 px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Designações
+                </button>
+                <button
+                  type="button"
                   onClick={() => deleteMut.mutate(ig.id)}
                   className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-rose-600 hover:bg-rose-50"
                   aria-label="Inativar igreja"
@@ -302,6 +313,11 @@ export function IgrejasAdminPage() {
                   <Trash2 className="h-4 w-4" />
                 </button>
               </div>
+              {expandedDesignacoesId === ig.id && (
+                <div className="w-full pt-3 mt-2 border-t border-slate-100">
+                  <DesignacoesPanel igrejaId={ig.id} canManage={false} />
+                </div>
+              )}
             </div>
             );
           })}

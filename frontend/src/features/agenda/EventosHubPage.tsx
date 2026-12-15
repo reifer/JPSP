@@ -16,9 +16,7 @@ import {
 export function EventosHubPage() {
   const qc = useQueryClient();
   const { contextoAtivo } = useAuth();
-  const isGlobal =
-    contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL' ||
-    contextoAtivo?.papel_codigo === 'DIRETORIA_PRESBITERIO';
+  const isGlobal = contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL';
   const canManage = isGlobal || contextoAtivo?.papel_codigo === 'ADMIN_LOCAL';
 
   const [status, setStatus] = useState<'PUBLICADO' | 'RASCUNHO' | 'ARQUIVADO'>('PUBLICADO');

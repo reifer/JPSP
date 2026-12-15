@@ -1,11 +1,10 @@
 export type PapelCodigo =
   | 'ADMIN_GLOBAL'
-  | 'DIRETORIA_PRESBITERIO'
   | 'ADMIN_LOCAL'
-  | 'TESOUREIRO_LOCAL'
   | 'LIDER_CELULA'
-  | 'PROFESSOR_ENSINO'
   | 'MEMBRO';
+
+export type DesignacaoTipo = 'FINANCEIRO' | 'ESTUDOS';
 
 export type ContextModo = 'PRESBITERIO' | 'LOCAL';
 
@@ -22,6 +21,7 @@ export interface ContextoDisponivel {
   cor_primaria: string | null;
   celula_id: string | null;
   celula_nome: string | null;
+  designacoes?: DesignacaoTipo[];
 }
 
 export interface UsuarioAuth {

@@ -5,8 +5,7 @@ export function PessoasLayout() {
   const { contextoAtivo } = useAuth();
   const isAdmin =
     contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL' ||
-    contextoAtivo?.papel_codigo === 'ADMIN_LOCAL' ||
-    contextoAtivo?.papel_codigo === 'DIRETORIA_PRESBITERIO';
+    contextoAtivo?.papel_codigo === 'ADMIN_LOCAL';
 
   const tabs = [
     { to: '/pessoas', label: 'Cadastro Geral', end: true },

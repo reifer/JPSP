@@ -5,8 +5,7 @@ export function CelulasLayout() {
   const { contextoAtivo } = useAuth();
   const isAdmin =
     contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL' ||
-    contextoAtivo?.papel_codigo === 'ADMIN_LOCAL' ||
-    contextoAtivo?.papel_codigo === 'DIRETORIA_PRESBITERIO';
+    contextoAtivo?.papel_codigo === 'ADMIN_LOCAL';
 
   const tabs = [
     { to: '/celulas', label: 'Células', end: true },

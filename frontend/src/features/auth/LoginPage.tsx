@@ -37,8 +37,8 @@ export function LoginPage() {
             <ShieldCheck className="h-6 w-6" />
           </div>
           <div>
-            <h1 className="text-lg font-semibold text-slate-900">Sistema Jovens PSP</h1>
-            <p className="text-sm text-slate-500">Acesse com sua conta do Presbitério</p>
+            <h1 className="text-lg font-semibold text-slate-900">Lighthouse Sistema de Gestão Ministerial</h1>
+            <p className="text-sm text-slate-500">Acesse com sua conta</p>
           </div>
         </div>
 
@@ -58,7 +58,7 @@ export function LoginPage() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="admin@jovenspsp.org.br"
+            placeholder="seu@email.com"
             className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
           />
         </div>

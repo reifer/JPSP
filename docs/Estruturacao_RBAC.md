@@ -103,12 +103,12 @@ No modelo anterior, o sistema operava com 7 papéis (`ADMIN_GLOBAL`, `DIRETORIA_
 - [x] **Tarefa 4.5** (`Status: Concluído`) `[RBAC]`: **Dashboards** (`backend/src/modules/dashboard/routes/dashboard.routes.ts`): remover `DIRETORIA_PRESBITERIO`; aceitar `ADMIN_LOCAL` ou designação `FINANCEIRO` em `/dashboard/igreja`.
 
 ### Fase 5 — Frontend: Contexto, Marca, Navegação, Designações e Autoedição
-- **Status:** `Pendente`
-- [ ] **Tarefa 5.1** (`Status: Pendente`) `[RBAC + Marca]`: Atualizar `frontend/src/types/auth.ts`, `TenantThemeContext.tsx`, `Sidebar.tsx`, `BottomNav.tsx` e `App.tsx` removendo os 3 papéis extintos, adicionando `designacoes` (`FINANCEIRO`, `ESTUDOS`) e adotando `Lighthouse Sistema de Gestão Ministerial` como título padrão fora do Stealth Gate.
-- [ ] **Tarefa 5.2** (`Status: Pendente`) `[Marca]`: Atualizar `frontend/index.html`, `frontend/vite.config.ts` e `frontend/src/features/auth/LoginPage.tsx` para exibir `Lighthouse Sistema de Gestão Ministerial` (mantendo o Stealth Gate em DEV/HOM intacto).
-- [ ] **Tarefa 5.3** (`Status: Pendente`) `[RBAC]`: Atualizar `frontend/src/features/pessoas/PessoaFormPage.tsx`, `PessoaDetailPage.tsx` e `PessoasLayout.tsx` para suportar autoedição de `LIDER_CELULA`/`MEMBRO` com campo de grupo bloqueado na autoedição e ocultar botões administrativos sem permissão.
-- [ ] **Tarefa 5.4** (`Status: Pendente`) `[RBAC + Marca]`: Atualizar `frontend/src/features/core/IgrejasAdminPage.tsx` e adicionar UI de gestão de designações (`FINANCEIRO` e `ESTUDOS`) pelo `ADMIN_LOCAL` e visualização pelo `ADMIN_GLOBAL`, além da marca `Lighthouse Sistema de Gestão Ministerial`.
-- [ ] **Tarefa 5.5** (`Status: Pendente`) `[RBAC + Marca]`: Atualizar `DashboardRouterPage.tsx`, `DashboardIgrejaPage.tsx`, `FinanceiroLayout.tsx`, `FinanceiroOverviewPage.tsx`, `EstudosPage.tsx`, `EscolasPage.tsx`, `TurmasPage.tsx`, `CalendarioPage.tsx`, `EventosHubPage.tsx`, `MuraisPage.tsx` e `CelulasLayout.tsx` removendo os papéis extintos, considerando `designacoes` e atualizando textos de marca.
+- **Status:** `Concluído`
+- [x] **Tarefa 5.1** (`Status: Concluído`) `[RBAC + Marca]`: Atualizar `frontend/src/types/auth.ts`, `TenantThemeContext.tsx`, `Sidebar.tsx`, `BottomNav.tsx` e `App.tsx` removendo os 3 papéis extintos, adicionando `designacoes` (`FINANCEIRO`, `ESTUDOS`) e adotando `Lighthouse Sistema de Gestão Ministerial` como título padrão fora do Stealth Gate.
+- [x] **Tarefa 5.2** (`Status: Concluído`) `[Marca]`: Atualizar `frontend/index.html`, `frontend/vite.config.ts` e `frontend/src/features/auth/LoginPage.tsx` para exibir `Lighthouse Sistema de Gestão Ministerial` (mantendo o Stealth Gate em DEV/HOM intacto).
+- [x] **Tarefa 5.3** (`Status: Concluído`) `[RBAC]`: Atualizar `frontend/src/features/pessoas/PessoaFormPage.tsx`, `PessoaDetailPage.tsx` e `PessoasLayout.tsx` para suportar autoedição de `LIDER_CELULA`/`MEMBRO` com campo de grupo bloqueado na autoedição e ocultar botões administrativos sem permissão.
+- [x] **Tarefa 5.4** (`Status: Concluído`) `[RBAC + Marca]`: Atualizar `frontend/src/features/core/IgrejasAdminPage.tsx` e adicionar UI de gestão de designações (`FINANCEIRO` e `ESTUDOS`) pelo `ADMIN_LOCAL` e visualização pelo `ADMIN_GLOBAL`, além da marca `Lighthouse Sistema de Gestão Ministerial`.
+- [x] **Tarefa 5.5** (`Status: Concluído`) `[RBAC + Marca]`: Atualizar `DashboardRouterPage.tsx`, `DashboardIgrejaPage.tsx`, `FinanceiroLayout.tsx`, `FinanceiroOverviewPage.tsx`, `EstudosPage.tsx`, `EscolasPage.tsx`, `TurmasPage.tsx`, `CalendarioPage.tsx`, `EventosHubPage.tsx`, `MuraisPage.tsx` e `CelulasLayout.tsx` removendo os papéis extintos, considerando `designacoes` e atualizando textos de marca.
 
 ### Fase 6 — Testes Automatizados e Validação Final em `dev`
 - **Status:** `Pendente`
@@ -127,5 +127,5 @@ No modelo anterior, o sistema operava com 7 papéis (`ADMIN_GLOBAL`, `DIRETORIA_
 | **Fase 2** | Core Backend, Guards, Designações e Textos Core | `Concluído` |
 | **Fase 3** | Módulo Pessoas (Autoedição + Hierarquia RBAC) | `Concluído` |
 | **Fase 4** | Demais Módulos Backend | `Concluído` |
-| **Fase 5** | Frontend (Contexto, Marca, UI de Designações e Autoedição) | `Pendente` |
+| **Fase 5** | Frontend (Contexto, Marca, UI de Designações e Autoedição) | `Concluído` |
 | **Fase 6** | Testes Automatizados e Validação Final em `dev` | `Pendente` |

@@ -6,6 +6,9 @@
 - **Dependências Obrigatórias:** `sdd-core-arquitetura.md` (`SDD-00`), `00-DB-SCHEMA-GLOBAL.md`, `01-SDD-PESSOAS.md`, `02-SDD-GRUPOS.md`, `04-SDD-FINANCEIRO.md` e `06-UI-UX-FLUXOS.md`
 - **Status:** Aprovado para Implementação
 
+> [!NOTE] Alinhamento Vigente em `dev`
+> Conforme `docs/Estruturacao_RBAC.md`, os papéis extintos (`DIRETORIA_PRESBITERIO`, `PROFESSOR_ENSINO`, `TESOUREIRO_LOCAL`) deixam de existir no RBAC de Agenda, e inscrições próprias em eventos ficam liberadas para todos os membros autenticados (`LIDER_CELULA` e `MEMBRO`).
+
 ---
 
 ## 1. Escopo e Regras de Negócio do Presbitério

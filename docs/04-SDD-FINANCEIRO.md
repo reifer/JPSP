@@ -7,7 +7,7 @@
 - **Status:** Pronto para Implementação em IDE
 
 > [!NOTE] Alinhamento Vigente em `dev`
-> Conforme regra vigente desde a Fase A10 (`Ajustes.md`), todas as rotas `/api/v1/financeiro/*` são restritas exclusivamente a **`ADMIN_LOCAL`** e **`TESOUREIRO_LOCAL`** da própria `igreja_id`. O **`ADMIN_GLOBAL`** recebe **`403 Forbidden`** no backend e tem o módulo Financeiro oculto no frontend.
+> Conforme regra vigente (`Ajustes.md` Fase A10 e `docs/Estruturacao_RBAC.md`, marca **Lighthouse Sistema de Gestão Ministerial**), todas as rotas `/api/v1/financeiro/*` são restritas exclusivamente ao **`ADMIN_LOCAL`** e aos membros com designação local **`FINANCEIRO`** na própria `igreja_id` (extinguindo `TESOUREIRO_LOCAL` como papel RBAC isolado). O **`ADMIN_GLOBAL`** visualiza quem é o designado financeiro de cada igreja, mas recebe **`403 Forbidden`** nas operações financeiras.
 
 ---
 

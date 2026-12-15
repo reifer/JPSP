@@ -7,7 +7,7 @@
 - **Status:** Pronto para Implementação na IDE
 
 > [!NOTE] Alinhamento Vigente em `dev`
-> Em `dev`, prevalecem as evoluções da Fase 4 (`plano-ajustes-sistema-fases.md`, migration `015`): `id UUID PRIMARY KEY` + `codigo BIGSERIAL NOT NULL UNIQUE` em `ensino_estudo_categorias` e `ensino_estudos`, colunas `descricao` (categorias), `temporada_serie` e `data_referencia` (estudos), tabela paginada (`20/50/100/200`) com `Resultados: N`, seletor de `Colunas`, ordenação via whitelist e vínculo opcional `celula_reunioes.estudo_id`.
+> Em `dev`, prevalecem as evoluções da Fase 4 (`plano-ajustes-sistema-fases.md`, migrations `015` e `017`) e `docs/Estruturacao_RBAC.md` (marca **Lighthouse Sistema de Gestão Ministerial**): `PROFESSOR_ENSINO` e `DIRETORIA_PRESBITERIO` são extintos do RBAC; o `ADMIN_LOCAL` publica estudos diretamente e pode atribuir a designação local `ESTUDOS` a membros da própria igreja.
 
 ---
 

@@ -36,52 +36,31 @@ function generateSecureTempPassword(length = 16): string {
 const PAPEIS_PADRAO = [
   {
     codigo: 'ADMIN_GLOBAL',
-    nome: 'Pastor / Admin do Presbitério',
+    nome: 'Admin Global',
     nivel_escopo: 'PRESBITERIO',
     descricao:
-      'Acesso irrestrito às 13 igrejas, métricas consolidadas, caixa do presbitério, eventos/cursos globais e transferências inter-igrejas.',
-  },
-  {
-    codigo: 'DIRETORIA_PRESBITERIO',
-    nome: 'Diretoria do Presbitério',
-    nivel_escopo: 'PRESBITERIO',
-    descricao:
-      'Apoio administrativo global (secretaria, agenda e relatórios do presbitério) sem alterar configurações críticas de tenant.',
+      'Acesso consolidado a todas as igrejas, grupos e membros, além de visibilidade de designações locais. Bloqueado nas finanças locais das igrejas.',
   },
   {
     codigo: 'ADMIN_LOCAL',
-    nome: 'Líder Geral da Juventude Local',
+    nome: 'Admin Local',
     nivel_escopo: 'IGREJA',
     descricao:
-      'Controle total (CRUD) sobre Pessoas, Células, Ensino Local, Financeiro Local e Agenda Local da sua igreja_id, além de inscrever jovens em recursos globais.',
-  },
-  {
-    codigo: 'TESOUREIRO_LOCAL',
-    nome: 'Tesoureiro da Juventude Local',
-    nivel_escopo: 'IGREJA',
-    descricao:
-      'Acesso total ao módulo Financeiro da sua igreja_id e leitura básica de Pessoas/Agenda (para vincular contribuições e inscrições).',
+      'Controle total sobre Pessoas, Células, Ensino Local, Financeiro Local, Agenda Local e designações (FINANCEIRO e ESTUDOS) da sua igreja_id.',
   },
   {
     codigo: 'LIDER_CELULA',
     nome: 'Líder / Co-Líder de Célula',
     nivel_escopo: 'CELULA',
     descricao:
-      'Gerencia membros, visitantes e frequência estritamente das celula_id vinculadas; lê progresso de ensino da célula e agenda local/global.',
-  },
-  {
-    codigo: 'PROFESSOR_ENSINO',
-    nome: 'Professor / Instrutor',
-    nivel_escopo: 'IGREJA',
-    descricao:
-      'Gerencia aulas, chamadas e avaliações apenas das turmas de Ensino onde atua como instrutor.',
+      'Gerencia membros, visitantes e frequência das células sob sua liderança e edita o próprio cadastro (exceto o próprio grupo).',
   },
   {
     codigo: 'MEMBRO',
-    nome: 'Jovem / Membro',
+    nome: 'Membro',
     nivel_escopo: 'PROPRIO',
     descricao:
-      'Edita seus próprios dados de contato, visualiza sua célula, agenda local/global, faz check-in em eventos, acessa aulas/certificados e lê seus comprovantes.',
+      'Papel base do usuário da igreja. Edita seus próprios dados (exceto o próprio grupo), participa de células/agenda/ensino e pode receber designações locais.',
   },
 ] as const;
 
@@ -90,14 +69,20 @@ async function ensurePresbiterio(client: PoolClient): Promise<string> {
     `SELECT id FROM presbiterios WHERE sigla = 'PSP' LIMIT 1`
   );
   if (existing.rows[0]) {
+    await client.query(
+      `UPDATE presbiterios
+       SET nome_ministerio = 'Lighthouse Sistema de Gestão Ministerial'
+       WHERE id = $1 AND (nome_ministerio IS NULL OR nome_ministerio = 'Sistema Jovens PSP')`,
+      [existing.rows[0].id]
+    );
     return existing.rows[0].id;
   }
 
   const inserted = await client.query<{ id: string }>(
-    `INSERT INTO presbiterios (nome, sigla, cidade_sede, uf)
-     VALUES ($1, $2, $3, $4)
+    `INSERT INTO presbiterios (nome, sigla, cidade_sede, uf, nome_ministerio)
+     VALUES ($1, $2, $3, $4, $5)
      RETURNING id`,
-    ['Presbitério de São Paulo', 'PSP', 'São Paulo', 'SP']
+    ['Lighthouse', 'PSP', 'São Paulo', 'SP', 'Lighthouse Sistema de Gestão Ministerial']
   );
   return inserted.rows[0]!.id;
 }

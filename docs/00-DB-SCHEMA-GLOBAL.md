@@ -365,6 +365,9 @@ CREATE TABLE pessoa_transferencias (
     CONSTRAINT chk_transferencia_igrejas_distintas CHECK (igreja_origem_id <> igreja_destino_id)
 );
 
+-- Nota RBAC (docs/Estruturacao_RBAC.md / Migration 018 planejada):
+-- Papéis mantidos: ADMIN_GLOBAL, ADMIN_LOCAL, LIDER_CELULA, MEMBRO (extintos: DIRETORIA_PRESBITERIO, PROFESSOR_ENSINO, TESOUREIRO_LOCAL).
+-- Designações locais (FINANCEIRO, ESTUDOS) passam a ser gerenciadas via tabela igreja_designacoes.
 CREATE TABLE papeis (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     codigo VARCHAR(50) NOT NULL UNIQUE,

@@ -1,6 +1,6 @@
-# Sistema Integrado de Gestão da Juventude do Presbitério (Sistema Jovens PSP)
+# Lighthouse Sistema de Gestão Ministerial
 
-Aplicação **Monorepo** (`Node.js + TypeScript + PostgreSQL` no backend; `React + TypeScript + Vite + vite-plugin-pwa + Tailwind CSS` no frontend) para gestão multi-tenant do **Presbitério** e das **13 Igrejas Locais**.
+Aplicação **Monorepo** (`Node.js + TypeScript + PostgreSQL` no backend; `React + TypeScript + Vite + vite-plugin-pwa + Tailwind CSS` no frontend) para gestão multi-tenant do **Lighthouse Sistema de Gestão Ministerial**.
 
 ## Pré-requisitos
 - Node.js 20+

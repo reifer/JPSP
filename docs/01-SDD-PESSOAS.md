@@ -7,7 +7,7 @@
 - **Status:** Especificação Técnica para Implementação
 
 > [!NOTE] Alinhamento Vigente em `dev`
-> Em `dev`, prevalecem as evoluções da Fase A11 (`Ajustes.md`) e da Fase 1 (`plano-ajustes-sistema-fases.md`): `id UUID PRIMARY KEY` + `codigo BIGSERIAL NOT NULL UNIQUE`, `cpf` opcional **sem** constraint `UNIQUE` obrigatória (migration `010`), campos condicionais de cônjuge (`Casado(a)`) e batismo (`Batizado = Sim`), categorias N:N com exclusão segura (`409 CATEGORY_IN_USE` / `?desvincular=true`), separação entre desativar (`PATCH /:id/status`) e excluir definitivamente (`DELETE /:id`), e transferência entre células da mesma igreja.
+> Em `dev`, prevalecem as evoluções da Fase A11 (`Ajustes.md`), Fase 1 (`plano-ajustes-sistema-fases.md`) e `docs/Estruturacao_RBAC.md`: `id UUID PRIMARY KEY` + `codigo BIGSERIAL NOT NULL UNIQUE`, `cpf` opcional **sem** constraint `UNIQUE` obrigatória (migration `010`), campos condicionais de cônjuge e batismo, categorias N:N, separação entre desativar e excluir definitivamente, transferência entre células da mesma igreja e autoedição universal do próprio cadastro (exceto alteração do próprio grupo).
 
 Este documento especifica a arquitetura funcional, a modelagem relacional PostgreSQL, os contratos REST com validação Zod, os requisitos de interface React responsiva e o plano de execução atômica do módulo de **Pessoas**. O módulo atua como núcleo cadastral único para as 13 igrejas locais do presbitério e provê identidades para os módulos de **Grupos (Células)**, **Ensino**, **Financeiro** e **Agenda**.
 

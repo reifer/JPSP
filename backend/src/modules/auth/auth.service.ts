@@ -203,7 +203,7 @@ export async function getMe(
     modo: 'PRESBITERIO' | 'LOCAL';
     presbiterio_id: string | null;
     igreja_id: string | null;
-    active_roles: (PapelCodigo | string)[];
+    active_roles: PapelCodigo[];
     active_designacoes: DesignacaoTipo[];
     allowed_celula_ids: string[];
   }

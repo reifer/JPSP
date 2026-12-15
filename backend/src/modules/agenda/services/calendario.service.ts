@@ -246,7 +246,7 @@ export async function gerarFeedIcsPorSlug(slug: string, categoriaId?: string): P
   const lines: string[] = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Sistema Jovens PSP//Agenda//PT-BR',
+    'PRODID:-//Lighthouse Sistema de Gestão Ministerial//Agenda//PT-BR',
     `X-WR-CALNAME:${igreja.nome_juventude}`,
   ];
 

@@ -2,7 +2,7 @@ import { NextFunction, Request, Response } from 'express';
 import { AppError } from '../errors/AppError';
 import { DesignacaoTipo, PapelCodigo } from '../types/auth.types';
 
-export function roleGuard(...codigosPermitidos: (PapelCodigo | string)[]) {
+export function roleGuard(...codigosPermitidos: PapelCodigo[]) {
   return (req: Request, _res: Response, next: NextFunction): void => {
     const activeRoles = req.activeRoles ?? [];
     const hasPermission = activeRoles.some((role) => codigosPermitidos.includes(role));

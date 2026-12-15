@@ -69,8 +69,7 @@ declare global {
       tenantIgrejaId?: string | null;
       requestedIgrejaId?: string | null;
       allowedCelulaIds?: string[];
-      // TODO(Fase 4): estreitar para PapelCodigo[] após limpeza dos módulos
-      activeRoles?: (PapelCodigo | string)[];
+      activeRoles?: PapelCodigo[];
       activeDesignacoes?: DesignacaoTipo[];
     }
   }

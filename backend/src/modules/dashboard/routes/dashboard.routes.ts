@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { authMiddleware } from '../../../shared/middlewares/auth.middleware';
-import { roleGuard } from '../../../shared/middlewares/role-guard.middleware';
+import { roleGuard, roleOrDesignacaoGuard } from '../../../shared/middlewares/role-guard.middleware';
 import { tenantGuard } from '../../../shared/middlewares/tenant-guard.middleware';
 import { validateDto } from '../../../shared/middlewares/validate-dto.middleware';
 import * as ctrl from '../controllers/dashboard.controller';
@@ -12,13 +12,13 @@ dashboardRouter.use(authMiddleware, tenantGuard);
 
 dashboardRouter.get(
   '/presbiterio',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO'),
+  roleGuard('ADMIN_GLOBAL'),
   ctrl.getDashboardPresbiterio
 );
 
 dashboardRouter.get(
   '/igreja',
-  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL', 'TESOUREIRO_LOCAL'),
+  roleOrDesignacaoGuard({ roles: ['ADMIN_GLOBAL', 'ADMIN_LOCAL'], designacoes: ['FINANCEIRO'] }),
   ctrl.getDashboardIgreja
 );
 

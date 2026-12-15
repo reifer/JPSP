@@ -95,12 +95,12 @@ No modelo anterior, o sistema operava com 7 papéis (`ADMIN_GLOBAL`, `DIRETORIA_
 - [x] **Tarefa 3.3** (`Status: Concluído`) `[RBAC]`: Garantir que `getPessoaById` permita leitura do próprio perfil para qualquer usuário autenticado na mesma igreja.
 
 ### Fase 4 — Demais Módulos Backend (Financeiro, Ensino, Grupos, Agenda, Dashboards)
-- **Status:** `Pendente`
-- [ ] **Tarefa 4.1** (`Status: Pendente`) `[RBAC + Marca]`: **Financeiro** (`backend/src/modules/financeiro/routes/financeiro.routes.ts`, `financeiro-scope.ts`, `services/relatorios.service.ts`): aceitar `ADMIN_LOCAL` ou designação ativa `FINANCEIRO`, mantendo `ADMIN_GLOBAL` bloqueado com `403`, e atualizar cabeçalho textual para `Lighthouse Sistema de Gestão Ministerial`.
-- [ ] **Tarefa 4.2** (`Status: Pendente`) `[RBAC]`: **Ensino** (`backend/src/modules/ensino/ensino.routes.ts`, `estudo.service.ts`, `escola-turma.service.ts`, `acompanhamento.service.ts`): remover `DIRETORIA_PRESBITERIO` e `PROFESSOR_ENSINO`; liberar CRUD de estudos `LOCAL` para `ADMIN_LOCAL` e designação ativa `ESTUDOS`.
-- [ ] **Tarefa 4.3** (`Status: Pendente`) `[RBAC]`: **Grupos** (`backend/src/modules/grupos/grupos.routes.ts`, `celula.service.ts`): remover `DIRETORIA_PRESBITERIO`.
-- [ ] **Tarefa 4.4** (`Status: Pendente`) `[RBAC + Marca]`: **Agenda** (`backend/src/modules/agenda/agenda.routes.ts`, `evento.service.ts`, `calendario.service.ts`): remover `DIRETORIA_PRESBITERIO` e `TESOUREIRO_LOCAL`, liberar inscrições próprias para `LIDER_CELULA`/`MEMBRO` e atualizar `PRODID` do feed `.ics` para `Lighthouse Sistema de Gestão Ministerial`.
-- [ ] **Tarefa 4.5** (`Status: Pendente`) `[RBAC]`: **Dashboards** (`backend/src/modules/dashboard/routes/dashboard.routes.ts`): remover `DIRETORIA_PRESBITERIO`; aceitar `ADMIN_LOCAL` ou designação `FINANCEIRO` em `/dashboard/igreja`.
+- **Status:** `Concluído`
+- [x] **Tarefa 4.1** (`Status: Concluído`) `[RBAC + Marca]`: **Financeiro** (`backend/src/modules/financeiro/routes/financeiro.routes.ts`, `financeiro-scope.ts`, `services/relatorios.service.ts`): aceitar `ADMIN_LOCAL` ou designação ativa `FINANCEIRO`, mantendo `ADMIN_GLOBAL` bloqueado com `403`, e atualizar cabeçalho textual para `Lighthouse Sistema de Gestão Ministerial`.
+- [x] **Tarefa 4.2** (`Status: Concluído`) `[RBAC]`: **Ensino** (`backend/src/modules/ensino/ensino.routes.ts`, `estudo.service.ts`, `escola-turma.service.ts`, `acompanhamento.service.ts`): remover `DIRETORIA_PRESBITERIO` e `PROFESSOR_ENSINO`; liberar CRUD de estudos `LOCAL` para `ADMIN_LOCAL` e designação ativa `ESTUDOS`.
+- [x] **Tarefa 4.3** (`Status: Concluído`) `[RBAC]`: **Grupos** (`backend/src/modules/grupos/grupos.routes.ts`, `celula.service.ts`): remover `DIRETORIA_PRESBITERIO`.
+- [x] **Tarefa 4.4** (`Status: Concluído`) `[RBAC + Marca]`: **Agenda** (`backend/src/modules/agenda/agenda.routes.ts`, `evento.service.ts`, `calendario.service.ts`): remover `DIRETORIA_PRESBITERIO` e `TESOUREIRO_LOCAL`, liberar inscrições próprias para `LIDER_CELULA`/`MEMBRO` e atualizar `PRODID` do feed `.ics` para `Lighthouse Sistema de Gestão Ministerial`.
+- [x] **Tarefa 4.5** (`Status: Concluído`) `[RBAC]`: **Dashboards** (`backend/src/modules/dashboard/routes/dashboard.routes.ts`): remover `DIRETORIA_PRESBITERIO`; aceitar `ADMIN_LOCAL` ou designação `FINANCEIRO` em `/dashboard/igreja`.
 
 ### Fase 5 — Frontend: Contexto, Marca, Navegação, Designações e Autoedição
 - **Status:** `Pendente`
@@ -126,6 +126,6 @@ No modelo anterior, o sistema operava com 7 papéis (`ADMIN_GLOBAL`, `DIRETORIA_
 | **Fase 1** | Banco de Dados, Migration `018` e Seed | `Concluído` |
 | **Fase 2** | Core Backend, Guards, Designações e Textos Core | `Concluído` |
 | **Fase 3** | Módulo Pessoas (Autoedição + Hierarquia RBAC) | `Concluído` |
-| **Fase 4** | Demais Módulos Backend | `Pendente` |
+| **Fase 4** | Demais Módulos Backend | `Concluído` |
 | **Fase 5** | Frontend (Contexto, Marca, UI de Designações e Autoedição) | `Pendente` |
 | **Fase 6** | Testes Automatizados e Validação Final em `dev` | `Pendente` |

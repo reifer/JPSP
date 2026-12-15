@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { authMiddleware } from '../../../shared/middlewares/auth.middleware';
-import { roleGuard } from '../../../shared/middlewares/role-guard.middleware';
+import { roleOrDesignacaoGuard } from '../../../shared/middlewares/role-guard.middleware';
 import { tenantGuard } from '../../../shared/middlewares/tenant-guard.middleware';
 import { validateDto } from '../../../shared/middlewares/validate-dto.middleware';
 import * as ctrl from '../controllers/financeiro.controller';
@@ -26,25 +26,22 @@ import {
 
 export const financeiroRouter = Router();
 
-financeiroRouter.use(authMiddleware, tenantGuard, roleGuard('ADMIN_LOCAL', 'TESOUREIRO_LOCAL'));
+const FINANCEIRO_GUARD = roleOrDesignacaoGuard({
+  roles: ['ADMIN_LOCAL'],
+  designacoes: ['FINANCEIRO'],
+});
 
-const READ_ROLES = roleGuard('ADMIN_LOCAL', 'TESOUREIRO_LOCAL');
-const WRITE_ROLES = roleGuard('ADMIN_LOCAL', 'TESOUREIRO_LOCAL');
+financeiroRouter.use(authMiddleware, tenantGuard, FINANCEIRO_GUARD);
+
+const READ_ROLES = FINANCEIRO_GUARD;
+const WRITE_ROLES = FINANCEIRO_GUARD;
 
 // Visão Geral & Consolidado
 financeiroRouter.get('/visao-geral', READ_ROLES, ctrl.visaoGeral);
-financeiroRouter.get(
-  '/consolidado-presbiterio',
-  roleGuard('ADMIN_LOCAL', 'TESOUREIRO_LOCAL'),
-  ctrl.consolidadoPresbiterio
-);
+financeiroRouter.get('/consolidado-presbiterio', FINANCEIRO_GUARD, ctrl.consolidadoPresbiterio);
 
 // Transações (rotas estáticas antes de /:id)
-financeiroRouter.get(
-  '/transacoes/meus-comprovantes',
-  roleGuard('ADMIN_LOCAL', 'TESOUREIRO_LOCAL'),
-  ctrl.meusComprovantes
-);
+financeiroRouter.get('/transacoes/meus-comprovantes', FINANCEIRO_GUARD, ctrl.meusComprovantes);
 financeiroRouter.get('/transacoes', READ_ROLES, ctrl.listTransacoes);
 financeiroRouter.post('/transacoes', WRITE_ROLES, validateDto({ body: CreateTransacaoSchema }), ctrl.createTransacao);
 financeiroRouter.post(

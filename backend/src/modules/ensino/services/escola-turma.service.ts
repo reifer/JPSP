@@ -66,9 +66,7 @@ export async function getTurmaById(req: Request, id: string) {
   const turma = await repo.findTurmaById(id);
   if (!turma) throw new AppError(404, 'Turma não encontrada.', 'NOT_FOUND');
 
-  const isGlobal =
-    req.activeRoles?.includes('ADMIN_GLOBAL') ||
-    req.activeRoles?.includes('DIRETORIA_PRESBITERIO');
+  const isGlobal = Boolean(req.activeRoles?.includes('ADMIN_GLOBAL'));
 
   if (!isGlobal && turma.escopo === 'LOCAL' && turma.igreja_id !== req.tenantIgrejaId) {
     throw new AppError(403, 'Acesso negado a turma de outra igreja.', 'FORBIDDEN_TENANT');
@@ -111,18 +109,7 @@ export async function deleteTurma(req: Request, id: string) {
 export async function listMatriculas(req: Request, turmaId: string) {
   await getTurmaById(req, turmaId);
   const roles = req.activeRoles ?? [];
-  const isGlobal = roles.includes('ADMIN_GLOBAL') || roles.includes('DIRETORIA_PRESBITERIO');
-
-  if (
-    roles.includes('PROFESSOR_ENSINO') &&
-    !roles.includes('ADMIN_LOCAL') &&
-    !isGlobal
-  ) {
-    const isProf = await repo.isProfessorDaTurma(turmaId, req.user!.pessoa_id);
-    if (!isProf) {
-      throw new AppError(403, 'Professor só acessa turmas onde está vinculado.', 'FORBIDDEN');
-    }
-  }
+  const isGlobal = roles.includes('ADMIN_GLOBAL');
 
   const isLiderOnly =
     roles.includes('LIDER_CELULA') && !roles.includes('ADMIN_LOCAL') && !isGlobal;
@@ -149,9 +136,7 @@ export async function createMatricula(
     throw new AppError(404, 'Pessoa não encontrada.', 'NOT_FOUND');
   }
 
-  const isGlobal =
-    req.activeRoles?.includes('ADMIN_GLOBAL') ||
-    req.activeRoles?.includes('DIRETORIA_PRESBITERIO');
+  const isGlobal = Boolean(req.activeRoles?.includes('ADMIN_GLOBAL'));
 
   if (!isGlobal && pessoa.igreja_id !== req.tenantIgrejaId) {
     throw new AppError(
@@ -186,16 +171,6 @@ export async function updateMatricula(
   pessoaId: string,
   input: UpdateMatriculaInput
 ) {
-  const roles = req.activeRoles ?? [];
-  const isGlobal = roles.includes('ADMIN_GLOBAL') || roles.includes('DIRETORIA_PRESBITERIO');
-
-  if (roles.includes('PROFESSOR_ENSINO') && !roles.includes('ADMIN_LOCAL') && !isGlobal) {
-    const isProf = await repo.isProfessorDaTurma(turmaId, req.user!.pessoa_id);
-    if (!isProf) {
-      throw new AppError(403, 'Professor só gerencia turmas onde atua.', 'FORBIDDEN');
-    }
-  }
-
   const updated = await repo.updateMatricula(turmaId, pessoaId, input);
   if (!updated) throw new AppError(404, 'Matrícula não encontrada.', 'NOT_FOUND');
   return updated;

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { authMiddleware } from '../../shared/middlewares/auth.middleware';
-import { roleGuard } from '../../shared/middlewares/role-guard.middleware';
+import { roleGuard, roleOrDesignacaoGuard } from '../../shared/middlewares/role-guard.middleware';
 import { tenantGuard } from '../../shared/middlewares/tenant-guard.middleware';
 import { validateDto } from '../../shared/middlewares/validate-dto.middleware';
 import { asyncHandler } from '../../shared/utils/async-handler';
@@ -52,27 +52,25 @@ export const ensinoRouter = Router();
 ensinoRouter.use(
   authMiddleware,
   tenantGuard,
-  roleGuard(
-    'ADMIN_GLOBAL',
-    'DIRETORIA_PRESBITERIO',
-    'ADMIN_LOCAL',
-    'PROFESSOR_ENSINO',
-    'LIDER_CELULA',
-    'MEMBRO'
-  )
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL', 'LIDER_CELULA', 'MEMBRO')
 );
+
+const ESTUDOS_WRITE_GUARD = roleOrDesignacaoGuard({
+  roles: ['ADMIN_GLOBAL', 'ADMIN_LOCAL'],
+  designacoes: ['ESTUDOS'],
+});
 
 // Estudos & Categorias
 ensinoRouter.get('/estudos/categorias', asyncHandler(listCategoriasController));
 ensinoRouter.post(
   '/estudos/categorias',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
+  ESTUDOS_WRITE_GUARD,
   validateDto({ body: createEstudoCategoriaSchema }),
   asyncHandler(createCategoriaController)
 );
 ensinoRouter.delete(
   '/estudos/categorias/:id',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
+  ESTUDOS_WRITE_GUARD,
   validateDto({ params: uuidParamSchema }),
   asyncHandler(deleteCategoriaController)
 );
@@ -83,20 +81,20 @@ ensinoRouter.get(
 );
 ensinoRouter.post(
   '/estudos',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
+  ESTUDOS_WRITE_GUARD,
   validateDto({ body: createEstudoSchema }),
   asyncHandler(createEstudoController)
 );
 ensinoRouter.get('/estudos/:id', validateDto({ params: uuidParamSchema }), asyncHandler(getEstudoController));
 ensinoRouter.patch(
   '/estudos/:id',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
+  ESTUDOS_WRITE_GUARD,
   validateDto({ params: uuidParamSchema, body: updateEstudoSchema }),
   asyncHandler(updateEstudoController)
 );
 ensinoRouter.delete(
   '/estudos/:id',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
+  ESTUDOS_WRITE_GUARD,
   validateDto({ params: uuidParamSchema }),
   asyncHandler(deleteEstudoController)
 );
@@ -105,19 +103,19 @@ ensinoRouter.delete(
 ensinoRouter.get('/escolas', asyncHandler(listEscolasController));
 ensinoRouter.post(
   '/escolas',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
   validateDto({ body: createEscolaSchema }),
   asyncHandler(createEscolaController)
 );
 ensinoRouter.patch(
   '/escolas/:id',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
   validateDto({ params: uuidParamSchema, body: updateEscolaSchema }),
   asyncHandler(updateEscolaController)
 );
 ensinoRouter.delete(
   '/escolas/:id',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
   validateDto({ params: uuidParamSchema }),
   asyncHandler(deleteEscolaController)
 );
@@ -130,20 +128,20 @@ ensinoRouter.get(
 );
 ensinoRouter.post(
   '/turmas',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
   validateDto({ body: createTurmaSchema }),
   asyncHandler(createTurmaController)
 );
 ensinoRouter.get('/turmas/:id', validateDto({ params: uuidParamSchema }), asyncHandler(getTurmaController));
 ensinoRouter.patch(
   '/turmas/:id',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
   validateDto({ params: uuidParamSchema, body: updateTurmaSchema }),
   asyncHandler(updateTurmaController)
 );
 ensinoRouter.delete(
   '/turmas/:id',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
   validateDto({ params: uuidParamSchema }),
   asyncHandler(deleteTurmaController)
 );
@@ -154,19 +152,19 @@ ensinoRouter.get(
 );
 ensinoRouter.post(
   '/turmas/:id/matriculas',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
   validateDto({ params: uuidParamSchema, body: createMatriculaSchema }),
   asyncHandler(createMatriculaController)
 );
 ensinoRouter.patch(
   '/turmas/:id/matriculas/:pessoaId',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL', 'PROFESSOR_ENSINO'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
   validateDto({ params: matriculaParamSchema, body: updateMatriculaSchema }),
   asyncHandler(updateMatriculaController)
 );
 ensinoRouter.delete(
   '/turmas/:id/matriculas/:pessoaId',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
   validateDto({ params: matriculaParamSchema }),
   asyncHandler(deleteMatriculaController)
 );

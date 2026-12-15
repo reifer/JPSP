@@ -51,14 +51,14 @@ celulasRouter.use(authMiddleware, tenantGuard);
 // Relatórios ANTES de /:id
 celulasRouter.get(
   '/relatorios/:tipo',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
   validateDto({ params: RelatorioCelulaTipoParamSchema, query: RelatorioCelulaQuerySchema }),
   asyncHandler(relatorioCelulaController)
 );
 
 celulasRouter.get(
   '/',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL', 'LIDER_CELULA', 'MEMBRO'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL', 'LIDER_CELULA', 'MEMBRO'),
   validateDto({ query: ListCelulasQuerySchema }),
   asyncHandler(listCelulasController)
 );
@@ -70,7 +70,7 @@ celulasRouter.post(
 );
 celulasRouter.get(
   '/:id',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL', 'LIDER_CELULA', 'MEMBRO'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL', 'LIDER_CELULA', 'MEMBRO'),
   validateDto({ params: UuidIdParamSchema }),
   asyncHandler(getCelulaDetailController)
 );
@@ -122,7 +122,7 @@ celulasRouter.get(
 );
 celulasRouter.get(
   '/:id/reunioes/metricas',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL', 'LIDER_CELULA', 'MEMBRO'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL', 'LIDER_CELULA', 'MEMBRO'),
   validateDto({ params: UuidIdParamSchema, query: MetricasReunioesQuerySchema }),
   asyncHandler(getMetricasReunioesController)
 );
@@ -153,7 +153,7 @@ celulaCategoriasRouter.use(authMiddleware, tenantGuard);
 
 celulaCategoriasRouter.get(
   '/',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL', 'LIDER_CELULA', 'MEMBRO'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL', 'LIDER_CELULA', 'MEMBRO'),
   asyncHandler(listCategoriasController)
 );
 celulaCategoriasRouter.post(

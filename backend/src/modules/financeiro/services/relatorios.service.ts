@@ -337,7 +337,7 @@ export function formatRelatorioPdfBuffer(
   linhas: Array<Record<string, unknown>>
 ): Buffer {
   const textLines = [
-    `Sistema Jovens PSP - ${titulo}`,
+    `Lighthouse Sistema de Gestão Ministerial - ${titulo}`,
     colunas.join(' | '),
     ...linhas.slice(0, 45).map((r) => colunas.map((c) => String(r[c] ?? '')).join(' | ')),
   ];

@@ -9,10 +9,10 @@ export interface FinanceiroScope {
 
 export function resolveFinanceiroScope(req: Request): FinanceiroScope {
   const roles = req.activeRoles ?? [];
-  if (roles.includes('ADMIN_GLOBAL') || roles.includes('DIRETORIA_PRESBITERIO')) {
+  if (roles.includes('ADMIN_GLOBAL')) {
     throw new AppError(
       403,
-      'Acesso ao módulo financeiro é restrito a ADMIN_LOCAL e TESOUREIRO_LOCAL.',
+      'Acesso ao módulo financeiro é restrito a ADMIN_LOCAL e membros com designação FINANCEIRO.',
       'FORBIDDEN'
     );
   }

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { authMiddleware } from '../../shared/middlewares/auth.middleware';
-import { roleGuard } from '../../shared/middlewares/role-guard.middleware';
+import { roleGuard, roleOrDesignacaoGuard } from '../../shared/middlewares/role-guard.middleware';
 import { tenantGuard } from '../../shared/middlewares/tenant-guard.middleware';
 import { validateDto } from '../../shared/middlewares/validate-dto.middleware';
 import { asyncHandler } from '../../shared/utils/async-handler';
@@ -62,19 +62,19 @@ agendaRouter.use(authMiddleware, tenantGuard);
 agendaRouter.get('/categorias', asyncHandler(listCategoriasController));
 agendaRouter.post(
   '/categorias',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
   validateDto({ body: CreateAgendaCategoriaSchema }),
   asyncHandler(createCategoriaController)
 );
 agendaRouter.patch(
   '/categorias/:id',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
   validateDto({ params: UuidParamSchema, body: UpdateAgendaCategoriaSchema }),
   asyncHandler(updateCategoriaController)
 );
 agendaRouter.delete(
   '/categorias/:id',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
   validateDto({ params: UuidParamSchema }),
   asyncHandler(deleteCategoriaController)
 );
@@ -87,19 +87,19 @@ agendaRouter.get(
 );
 agendaRouter.post(
   '/atividades',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
   validateDto({ body: CreateAtividadeSchema }),
   asyncHandler(createAtividadeController)
 );
 agendaRouter.patch(
   '/atividades/:id',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
   validateDto({ params: UuidParamSchema, body: UpdateAtividadeSchema }),
   asyncHandler(updateAtividadeController)
 );
 agendaRouter.delete(
   '/atividades/:id',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
   validateDto({ params: UuidParamSchema }),
   asyncHandler(deleteAtividadeController)
 );
@@ -108,7 +108,7 @@ agendaRouter.delete(
 agendaRouter.get('/eventos', asyncHandler(listEventosController));
 agendaRouter.post(
   '/eventos',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
   validateDto({ body: CreateEventoSchema }),
   asyncHandler(createEventoController)
 );
@@ -119,49 +119,49 @@ agendaRouter.get(
 );
 agendaRouter.patch(
   '/eventos/:id',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
   validateDto({ params: UuidParamSchema, body: UpdateEventoSchema }),
   asyncHandler(updateEventoController)
 );
 agendaRouter.post(
   '/eventos/:id/duplicar',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
   validateDto({ params: UuidParamSchema }),
   asyncHandler(duplicarEventoController)
 );
 agendaRouter.delete(
   '/eventos/:id',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
   validateDto({ params: UuidParamSchema }),
   asyncHandler(deleteEventoController)
 );
 agendaRouter.get(
   '/eventos/:id/inscricoes',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL', 'TESOUREIRO_LOCAL'),
+  roleOrDesignacaoGuard({ roles: ['ADMIN_GLOBAL', 'ADMIN_LOCAL'], designacoes: ['FINANCEIRO'] }),
   validateDto({ params: UuidParamSchema }),
   asyncHandler(listInscricoesController)
 );
 agendaRouter.post(
   '/eventos/:id/inscricoes',
-  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL', 'MEMBRO'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL', 'LIDER_CELULA', 'MEMBRO'),
   validateDto({ params: UuidParamSchema, body: CreateInscricaoSchema }),
   asyncHandler(createInscricoesController)
 );
 agendaRouter.patch(
   '/eventos/:id/inscricoes/:inscricaoId/cancelar',
-  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL', 'MEMBRO'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL', 'LIDER_CELULA', 'MEMBRO'),
   validateDto({ params: InscricaoParamSchema }),
   asyncHandler(cancelarInscricaoController)
 );
 agendaRouter.post(
   '/eventos/:id/checkin',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL', 'LIDER_CELULA'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL', 'LIDER_CELULA'),
   validateDto({ params: UuidParamSchema, body: CheckinOnlineSchema }),
   asyncHandler(checkinOnlineController)
 );
 agendaRouter.post(
   '/eventos/:id/checkin/sync',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL', 'LIDER_CELULA'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL', 'LIDER_CELULA'),
   validateDto({ params: UuidParamSchema, body: CheckinOfflineSyncSchema }),
   asyncHandler(checkinSyncController)
 );
@@ -170,19 +170,19 @@ agendaRouter.post(
 agendaRouter.get('/murais', asyncHandler(listMuraisController));
 agendaRouter.post(
   '/murais',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
   validateDto({ body: CreateMuralSchema }),
   asyncHandler(createMuralController)
 );
 agendaRouter.patch(
   '/murais/:id',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
   validateDto({ params: UuidParamSchema, body: UpdateMuralSchema }),
   asyncHandler(updateMuralController)
 );
 agendaRouter.delete(
   '/murais/:id',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
   validateDto({ params: UuidParamSchema }),
   asyncHandler(deleteMuralController)
 );

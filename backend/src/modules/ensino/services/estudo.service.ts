@@ -66,9 +66,7 @@ export async function getEstudoById(req: Request, id: string) {
   const estudo = await estudoRepo.findEstudoById(id);
   if (!estudo) throw new AppError(404, 'Estudo não encontrado.', 'NOT_FOUND');
 
-  const isGlobal =
-    req.activeRoles?.includes('ADMIN_GLOBAL') ||
-    req.activeRoles?.includes('DIRETORIA_PRESBITERIO');
+  const isGlobal = Boolean(req.activeRoles?.includes('ADMIN_GLOBAL'));
 
   if (!isGlobal && estudo.escopo === 'LOCAL' && estudo.igreja_id !== req.tenantIgrejaId) {
     throw new AppError(403, 'Acesso negado a estudo de outra igreja.', 'FORBIDDEN_TENANT');
@@ -92,9 +90,7 @@ async function validarGruposDoEstudo(
     throw new AppError(404, 'Um ou mais grupos selecionados não foram encontrados.', 'NOT_FOUND');
   }
 
-  const isGlobal =
-    req.activeRoles?.includes('ADMIN_GLOBAL') ||
-    req.activeRoles?.includes('DIRETORIA_PRESBITERIO');
+  const isGlobal = Boolean(req.activeRoles?.includes('ADMIN_GLOBAL'));
 
   if (!isGlobal && req.tenantIgrejaId) {
     const crossTenant = res.rows.some((g) => g.igreja_id !== req.tenantIgrejaId);

@@ -32,9 +32,7 @@ export async function getEventoDetail(req: Request, id: string) {
   const evento = await eventoRepo.findEventoById(id);
   if (!evento) throw new AppError(404, 'Evento não encontrado.', 'NOT_FOUND');
 
-  const isGlobal =
-    req.activeRoles?.includes('ADMIN_GLOBAL') ||
-    req.activeRoles?.includes('DIRETORIA_PRESBITERIO');
+  const isGlobal = Boolean(req.activeRoles?.includes('ADMIN_GLOBAL'));
 
   if (!isGlobal && evento.escopo === 'LOCAL' && evento.igreja_id !== req.tenantIgrejaId) {
     throw new AppError(403, 'Acesso negado a evento de outra igreja.', 'FORBIDDEN_TENANT');
@@ -225,9 +223,7 @@ export async function deleteEvento(req: Request, id: string) {
 
 export async function listInscricoes(req: Request, eventoId: string) {
   await getEventoDetail(req, eventoId);
-  const isGlobal =
-    req.activeRoles?.includes('ADMIN_GLOBAL') ||
-    req.activeRoles?.includes('DIRETORIA_PRESBITERIO');
+  const isGlobal = Boolean(req.activeRoles?.includes('ADMIN_GLOBAL'));
 
   return eventoRepo.listInscricoesByEvento(
     eventoId,

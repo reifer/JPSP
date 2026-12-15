@@ -17,7 +17,6 @@ function isLiderOnly(req: Request): boolean {
   return (
     roles.includes('LIDER_CELULA') &&
     !roles.includes('ADMIN_GLOBAL') &&
-    !roles.includes('DIRETORIA_PRESBITERIO') &&
     !roles.includes('ADMIN_LOCAL')
   );
 }
@@ -27,7 +26,6 @@ function isMembroOnly(req: Request): boolean {
   return (
     roles.includes('MEMBRO') &&
     !roles.includes('ADMIN_GLOBAL') &&
-    !roles.includes('DIRETORIA_PRESBITERIO') &&
     !roles.includes('ADMIN_LOCAL') &&
     !roles.includes('LIDER_CELULA')
   );
@@ -39,9 +37,7 @@ export async function assertCelulaAccess(req: Request, celulaId: string): Promis
     throw new AppError(404, 'Célula não encontrada.', 'NOT_FOUND');
   }
 
-  const isGlobal =
-    req.activeRoles?.includes('ADMIN_GLOBAL') ||
-    req.activeRoles?.includes('DIRETORIA_PRESBITERIO');
+  const isGlobal = Boolean(req.activeRoles?.includes('ADMIN_GLOBAL'));
 
   if (!isGlobal && celula.igreja_id !== req.tenantIgrejaId) {
     throw new AppError(403, 'Acesso negado a célula de outra igreja.', 'FORBIDDEN_TENANT');

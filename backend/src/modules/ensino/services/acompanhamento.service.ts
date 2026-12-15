@@ -9,7 +9,7 @@ import {
 
 export async function listAcompanhamentos(req: Request) {
   const roles = req.activeRoles ?? [];
-  const isGlobal = roles.includes('ADMIN_GLOBAL') || roles.includes('DIRETORIA_PRESBITERIO');
+  const isGlobal = roles.includes('ADMIN_GLOBAL');
   const isAdminLocal = roles.includes('ADMIN_LOCAL');
   const isLiderOnly = roles.includes('LIDER_CELULA') && !isAdminLocal && !isGlobal;
   const isMembroOnly = roles.includes('MEMBRO') && !isLiderOnly && !isAdminLocal && !isGlobal;

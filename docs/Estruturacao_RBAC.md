@@ -89,10 +89,10 @@ No modelo anterior, o sistema operava com 7 papéis (`ADMIN_GLOBAL`, `DIRETORIA_
 - [x] **Tarefa 2.5** (`Status: Concluído`) `[Marca]`: Atualizar textos seguros de marca em `backend/src/modules/auth/resend-email.service.ts`, `backend/src/config/env.ts` (fallback de `RESEND_FROM_EMAIL`) e `backend/src/app.ts` (`service` no healthcheck quando Stealth Gate estiver desligado), validando `npm run typecheck`.
 
 ### Fase 3 — Módulo Pessoas: Autoedição Universal (Exceto Grupo) e Hierarquia RBAC
-- **Status:** `Pendente`
-- [ ] **Tarefa 3.1** (`Status: Pendente`) `[RBAC]`: Atualizar `backend/src/modules/pessoas/pessoas.routes.ts` liberando `PATCH /api/v1/pessoas/:id` para `ADMIN_GLOBAL`, `ADMIN_LOCAL`, `LIDER_CELULA` e `MEMBRO`, e removendo `DIRETORIA_PRESBITERIO`, `TESOUREIRO_LOCAL` e `PROFESSOR_ENSINO` dos `roleGuard`.
-- [ ] **Tarefa 3.2** (`Status: Pendente`) `[RBAC]`: Atualizar `backend/src/modules/pessoas/schemas/pessoa.schemas.ts` e `pessoa.service.ts` removendo `TESOUREIRO_LOCAL` da hierarquia de `perfilAcesso` e permitindo na autoedição (`before.id === req.user.pessoa_id`) todos os campos pessoais permitidos, bloqueando explicitamente alteração de grupo (`celula_id`, `sem_celula`) e campos administrativos.
-- [ ] **Tarefa 3.3** (`Status: Pendente`) `[RBAC]`: Garantir que `getPessoaById` permita leitura do próprio perfil para qualquer usuário autenticado na mesma igreja.
+- **Status:** `Concluído`
+- [x] **Tarefa 3.1** (`Status: Concluído`) `[RBAC]`: Atualizar `backend/src/modules/pessoas/pessoas.routes.ts` liberando `PATCH /api/v1/pessoas/:id` para `ADMIN_GLOBAL`, `ADMIN_LOCAL`, `LIDER_CELULA` e `MEMBRO`, e removendo `DIRETORIA_PRESBITERIO`, `TESOUREIRO_LOCAL` e `PROFESSOR_ENSINO` dos `roleGuard`.
+- [x] **Tarefa 3.2** (`Status: Concluído`) `[RBAC]`: Atualizar `backend/src/modules/pessoas/schemas/pessoa.schemas.ts` e `pessoa.service.ts` removendo `TESOUREIRO_LOCAL` da hierarquia de `perfilAcesso` e permitindo na autoedição (`before.id === req.user.pessoa_id`) todos os campos pessoais permitidos, bloqueando explicitamente alteração de grupo (`celula_id`, `sem_celula`) e campos administrativos.
+- [x] **Tarefa 3.3** (`Status: Concluído`) `[RBAC]`: Garantir que `getPessoaById` permita leitura do próprio perfil para qualquer usuário autenticado na mesma igreja.
 
 ### Fase 4 — Demais Módulos Backend (Financeiro, Ensino, Grupos, Agenda, Dashboards)
 - **Status:** `Pendente`
@@ -125,7 +125,7 @@ No modelo anterior, o sistema operava com 7 papéis (`ADMIN_GLOBAL`, `DIRETORIA_
 | **Fase 0** | Alinhamento Documental (Pré-Código) | `Concluído` |
 | **Fase 1** | Banco de Dados, Migration `018` e Seed | `Concluído` |
 | **Fase 2** | Core Backend, Guards, Designações e Textos Core | `Concluído` |
-| **Fase 3** | Módulo Pessoas (Autoedição + Hierarquia RBAC) | `Pendente` |
+| **Fase 3** | Módulo Pessoas (Autoedição + Hierarquia RBAC) | `Concluído` |
 | **Fase 4** | Demais Módulos Backend | `Pendente` |
 | **Fase 5** | Frontend (Contexto, Marca, UI de Designações e Autoedição) | `Pendente` |
 | **Fase 6** | Testes Automatizados e Validação Final em `dev` | `Pendente` |

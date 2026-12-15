@@ -86,7 +86,7 @@ pessoasRouter.post(
 );
 pessoasRouter.get(
   '/exportar',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
   validateDto({ query: listPessoasQuerySchema }),
   asyncHandler(exportarPessoasController)
 );
@@ -97,13 +97,13 @@ pessoasRouter.get(
 );
 pessoasRouter.get(
   '/relatorios/:tipo',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
   validateDto({ params: relatorioTipoParamSchema }),
   asyncHandler(relatorioController)
 );
 pessoasRouter.get(
   '/historico',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),
   asyncHandler(historicoPessoasController)
 );
 pessoasRouter.post(
@@ -175,7 +175,7 @@ pessoasRouter.delete(
 // CRUD principal
 pessoasRouter.get(
   '/',
-  roleGuard('ADMIN_GLOBAL', 'DIRETORIA_PRESBITERIO', 'ADMIN_LOCAL', 'TESOUREIRO_LOCAL', 'LIDER_CELULA', 'PROFESSOR_ENSINO'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL', 'LIDER_CELULA'),
   validateDto({ query: listPessoasQuerySchema }),
   asyncHandler(listPessoasController)
 );
@@ -192,7 +192,7 @@ pessoasRouter.get(
 );
 pessoasRouter.patch(
   '/:id',
-  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL', 'MEMBRO'),
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL', 'LIDER_CELULA', 'MEMBRO'),
   validateDto({ params: uuidParamSchema, body: updatePessoaSchema }),
   asyncHandler(updatePessoaController)
 );

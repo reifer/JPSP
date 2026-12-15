@@ -31,7 +31,7 @@ const CATEGORIA_PADRAO_NOME: Record<'PASTOR' | 'LIDER' | 'MEMBRO' | 'TESOUREIRO'
 
 async function assertCanAssignPerfilAcesso(
   req: Request,
-  perfilSolicitado: 'ADMIN_GLOBAL' | 'ADMIN_LOCAL' | 'TESOUREIRO_LOCAL' | 'LIDER_CELULA' | 'MEMBRO',
+  perfilSolicitado: 'ADMIN_GLOBAL' | 'ADMIN_LOCAL' | 'LIDER_CELULA' | 'MEMBRO',
   targetIgrejaId: string | null
 ): Promise<void> {
   const roles = req.activeRoles ?? [];
@@ -40,10 +40,7 @@ async function assertCanAssignPerfilAcesso(
   if (roles.includes('ADMIN_GLOBAL')) {
     allowed = true;
   } else if (roles.includes('ADMIN_LOCAL')) {
-    allowed =
-      perfilSolicitado === 'TESOUREIRO_LOCAL' ||
-      perfilSolicitado === 'LIDER_CELULA' ||
-      perfilSolicitado === 'MEMBRO';
+    allowed = perfilSolicitado === 'LIDER_CELULA' || perfilSolicitado === 'MEMBRO';
   } else if (roles.includes('LIDER_CELULA')) {
     allowed = perfilSolicitado === 'MEMBRO';
   }
@@ -76,7 +73,6 @@ function isLiderCelulaOnly(req: Request): boolean {
   return (
     roles.includes('LIDER_CELULA') &&
     !roles.includes('ADMIN_GLOBAL') &&
-    !roles.includes('DIRETORIA_PRESBITERIO') &&
     !roles.includes('ADMIN_LOCAL')
   );
 }
@@ -142,7 +138,7 @@ async function provisionUserAccessForPessoa(
     email: string;
     targetIgrejaId: string | null;
     presbiterioId: string | null;
-    perfilAcesso: 'ADMIN_GLOBAL' | 'ADMIN_LOCAL' | 'TESOUREIRO_LOCAL' | 'LIDER_CELULA' | 'MEMBRO';
+    perfilAcesso: 'ADMIN_GLOBAL' | 'ADMIN_LOCAL' | 'LIDER_CELULA' | 'MEMBRO';
     celulaId?: string | null;
     senhaInicial?: string;
   }
@@ -203,21 +199,20 @@ export async function getPessoaById(req: Request, id: string) {
   }
 
   const roles = req.activeRoles ?? [];
-  const isGlobal = roles.includes('ADMIN_GLOBAL') || roles.includes('DIRETORIA_PRESBITERIO');
+  const isGlobal = roles.includes('ADMIN_GLOBAL');
 
   if (!isGlobal && pessoa.igreja_id !== req.tenantIgrejaId) {
     throw new AppError(403, 'Acesso negado a pessoa de outra igreja.', 'FORBIDDEN_TENANT');
   }
 
-  if (roles.includes('MEMBRO') && !roles.includes('ADMIN_LOCAL') && !isGlobal && !roles.includes('LIDER_CELULA')) {
-    if (pessoa.id !== req.user!.pessoa_id) {
-      throw new AppError(403, 'Você só pode visualizar o seu próprio perfil.', 'FORBIDDEN');
-    }
+  const isSelf = pessoa.id === req.user!.pessoa_id;
+  if (!isSelf && roles.includes('MEMBRO') && !roles.includes('ADMIN_LOCAL') && !isGlobal && !roles.includes('LIDER_CELULA')) {
+    throw new AppError(403, 'Você só pode visualizar o seu próprio perfil.', 'FORBIDDEN');
   }
 
-  if (isLiderCelulaOnly(req)) {
+  if (!isSelf && isLiderCelulaOnly(req)) {
     const inCelula = await pessoaRepo.isPessoaInCelulas(id, req.allowedCelulaIds ?? []);
-    if (!inCelula && pessoa.id !== req.user!.pessoa_id) {
+    if (!inCelula) {
       throw new AppError(403, 'Pessoa não pertence às suas células.', 'FORBIDDEN_CELULA');
     }
   }
@@ -427,18 +422,41 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
     if (before.id !== req.user!.pessoa_id) {
       throw new AppError(403, 'Sem permissão para editar este perfil.', 'FORBIDDEN');
     }
-    // MEMBRO altera apenas contato, endereço e foto
+    if (input.celula_id !== undefined || input.sem_celula !== undefined) {
+      throw new AppError(
+        403,
+        'Não é permitido alterar o próprio grupo na autoedição.',
+        'FORBIDDEN'
+      );
+    }
+    // Autoedição universal: permite campos pessoais, bloqueando grupo e campos administrativos
     payload = {
       foto_url: input.foto_url,
+      nome_completo: input.nome_completo,
+      nome_social: input.nome_social,
+      cpf: input.cpf,
+      documento_2: input.documento_2,
       email: input.email,
       telefone: input.telefone,
       telefone_2: input.telefone_2,
+      data_nascimento: input.data_nascimento,
+      genero: input.genero,
+      escolaridade: input.escolaridade,
+      estado_civil: input.estado_civil,
+      nome_conjuge: input.nome_conjuge,
+      conjuge_convertido: input.conjuge_convertido,
+      conjuge_pessoa_id: input.conjuge_pessoa_id,
+      data_conversao: input.data_conversao,
+      batizado: input.batizado,
+      data_batismo: input.data_batismo,
+      local_batismo: input.local_batismo,
       endereco_logradouro: input.endereco_logradouro,
       endereco_numero: input.endereco_numero,
       endereco_bairro: input.endereco_bairro,
       endereco_cep: input.endereco_cep,
       endereco_cidade: input.endereco_cidade,
       endereco_estado: input.endereco_estado,
+      endereco_pais: input.endereco_pais,
       anotacoes_publicas: input.anotacoes_publicas,
     };
   }
@@ -475,8 +493,8 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
   }
 
   let grantAccessEmail: string | null = null;
-  let grantAccessPerfil: 'ADMIN_GLOBAL' | 'ADMIN_LOCAL' | 'TESOUREIRO_LOCAL' | 'LIDER_CELULA' | 'MEMBRO' | null = null;
-  if (input.criar_usuario === true) {
+  let grantAccessPerfil: 'ADMIN_GLOBAL' | 'ADMIN_LOCAL' | 'LIDER_CELULA' | 'MEMBRO' | null = null;
+  if ((isGlobal || isAdminLocal) && input.criar_usuario === true) {
     const existingUser = await pool.query<{ id: string }>(
       `SELECT id FROM usuarios WHERE pessoa_id = $1 LIMIT 1`,
       [id]
@@ -515,7 +533,7 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
         senhaInicial: input.senha_inicial,
       });
     }
-    if (input.categoria_ids) {
+    if ((isGlobal || isAdminLocal) && input.categoria_ids) {
       await auxRepo.syncPessoaCategorias(client, id, input.categoria_ids);
     }
     if (input.cargo_ids) {

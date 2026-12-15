@@ -134,7 +134,7 @@ const createPessoaBaseSchema = z.object({
     igreja_id: z.string().uuid().optional(),
     categoriaPessoa: z.enum(['PASTOR', 'LIDER', 'MEMBRO', 'TESOUREIRO']),
     perfilAcesso: z
-      .enum(['ADMIN_GLOBAL', 'ADMIN_LOCAL', 'TESOUREIRO_LOCAL', 'LIDER_CELULA', 'MEMBRO'])
+      .enum(['ADMIN_GLOBAL', 'ADMIN_LOCAL', 'LIDER_CELULA', 'MEMBRO'])
       .optional(),
     sem_celula: z.boolean().optional(),
     foto_url: imageUrlSchema.nullable().optional(),

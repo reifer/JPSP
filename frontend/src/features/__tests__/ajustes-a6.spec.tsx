@@ -114,7 +114,7 @@ describe('T10 — PessoaFormPage: Igreja bloqueada, Perfil de Acesso e Célula',
     expect(igreja.disabled).toBe(true);
 
     fireEvent.click(screen.getByLabelText('Criar acesso ao sistema'));
-    expect(perfilOptions()).toEqual(['Tesoureiro', 'Líder', 'Membro']);
+    expect(perfilOptions()).toEqual(['Líder', 'Membro']);
   });
 
   it('LIDER_CELULA: igreja bloqueada, perfil apenas Membro e opção "Não possui célula/grupo"', async () => {
@@ -147,7 +147,7 @@ describe('T10 — PessoaFormPage: Igreja bloqueada, Perfil de Acesso e Célula',
     expect(select.value).toBe('');
 
     fireEvent.click(screen.getByLabelText('Criar acesso ao sistema'));
-    expect(perfilOptions()).toEqual(['Admin Global', 'Admin Local', 'Tesoureiro', 'Líder', 'Membro']);
+    expect(perfilOptions()).toEqual(['Admin Global', 'Admin Local', 'Líder', 'Membro']);
   });
 });
 

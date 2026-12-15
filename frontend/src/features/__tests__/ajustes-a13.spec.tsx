@@ -35,7 +35,7 @@ afterEach(() => {
 });
 
 describe('T31 — AppShell e TenantThemeProvider: cabeçalho contextual por perfil', () => {
-  it('ADMIN_GLOBAL em Visão Presbitério exibe logo oficial, Sistema Jovens PSP e Administrador do Presbitério', () => {
+  it('ADMIN_GLOBAL em Visão Presbitério exibe logo oficial, Lighthouse Sistema de Gestão Ministerial e Administrador do Presbitério', () => {
     mocks.auth = {
       usuario: {
         id: 'u1',
@@ -50,7 +50,7 @@ describe('T31 — AppShell e TenantThemeProvider: cabeçalho contextual por perf
         id: 'presb-1',
         nome: 'Presbitério São Paulo',
         sigla: 'PSP',
-        nome_ministerio: 'Sistema Jovens PSP',
+        nome_ministerio: 'Lighthouse Sistema de Gestão Ministerial',
         logo_url: '/uploads/logos/psp.png',
       },
       celulasLideradas: [],
@@ -79,9 +79,9 @@ describe('T31 — AppShell e TenantThemeProvider: cabeçalho contextual por perf
       </MemoryRouter>
     );
 
-    expect(screen.getByRole('heading', { name: 'Sistema Jovens PSP' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Lighthouse Sistema de Gestão Ministerial' })).toBeTruthy();
     expect(screen.getByText('Administrador do Presbitério')).toBeTruthy();
-    const logo = screen.getByAltText('Sistema Jovens PSP') as HTMLImageElement;
+    const logo = screen.getByAltText('Lighthouse Sistema de Gestão Ministerial') as HTMLImageElement;
     expect(logo.src).toContain('/uploads/logos/psp.png');
   });
 

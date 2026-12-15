@@ -73,6 +73,7 @@ describe('StealthGate (DEV / HOM)', () => {
       expect(screen.getByAltText('Lighthouse')).toBeTruthy();
       expect(screen.getByText('Sistema Lighthouse sendo construído. Aguardem!')).toBeTruthy();
       expect(screen.queryByText(/Sistema Jovens PSP/i)).toBeNull();
+      expect(screen.queryByText(/Lighthouse Sistema de Gestão Ministerial/i)).toBeNull();
       expect(screen.queryByText(/Esqueci minha senha/i)).toBeNull();
       expect(screen.queryByText('Módulo Pessoas')).toBeNull();
       expect(screen.queryByText('Autocadastro Público')).toBeNull();

@@ -53,7 +53,7 @@ describe('Stealth Gate Middleware (DEV / HOM)', () => {
 
     const healthRes = await request(app).get('/api/v1/health');
     expect(healthRes.status).toBe(200);
-    expect(healthRes.body.service).toBe('sistema-jovens-psp-api');
+    expect(healthRes.body.service).toBe('lighthouse-sistema-gestao-ministerial-api');
     expect(healthRes.headers['x-robots-tag']).toBeUndefined();
   });
 });

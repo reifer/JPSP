@@ -63,7 +63,12 @@ describe('Módulo Financeiro (Segregação de Caixas, RBAC, Transferências e Or
     };
 
     await createTestUser(igrejaAId, 'Admin Fin A', 'fin.admin.a@teste.org', 'ADMIN_LOCAL');
-    await createTestUser(igrejaAId, 'Tesoureiro Fin A', 'fin.tes.a@teste.org', 'TESOUREIRO_LOCAL');
+    const tesA = await createTestUser(igrejaAId, 'Tesoureiro Fin A', 'fin.tes.a@teste.org', 'MEMBRO');
+    await pool.query(
+      `INSERT INTO igreja_designacoes (igreja_id, pessoa_id, tipo_designacao, ativo)
+       VALUES ($1, $2, 'FINANCEIRO', TRUE)`,
+      [igrejaAId, tesA.pessoaId]
+    );
     await createTestUser(igrejaAId, 'Lider Fin A', 'fin.lider.a@teste.org', 'LIDER_CELULA');
     const mA = await createTestUser(igrejaAId, 'Membro Fin A', 'fin.membro.a@teste.org', 'MEMBRO');
     membroAPessoaId = mA.pessoaId;
@@ -112,6 +117,7 @@ describe('Módulo Financeiro (Segregação de Caixas, RBAC, Transferências e Or
       await pool.query(`DELETE FROM usuarios WHERE id = ANY($1::uuid[])`, [createdUserIds]);
     }
     if (createdPessoaIds.length > 0) {
+      await pool.query(`DELETE FROM igreja_designacoes WHERE pessoa_id = ANY($1::uuid[])`, [createdPessoaIds]);
       await pool.query(`DELETE FROM pessoas WHERE id = ANY($1::uuid[])`, [createdPessoaIds]);
     }
     await pool.end();

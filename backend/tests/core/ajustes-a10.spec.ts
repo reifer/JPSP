@@ -128,7 +128,7 @@ describe('Fase A10 — Seed Limpo, Nova Pessoa, Múltiplos Líderes e Isolamento
     expect(cats.rows.map((r) => r.nome)).toEqual(['Líder', 'Membro', 'Pastor', 'Tesoureiro']);
   });
 
-  it('T22 & T23: Cria MEMBRO sem célula (201) e ADMIN_LOCAL cria TESOUREIRO_LOCAL (201) mas bloqueia ADMIN_LOCAL (403)', async () => {
+  it('T22 & T23: Cria MEMBRO sem célula (201) e ADMIN_LOCAL cria LIDER_CELULA (201) mas bloqueia ADMIN_LOCAL (403)', async () => {
     const ts = Date.now();
     const membroRes = await request(app)
       .post('/api/v1/pessoas')
@@ -148,7 +148,7 @@ describe('Fase A10 — Seed Limpo, Nova Pessoa, Múltiplos Líderes e Isolamento
       .send({
         igrejaId: igreja1Id,
         categoriaPessoa: 'TESOUREIRO',
-        perfilAcesso: 'TESOUREIRO_LOCAL',
+        perfilAcesso: 'LIDER_CELULA',
         criarAcesso: true,
         nomeCompleto: 'Tesoureiro A10',
         email: `a10.tes.${ts}@jovenspsp.org.br`,

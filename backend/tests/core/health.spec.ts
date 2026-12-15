@@ -13,7 +13,7 @@ describe('GET /api/v1/health', () => {
 
     expect(response.status).toBe(200);
     expect(response.body.status).toBe('ok');
-    expect(response.body.service).toBe('sistema-jovens-psp-api');
+    expect(response.body.service).toBe('lighthouse-sistema-gestao-ministerial-api');
     expect(response.body.database).toBe('connected');
     expect(typeof response.body.timestamp).toBe('string');
   });

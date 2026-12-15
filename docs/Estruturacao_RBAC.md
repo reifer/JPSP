@@ -111,10 +111,10 @@ No modelo anterior, o sistema operava com 7 papéis (`ADMIN_GLOBAL`, `DIRETORIA_
 - [x] **Tarefa 5.5** (`Status: Concluído`) `[RBAC + Marca]`: Atualizar `DashboardRouterPage.tsx`, `DashboardIgrejaPage.tsx`, `FinanceiroLayout.tsx`, `FinanceiroOverviewPage.tsx`, `EstudosPage.tsx`, `EscolasPage.tsx`, `TurmasPage.tsx`, `CalendarioPage.tsx`, `EventosHubPage.tsx`, `MuraisPage.tsx` e `CelulasLayout.tsx` removendo os papéis extintos, considerando `designacoes` e atualizando textos de marca.
 
 ### Fase 6 — Testes Automatizados e Validação Final em `dev`
-- **Status:** `Pendente`
-- [ ] **Tarefa 6.1** (`Status: Pendente`) `[RBAC + Marca]`: Atualizar testes existentes (`backend/tests/core/ajustes-a10.spec.ts`, `backend/tests/financeiro/financeiro.spec.ts`, `backend/tests/core/health.spec.ts`, `frontend/src/features/__tests__/ajustes-a13.spec.tsx`, `frontend/src/features/stealth-gate/__tests__/stealth-gate.spec.tsx`).
-- [ ] **Tarefa 6.2** (`Status: Pendente`) `[RBAC]`: Adicionar testes cobrindo autoedição de `LIDER_CELULA` e `MEMBRO` sem alterar grupo, designação `FINANCEIRO` (acesso financeiro + bloqueio `ADMIN_GLOBAL`) e designação `ESTUDOS`.
-- [ ] **Tarefa 6.3** (`Status: Pendente`) `[RBAC + Marca]`: Executar bateria completa em `dev` (`npm run db:migrate`, `npm run typecheck`, `npm run test:backend`, `npm --workspace=frontend run test`, `npm run build:backend`, `npm run build:frontend`) com 100% de aprovação.
+- **Status:** `Concluído`
+- [x] **Tarefa 6.1** (`Status: Concluído`) `[RBAC + Marca]`: Atualizar testes existentes (`backend/tests/core/ajustes-a10.spec.ts`, `backend/tests/financeiro/financeiro.spec.ts`, `backend/tests/core/health.spec.ts`, `frontend/src/features/__tests__/ajustes-a13.spec.tsx`, `frontend/src/features/stealth-gate/__tests__/stealth-gate.spec.tsx`).
+- [x] **Tarefa 6.2** (`Status: Concluído`) `[RBAC]`: Adicionar testes cobrindo autoedição de `LIDER_CELULA` e `MEMBRO` sem alterar grupo, designação `FINANCEIRO` (acesso financeiro + bloqueio `ADMIN_GLOBAL`) e designação `ESTUDOS`.
+- [x] **Tarefa 6.3** (`Status: Concluído`) `[RBAC + Marca]`: Executar bateria completa em `dev` (`npm run db:migrate`, `npm run typecheck`, `npm run test:backend`, `npm --workspace=frontend run test`, `npm run build:backend`, `npm run build:frontend`) com 100% de aprovação.
 
 ---
 
@@ -128,4 +128,4 @@ No modelo anterior, o sistema operava com 7 papéis (`ADMIN_GLOBAL`, `DIRETORIA_
 | **Fase 3** | Módulo Pessoas (Autoedição + Hierarquia RBAC) | `Concluído` |
 | **Fase 4** | Demais Módulos Backend | `Concluído` |
 | **Fase 5** | Frontend (Contexto, Marca, UI de Designações e Autoedição) | `Concluído` |
-| **Fase 6** | Testes Automatizados e Validação Final em `dev` | `Pendente` |
+| **Fase 6** | Testes Automatizados e Validação Final em `dev` | `Concluído` |

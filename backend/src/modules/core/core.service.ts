@@ -32,7 +32,7 @@ function resolveLocalLogoPath(logoUrl: string | null | undefined): string | null
 }
 
 const PWA_ICON_FALLBACKS: Record<'180' | '192' | '512' | 'maskable-512', string> = {
-  '180': '/apple-touch-icon.png',
+  '180': '/icons/apple-touch-icon.png',
   '192': '/icons/icon-192x192.png',
   '512': '/icons/icon-512x512.png',
   'maskable-512': '/icons/icon-512x512-maskable.png',

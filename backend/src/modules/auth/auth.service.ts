@@ -42,17 +42,12 @@ function signRefreshToken(payload: JwtPayload): string {
   );
 }
 
-export async function login(input: LoginInput, ipAddress: string | null) {
-  const user = await findUsuarioByEmail(input.email_login);
-  if (!user || !user.ativo) {
-    throw new AppError(401, 'Credenciais inválidas ou usuário inativo.', 'INVALID_CREDENTIALS');
-  }
-
-  const passwordValid = await bcrypt.compare(input.senha, user.senha_hash);
-  if (!passwordValid) {
-    throw new AppError(401, 'Credenciais inválidas ou usuário inativo.', 'INVALID_CREDENTIALS');
-  }
-
+export async function issueSessionForUsuario(
+  user: Awaited<ReturnType<typeof findUsuarioById>> & {},
+  ipAddress: string | null,
+  auditAction: string = 'LOGIN',
+  auditDetails?: Record<string, unknown>
+) {
   const contextosRaw = await getContextosDisponiveis(user.usuario_id);
   if (contextosRaw.length === 0) {
     throw new AppError(403, 'Usuário sem papéis ativos vinculados.', 'FORBIDDEN');
@@ -74,6 +69,7 @@ export async function login(input: LoginInput, ipAddress: string | null) {
     sub: user.usuario_id,
     pessoa_id: user.pessoa_id,
     is_global_admin: isGlobalAdmin,
+    versao_token: user.versao_token,
   };
 
   const accessToken = signAccessToken(jwtPayload);
@@ -88,8 +84,8 @@ export async function login(input: LoginInput, ipAddress: string | null) {
     igreja_id: primeiroContexto.igreja_id,
     entidade: 'usuarios',
     entidade_id: user.usuario_id,
-    acao: 'LOGIN',
-    dados_novos: { email_login: user.email_login },
+    acao: auditAction,
+    dados_novos: { email_login: user.email_login, ...(auditDetails ?? {}) },
     ip_address: ipAddress,
   });
 
@@ -110,12 +106,27 @@ export async function login(input: LoginInput, ipAddress: string | null) {
       fotoUrl: user.foto_url,
       precisa_trocar_senha: user.precisa_trocar_senha,
       mustChangePassword: user.precisa_trocar_senha,
+      biometria_habilitada: user.biometria_habilitada,
       is_global_admin: isGlobalAdmin,
     },
     presbiterio,
     celulas_lideradas: celulasLideradas,
     contextos_disponiveis: contextos,
   };
+}
+
+export async function login(input: LoginInput, ipAddress: string | null) {
+  const user = await findUsuarioByEmail(input.email_login);
+  if (!user || !user.ativo) {
+    throw new AppError(401, 'Credenciais inválidas ou usuário inativo.', 'INVALID_CREDENTIALS');
+  }
+
+  const passwordValid = await bcrypt.compare(input.senha, user.senha_hash);
+  if (!passwordValid) {
+    throw new AppError(401, 'Credenciais inválidas ou usuário inativo.', 'INVALID_CREDENTIALS');
+  }
+
+  return issueSessionForUsuario(user, ipAddress, 'LOGIN');
 }
 
 export async function refresh(refreshToken: string | undefined) {
@@ -135,6 +146,10 @@ export async function refresh(refreshToken: string | undefined) {
     throw new AppError(401, 'Usuário inativo ou não encontrado.', 'UNAUTHORIZED');
   }
 
+  if (decoded.versao_token !== undefined && decoded.versao_token !== user.versao_token) {
+    throw new AppError(401, 'Sessão revogada. Faça login novamente.', 'TOKEN_REVOKED');
+  }
+
   const contextosRaw = await getContextosDisponiveis(user.usuario_id);
   const isGlobalAdmin = contextosRaw.some((c) => c.papel_codigo === 'ADMIN_GLOBAL');
   const designacoesPessoa = isGlobalAdmin ? [] : await getDesignacoesAtivasByPessoa(user.pessoa_id);
@@ -152,6 +167,7 @@ export async function refresh(refreshToken: string | undefined) {
     sub: user.usuario_id,
     pessoa_id: user.pessoa_id,
     is_global_admin: isGlobalAdmin,
+    versao_token: user.versao_token,
   });
 
   const [presbiterio, celulasLideradas] = await Promise.all([

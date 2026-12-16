@@ -8,7 +8,7 @@
 - **Versão:** 1.0.0
 
 > [!NOTE] Alinhamento Vigente em `dev`
-> Este SDD preserva a especificação fundacional do projeto. Em `dev`, prevalecem as evoluções consolidadas em `Ajustes.md` (Fases A1–A13), `plano-ajustes-sistema-fases.md` (Fases 1–4) e o novo desenho RBAC + marca **Lighthouse Sistema de Gestão Ministerial** especificado em `docs/Estruturacao_RBAC.md` (4 papéis mantidos: `ADMIN_GLOBAL`, `ADMIN_LOCAL`, `LIDER_CELULA`, `MEMBRO`; extinção de `DIRETORIA_PRESBITERIO`, `PROFESSOR_ENSINO` e `TESOUREIRO_LOCAL` como papel isolado, substituídos por designações locais `FINANCEIRO` e `ESTUDOS` em `igreja_designacoes`, mantendo bloqueio financeiro do `ADMIN_GLOBAL`).
+> Este SDD preserva a especificação fundacional do projeto. Em `dev`, prevalecem as evoluções consolidadas em `Ajustes.md` (Fases A1–A13), `plano-ajustes-sistema-fases.md` (Fases 1–4), o novo desenho RBAC + marca **Lighthouse Sistema de Gestão Ministerial** especificado em `docs/Estruturacao_RBAC.md` (4 papéis mantidos: `ADMIN_GLOBAL`, `ADMIN_LOCAL`, `LIDER_CELULA`, `MEMBRO`; designações locais `FINANCEIRO` e `ESTUDOS` em `igreja_designacoes`, mantendo bloqueio financeiro do `ADMIN_GLOBAL`), e a autenticação biométrica **WebAuthn/Passkeys** (`/api/v1/auth/biometria/*`) com `versao_token` no JWT (migration `019`) e auditoria em `audit_logs` (`docs/nova_funcao.md`).
 
 ---
 

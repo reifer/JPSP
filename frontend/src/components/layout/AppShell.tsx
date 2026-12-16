@@ -5,6 +5,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useTenantTheme } from '../../contexts/TenantThemeContext';
 import { resolveAssetUrl } from '../../lib/api-client';
 import { UserAvatar } from '../ui/UserAvatar';
+import { BiometriaButton } from './BiometriaButton';
 import { BottomNav } from './BottomNav';
 import { NotificationBell } from './NotificationBell';
 import { OfflineSyncBanner } from './OfflineSyncBanner';
@@ -33,7 +34,7 @@ export function AppShell() {
               src={resolvedLogo}
               alt={headerTitle}
               onError={() => setLogoError(true)}
-              className="h-9 w-9 rounded-xl object-cover border border-slate-200 shrink-0"
+              className="h-9 w-9 rounded-xl object-contain bg-white border border-slate-200 p-0.5 shrink-0"
             />
           ) : (
             <div className="h-9 w-9 rounded-xl bg-primary text-white flex items-center justify-center font-bold text-xs shrink-0">
@@ -51,6 +52,7 @@ export function AppShell() {
         <div className="flex items-center gap-2">
           <TenantSwitcher />
           <NotificationBell />
+          <BiometriaButton />
           {usuario && (
             <div className="hidden sm:flex items-center gap-2 pl-1">
               <UserAvatar nome={usuario.nome_completo} fotoUrl={usuario.foto_url} size="sm" />

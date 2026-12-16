@@ -1,12 +1,20 @@
 import { Request, Response } from 'express';
+import jwt from 'jsonwebtoken';
 import { env } from '../../config/env';
+import { JwtPayload } from '../../shared/types/auth.types';
 import * as authService from './auth.service';
+import * as biometriaService from './biometria.service';
 import {
   ChangePasswordInput,
   ForgotPasswordInput,
   LoginInput,
   SwitchContextInput,
 } from './auth.schemas';
+import {
+  BiometriaDesafioInput,
+  BiometriaRegistrarInput,
+  BiometriaVerificarInput,
+} from './biometria.schemas';
 
 const REFRESH_COOKIE_NAME = 'jpsp_refresh_token';
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -89,5 +97,62 @@ export async function forgotPasswordController(req: Request, res: Response): Pro
 export async function changePasswordController(req: Request, res: Response): Promise<void> {
   const input = req.body as ChangePasswordInput;
   const result = await authService.changePassword(req.user!.id, input, req.ip ?? null);
+  res.status(200).json(result);
+}
+
+export async function biometriaDesafioController(req: Request, res: Response): Promise<void> {
+  const input = req.body as BiometriaDesafioInput;
+  let usuarioAutenticadoId: string | null = null;
+  const authHeader = req.headers.authorization;
+  if (authHeader?.startsWith('Bearer ')) {
+    try {
+      const decoded = jwt.verify(authHeader.slice(7).trim(), env.JWT_ACCESS_SECRET) as JwtPayload;
+      if (decoded.sub) usuarioAutenticadoId = decoded.sub;
+    } catch {
+      usuarioAutenticadoId = null;
+    }
+  }
+  const result = await biometriaService.criarDesafioBiometria(
+    input,
+    usuarioAutenticadoId,
+    req.ip ?? null
+  );
+  res.status(200).json(result);
+}
+
+export async function biometriaRegistrarController(req: Request, res: Response): Promise<void> {
+  const input = req.body as BiometriaRegistrarInput;
+  const result = await biometriaService.registrarCredencialBiometria(
+    input,
+    req.user!.id,
+    req.ip ?? null
+  );
+  res.status(200).json(result);
+}
+
+export async function biometriaVerificarController(req: Request, res: Response): Promise<void> {
+  const input = req.body as BiometriaVerificarInput;
+  const result = await biometriaService.verificarDesafioBiometria(input, req.ip ?? null);
+
+  res.cookie(REFRESH_COOKIE_NAME, result.refresh_token, {
+    httpOnly: true,
+    secure: env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    maxAge: SEVEN_DAYS_MS,
+    path: '/api/v1/auth',
+  });
+
+  res.status(200).json({
+    success: true,
+    access_token: result.access_token,
+    usuario: result.usuario,
+    presbiterio: result.presbiterio,
+    celulas_lideradas: result.celulas_lideradas,
+    contextos_disponiveis: result.contextos_disponiveis,
+  });
+}
+
+export async function biometriaRevogarController(req: Request, res: Response): Promise<void> {
+  const result = await biometriaService.revogarBiometria(req.user!.id, req.ip ?? null);
   res.status(200).json(result);
 }

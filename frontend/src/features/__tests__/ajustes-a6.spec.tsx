@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TenantSwitcher } from '../../components/layout/TenantSwitcher';
+import { BiometriaButton } from '../../components/layout/BiometriaButton';
 import { LoginPage } from '../auth/LoginPage';
 import { CelulaFormPage } from '../grupos/CelulaFormPage';
 import { CelulasListPage } from '../grupos/CelulasListPage';
@@ -100,6 +101,61 @@ describe('T01 — LoginPage: mostrar/ocultar senha', () => {
 
     fireEvent.error(img);
     expect(screen.queryByAltText('Logo Lighthouse')).toBeNull();
+  });
+
+  it('exibe botão de biometria quando há credencial local e trata cancelamento com fallback', async () => {
+    Object.defineProperty(window, 'PublicKeyCredential', { value: class {}, configurable: true });
+    Object.defineProperty(navigator, 'credentials', { value: {}, configurable: true });
+    window.localStorage.setItem(
+      'lighthouse_biometria_dispositivo',
+      JSON.stringify({ email: 'bio@lighthouse.org', credencial_id: 'cred-1' })
+    );
+    const loginWithBiometria = vi.fn().mockRejectedValueOnce(
+      Object.assign(new Error('Cancelled'), { name: 'NotAllowedError' })
+    );
+    mocks.auth = { login: vi.fn(), loginWithBiometria };
+
+    renderWithProviders(<LoginPage />);
+
+    const bioBtn = screen.getByRole('button', { name: /Entrar com Digital \/ Biometria/i });
+    fireEvent.click(bioBtn);
+
+    await waitFor(() => {
+      expect(loginWithBiometria).toHaveBeenCalledWith('bio@lighthouse.org');
+    });
+    expect(
+      await screen.findByText(/Leitura biométrica cancelada ou tempo esgotado/i)
+    ).toBeTruthy();
+
+    window.localStorage.removeItem('lighthouse_biometria_dispositivo');
+  });
+
+  it('BiometriaButton exibe status ativo e revoga biometria via DELETE /auth/biometria', async () => {
+    const setBiometriaHabilitadaState = vi.fn();
+    mocks.auth = {
+      usuario: {
+        id: 'u-1',
+        pessoa_id: 'p-1',
+        nome_completo: 'Usuário Teste',
+        email_login: 'bio@lighthouse.org',
+        foto_url: null,
+        precisa_trocar_senha: false,
+        biometria_habilitada: true,
+        is_global_admin: false,
+      },
+      setBiometriaHabilitadaState,
+    };
+    mocks.apiFetch.mockResolvedValueOnce({ biometria_habilitada: false });
+
+    renderWithProviders(<BiometriaButton />);
+    fireEvent.click(screen.getByRole('button', { name: 'Configurar biometria' }));
+    expect(await screen.findByText('Ativada')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Desativar Biometria' }));
+    await waitFor(() => {
+      expect(mocks.apiFetch).toHaveBeenCalledWith('/auth/biometria', { method: 'DELETE' });
+      expect(setBiometriaHabilitadaState).toHaveBeenCalledWith(false);
+    });
   });
 });
 

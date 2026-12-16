@@ -10,10 +10,35 @@ import {
 } from './core.schemas';
 
 export async function getManifestController(req: Request, res: Response): Promise<void> {
-  const slug = typeof req.query.igreja_slug === 'string' ? req.query.igreja_slug : undefined;
+  const slug =
+    typeof req.query.igreja === 'string'
+      ? req.query.igreja
+      : typeof req.query.igreja_slug === 'string'
+      ? req.query.igreja_slug
+      : undefined;
   const manifest = await coreService.getManifest(slug);
-  res.setHeader('Content-Type', 'application/manifest+json');
+  res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
   res.status(200).json(manifest);
+}
+
+export async function getPwaIconController(req: Request, res: Response): Promise<void> {
+  const variante = String(req.params.variante ?? '');
+  const slug =
+    typeof req.query.igreja === 'string'
+      ? req.query.igreja
+      : typeof req.query.igreja_slug === 'string'
+      ? req.query.igreja_slug
+      : undefined;
+  const result = await coreService.getPwaIconVariant(variante, slug);
+  if (result.kind === 'redirect') {
+    res.redirect(302, result.url);
+    return;
+  }
+  res.setHeader('Content-Type', 'image/png');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.status(200).send(result.buffer);
 }
 
 export async function listIgrejasController(req: Request, res: Response): Promise<void> {

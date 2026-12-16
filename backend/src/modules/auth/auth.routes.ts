@@ -4,6 +4,10 @@ import { tenantGuard } from '../../shared/middlewares/tenant-guard.middleware';
 import { validateDto } from '../../shared/middlewares/validate-dto.middleware';
 import { asyncHandler } from '../../shared/utils/async-handler';
 import {
+  biometriaDesafioController,
+  biometriaRegistrarController,
+  biometriaRevogarController,
+  biometriaVerificarController,
   changePasswordController,
   forgotPasswordController,
   loginController,
@@ -18,6 +22,12 @@ import {
   loginSchema,
   switchContextSchema,
 } from './auth.schemas';
+import {
+  biometriaDesafioSchema,
+  biometriaRegistrarSchema,
+  biometriaVerificarSchema,
+} from './biometria.schemas';
+import { biometriaRateLimit } from './biometria-rate-limit';
 import { forgotPasswordRateLimit } from './forgot-password-rate-limit';
 
 export const authRouter = Router();
@@ -43,4 +53,28 @@ authRouter.post(
   authMiddleware,
   validateDto({ body: switchContextSchema }),
   asyncHandler(switchContextController)
+);
+
+authRouter.post(
+  '/biometria/desafio',
+  biometriaRateLimit,
+  validateDto({ body: biometriaDesafioSchema }),
+  asyncHandler(biometriaDesafioController)
+);
+authRouter.post(
+  '/biometria/registrar',
+  authMiddleware,
+  validateDto({ body: biometriaRegistrarSchema }),
+  asyncHandler(biometriaRegistrarController)
+);
+authRouter.post(
+  '/biometria/verificar',
+  biometriaRateLimit,
+  validateDto({ body: biometriaVerificarSchema }),
+  asyncHandler(biometriaVerificarController)
+);
+authRouter.delete(
+  '/biometria',
+  authMiddleware,
+  asyncHandler(biometriaRevogarController)
 );

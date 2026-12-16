@@ -1,10 +1,15 @@
 import { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
+import { pool } from '../../config/database';
 import { env } from '../../config/env';
 import { AppError } from '../errors/AppError';
 import { JwtPayload } from '../types/auth.types';
 
-export function authMiddleware(req: Request, _res: Response, next: NextFunction): void {
+export async function authMiddleware(
+  req: Request,
+  _res: Response,
+  next: NextFunction
+): Promise<void> {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     next(new AppError(401, 'Token de autenticação ausente.', 'UNAUTHORIZED'));
@@ -22,6 +27,18 @@ export function authMiddleware(req: Request, _res: Response, next: NextFunction)
     if (!decoded.sub || !decoded.pessoa_id) {
       next(new AppError(401, 'Token de autenticação malformado.', 'UNAUTHORIZED'));
       return;
+    }
+
+    if (decoded.versao_token !== undefined) {
+      const userRes = await pool.query<{ ativo: boolean; versao_token: number }>(
+        `SELECT ativo, versao_token FROM usuarios WHERE id = $1 LIMIT 1`,
+        [decoded.sub]
+      );
+      const userRow = userRes.rows[0];
+      if (!userRow || !userRow.ativo || userRow.versao_token !== decoded.versao_token) {
+        next(new AppError(401, 'Sessão revogada ou usuário inativo.', 'TOKEN_REVOKED'));
+        return;
+      }
     }
 
     req.user = {

@@ -46,6 +46,12 @@ const envSchema = z
     SEED_ADMIN_EMAIL: z.string().trim().email('SEED_ADMIN_EMAIL deve ser um e-mail válido.').optional(),
     FORGOT_PASSWORD_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(5),
     FORGOT_PASSWORD_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900000),
+    WEBAUTHN_RP_ID: z.string().trim().min(1).default('localhost'),
+    WEBAUTHN_RP_NOME: z.string().trim().min(1).default('Sistema Lighthouse'),
+    WEBAUTHN_ORIGEM: z.string().trim().url().default('http://localhost:5173'),
+    MODO_BIOMETRIA_DEV: z.enum(['true', 'false']).default('false'),
+    BIOMETRIA_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(15),
+    BIOMETRIA_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900000),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV !== 'test') {
@@ -78,6 +84,45 @@ const envSchema = z
         });
       }
     }
+
+    if (data.MODO_BIOMETRIA_DEV === 'true' && data.NODE_ENV !== 'development') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['MODO_BIOMETRIA_DEV'],
+        message: 'MODO_BIOMETRIA_DEV=true é proibido fora de NODE_ENV=development.',
+      });
+    }
+
+    if (data.NODE_ENV === 'production') {
+      const rpIdLower = data.WEBAUTHN_RP_ID.trim().toLowerCase();
+      if (!rpIdLower || ['localhost', '127.0.0.1', '::1'].includes(rpIdLower)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['WEBAUTHN_RP_ID'],
+          message: 'WEBAUTHN_RP_ID em produção não pode ser vazio nem localhost.',
+        });
+      }
+      try {
+        const origemUrl = new URL(data.WEBAUTHN_ORIGEM);
+        const hostLower = origemUrl.hostname.toLowerCase();
+        if (
+          origemUrl.protocol !== 'https:' ||
+          ['localhost', '127.0.0.1', '::1'].includes(hostLower)
+        ) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['WEBAUTHN_ORIGEM'],
+            message: 'WEBAUTHN_ORIGEM em produção deve usar https:// e domínio não-localhost.',
+          });
+        }
+      } catch {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['WEBAUTHN_ORIGEM'],
+          message: 'WEBAUTHN_ORIGEM inválida em produção.',
+        });
+      }
+    }
   });
 
 const parsed = envSchema.safeParse(process.env);
@@ -94,4 +139,6 @@ export const env = {
     parsed.data.RESEND_FROM_EMAIL || 'Lighthouse Sistema de Gestão Ministerial <no-reply@jovenspsp.org.br>',
   APP_WEB_URL: parsed.data.APP_WEB_URL || 'http://localhost:5173',
   SEED_ADMIN_EMAIL: parsed.data.SEED_ADMIN_EMAIL || 'admin.test@jovenspsp.org.br',
+  MODO_BIOMETRIA_DEV_ATIVO:
+    parsed.data.NODE_ENV === 'development' && parsed.data.MODO_BIOMETRIA_DEV === 'true',
 };

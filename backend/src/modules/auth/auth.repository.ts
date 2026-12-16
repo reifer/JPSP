@@ -10,6 +10,10 @@ export interface UsuarioAuthRow {
   ativo: boolean;
   precisa_trocar_senha: boolean;
   senha_redefinida_em: string | null;
+  biometria_habilitada: boolean;
+  credencial_biometria_id: string | null;
+  biometria_sign_count: number;
+  versao_token: number;
   nome_completo: string;
   foto_url: string | null;
 }
@@ -24,6 +28,10 @@ export async function findUsuarioByEmail(email: string): Promise<UsuarioAuthRow 
        u.ativo,
        u.precisa_trocar_senha,
        u.senha_redefinida_em::text,
+       u.biometria_habilitada,
+       u.credencial_biometria_id,
+       u.biometria_sign_count::int AS biometria_sign_count,
+       u.versao_token,
        p.nome_completo,
        p.foto_url
      FROM usuarios u
@@ -45,6 +53,10 @@ export async function findUsuarioById(usuarioId: string): Promise<UsuarioAuthRow
        u.ativo,
        u.precisa_trocar_senha,
        u.senha_redefinida_em::text,
+       u.biometria_habilitada,
+       u.credencial_biometria_id,
+       u.biometria_sign_count::int AS biometria_sign_count,
+       u.versao_token,
        p.nome_completo,
        p.foto_url
      FROM usuarios u
@@ -70,6 +82,10 @@ export async function updatePasswordWithResetFlag(
      SET senha_hash = $2,
          precisa_trocar_senha = TRUE,
          senha_redefinida_em = NOW(),
+         biometria_habilitada = FALSE,
+         credencial_biometria_id = NULL,
+         biometria_sign_count = 0,
+         versao_token = versao_token + 1,
          updated_at = NOW()
      WHERE id = $1`,
     [usuarioId, senhaHash]
@@ -85,6 +101,10 @@ export async function updatePasswordAndClearResetFlag(
     `UPDATE usuarios
      SET senha_hash = $2,
          precisa_trocar_senha = FALSE,
+         biometria_habilitada = FALSE,
+         credencial_biometria_id = NULL,
+         biometria_sign_count = 0,
+         versao_token = CASE WHEN precisa_trocar_senha THEN versao_token ELSE versao_token + 1 END,
          updated_at = NOW()
      WHERE id = $1`,
     [usuarioId, senhaHash]

@@ -6,6 +6,9 @@
 - **Dependências Obrigatórias:** `sdd-core-arquitetura.md` (`SDD-00`), `00-DB-SCHEMA-GLOBAL.md`, `01-SDD-PESSOAS.md`, `02-SDD-GRUPOS.md`, `03-SDD-ENSINO.md`, `04-SDD-FINANCEIRO.md`, `05-SDD-AGENDA.md` e `06-UI-UX-FLUXOS.md`
 - **Status:** Aprovado para Implementação
 
+> [!NOTE] Alinhamento Vigente em `dev`
+> Em `dev`, o PWA utiliza `vite-plugin-pwa` com `strategies: 'injectManifest'` (`frontend/src/sw.ts`) com regra `NetworkOnly` explícita para `/api/v1/auth/*`, `/api/v1/financeiro/*`, `/api/v1/pessoas/*`, `/api/v1/presbiterio/*`, `/api/v1/uploads/*` e `/api/v1/audit-logs/*`. O manifesto dinâmico (`/api/v1/public/manifest.webmanifest`) e os ícones PWA dinâmicos (`/api/v1/public/icone-pwa/:variante` em `180`, `192`, `512` e `maskable-512` via `sharp`, com política Zero SSRF) atendem Android Chrome e iOS Safari (`frontend/index.html`).
+
 ---
 
 ## 1. Arquitetura Web + WebApp PWA e Diretrizes Mobile-First

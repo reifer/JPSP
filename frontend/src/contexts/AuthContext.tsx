@@ -2,6 +2,13 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useState 
 import { useQueryClient } from '@tanstack/react-query';
 import { apiFetch, setAuthHeadersState } from '../lib/api-client';
 import {
+  assinarDesafioWebAuthn,
+  BiometriaDesafioResponse,
+  clearBiometriaLocal,
+  getBiometriaLocal,
+  isModoBiometriaDevFrontend,
+} from '../lib/webauthn';
+import {
   CelulaLideradaResumo,
   ContextModo,
   ContextoDisponivel,
@@ -20,8 +27,10 @@ interface AuthContextValue {
   isAuthenticated: boolean;
   mustChangePassword: boolean;
   markPasswordChanged: () => void;
+  setBiometriaHabilitadaState: (habilitada: boolean) => void;
   updatePresbiterioBrandingState: (branding: PresbiterioBranding) => void;
   login: (email_login: string, senha: string) => Promise<void>;
+  loginWithBiometria: (email_login: string) => Promise<void>;
   logout: () => Promise<void>;
   switchContext: (params: {
     modo: ContextModo;
@@ -111,6 +120,58 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [applyInitialContext]
   );
 
+  const loginWithBiometria = useCallback(
+    async (email_login: string) => {
+      const desafio = await apiFetch<BiometriaDesafioResponse>(
+        '/auth/biometria/desafio',
+        {
+          method: 'POST',
+          body: JSON.stringify({ email: email_login, finalidade: 'autenticacao' }),
+        },
+        false
+      );
+
+      const localBio = getBiometriaLocal();
+      const usarModoDev = isModoBiometriaDevFrontend() && Boolean(localBio?.modo_dev);
+
+      const payloadVerificar = usarModoDev
+        ? {
+            desafio_id: desafio.desafio_id,
+            email: email_login,
+            credencial_id: desafio.credencial_permitida_id ?? localBio?.credencial_id ?? '',
+            modo_dispositivo: true,
+          }
+        : {
+            desafio_id: desafio.desafio_id,
+            email: email_login,
+            ...(await assinarDesafioWebAuthn(desafio)),
+          };
+
+      const data = await apiFetch<{
+        access_token: string;
+        usuario: UsuarioAuth;
+        presbiterio?: PresbiterioBranding | null;
+        celulas_lideradas?: CelulaLideradaResumo[];
+        contextos_disponiveis: ContextoDisponivel[];
+      }>(
+        '/auth/biometria/verificar',
+        {
+          method: 'POST',
+          body: JSON.stringify(payloadVerificar),
+        },
+        false
+      );
+
+      setAuthHeadersState({ accessToken: data.access_token });
+      setUsuario(data.usuario);
+      setPresbiterio(data.presbiterio ?? null);
+      setCelulasLideradas(data.celulas_lideradas ?? []);
+      setContextosDisponiveis(data.contextos_disponiveis);
+      applyInitialContext(data.contextos_disponiveis);
+    },
+    [applyInitialContext]
+  );
+
   const logout = useCallback(async () => {
     try {
       await apiFetch('/auth/logout', { method: 'POST' }, false);
@@ -175,9 +236,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const markPasswordChanged = useCallback(() => {
+    clearBiometriaLocal();
     setUsuario((prev) =>
-      prev ? { ...prev, precisa_trocar_senha: false, mustChangePassword: false } : prev
+      prev
+        ? {
+            ...prev,
+            precisa_trocar_senha: false,
+            mustChangePassword: false,
+            biometria_habilitada: false,
+          }
+        : prev
     );
+  }, []);
+
+  const setBiometriaHabilitadaState = useCallback((habilitada: boolean) => {
+    setUsuario((prev) => (prev ? { ...prev, biometria_habilitada: habilitada } : prev));
   }, []);
 
   const updatePresbiterioBrandingState = useCallback((branding: PresbiterioBranding) => {
@@ -200,8 +273,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isAuthenticated: Boolean(usuario),
         mustChangePassword,
         markPasswordChanged,
+        setBiometriaHabilitadaState,
         updatePresbiterioBrandingState,
         login,
+        loginWithBiometria,
         logout,
         switchContext,
       }}

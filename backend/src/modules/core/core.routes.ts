@@ -15,6 +15,7 @@ import {
   getIgrejaByIdController,
   getManifestController,
   getPresbiterioBrandingController,
+  getPwaIconController,
   listAuditLogsController,
   listDesignacoesController,
   listIgrejasController,
@@ -40,6 +41,7 @@ import {
 export const publicCoreRouter = Router();
 publicCoreRouter.get('/manifest.webmanifest', asyncHandler(getManifestController));
 publicCoreRouter.get('/manifest', asyncHandler(getManifestController));
+publicCoreRouter.get('/icone-pwa/:variante', asyncHandler(getPwaIconController));
 
 export const igrejasRouter = Router();
 igrejasRouter.use(authMiddleware, tenantGuard);

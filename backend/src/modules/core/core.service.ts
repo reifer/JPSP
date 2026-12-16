@@ -1,6 +1,10 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { Request } from 'express';
+import sharp from 'sharp';
 import { AppError } from '../../shared/errors/AppError';
 import { recordAuditLog } from '../../shared/middlewares/audit-log.interceptor';
+import { getUploadsRootDir } from '../uploads/uploads.routes';
 import * as coreRepo from './core.repository';
 import {
   AtribuirDesignacaoInput,
@@ -11,11 +15,88 @@ import {
   UpdatePresbiterioBrandingInput,
 } from './core.schemas';
 
+function resolveLocalLogoPath(logoUrl: string | null | undefined): string | null {
+  if (!logoUrl || !logoUrl.startsWith('/uploads/logos/')) {
+    return null;
+  }
+  const uploadsRoot = path.resolve(getUploadsRootDir());
+  const relPath = logoUrl.replace(/^\/uploads\//, '');
+  const resolved = path.resolve(uploadsRoot, relPath);
+  if (!resolved.startsWith(uploadsRoot + path.sep)) {
+    return null;
+  }
+  if (!fs.existsSync(resolved)) {
+    return null;
+  }
+  return resolved;
+}
+
+const PWA_ICON_FALLBACKS: Record<'180' | '192' | '512' | 'maskable-512', string> = {
+  '180': '/apple-touch-icon.png',
+  '192': '/icons/icon-192x192.png',
+  '512': '/icons/icon-512x512.png',
+  'maskable-512': '/icons/icon-512x512-maskable.png',
+};
+
+export async function getPwaIconVariant(variante: string, igrejaSlug?: string): Promise<
+  | { kind: 'buffer'; buffer: Buffer }
+  | { kind: 'redirect'; url: string }
+> {
+  if (!['180', '192', '512', 'maskable-512'].includes(variante)) {
+    throw new AppError(400, 'Variante de ícone PWA inválida.', 'INVALID_ICON_VARIANT');
+  }
+  const key = variante as '180' | '192' | '512' | 'maskable-512';
+
+  const [igreja, presbiterio] = await Promise.all([
+    igrejaSlug ? coreRepo.findIgrejaBySlug(igrejaSlug) : Promise.resolve(null),
+    coreRepo.getPresbiterioBranding(null),
+  ]);
+
+  const effectiveLogoUrl = igreja?.logo_url ?? presbiterio?.logo_url ?? null;
+  const localPath = resolveLocalLogoPath(effectiveLogoUrl);
+  if (!localPath) {
+    return { kind: 'redirect', url: PWA_ICON_FALLBACKS[key] };
+  }
+
+  const size = key === '180' ? 180 : key === '192' ? 192 : 512;
+  const innerSize = key === 'maskable-512' ? Math.round(size * 0.68) : Math.round(size * 0.8);
+
+  const resizedLogo = await sharp(localPath)
+    .resize(innerSize, innerSize, {
+      fit: 'contain',
+      background: { r: 248, g: 250, b: 252, alpha: 1 },
+    })
+    .png()
+    .toBuffer();
+
+  const composed = await sharp({
+    create: {
+      width: size,
+      height: size,
+      channels: 4,
+      background: { r: 248, g: 250, b: 252, alpha: 1 },
+    },
+  })
+    .composite([{ input: resizedLogo, gravity: 'center' }])
+    .flatten({ background: '#f8fafc' })
+    .png()
+    .toBuffer();
+
+  return { kind: 'buffer', buffer: composed };
+}
+
 export async function getManifest(igrejaSlug?: string) {
   const [igreja, presbiterio] = await Promise.all([
     igrejaSlug ? coreRepo.findIgrejaBySlug(igrejaSlug) : Promise.resolve(null),
     coreRepo.getPresbiterioBranding(null),
   ]);
+
+  const effectiveLogoUrl = igreja?.logo_url ?? presbiterio?.logo_url ?? null;
+  const localLogoPath = resolveLocalLogoPath(effectiveLogoUrl);
+  const logoVersion = localLogoPath
+    ? path.basename(localLogoPath, path.extname(localLogoPath))
+    : null;
+  const slugSuffix = igreja ? `&igreja=${encodeURIComponent(igreja.slug)}` : '';
 
   return {
     name: igreja ? igreja.nome_juventude : 'Lighthouse Sistema de Gestão Ministerial',
@@ -23,7 +104,7 @@ export async function getManifest(igrejaSlug?: string) {
     description: igreja
       ? `${igreja.nome_igreja} — Lighthouse Sistema de Gestão Ministerial`
       : 'Lighthouse Sistema de Gestão Ministerial',
-    logo_url: igreja?.logo_url ?? presbiterio?.logo_url ?? null,
+    logo_url: effectiveLogoUrl,
     presbiterio_nome: presbiterio?.nome_ministerio ?? 'Lighthouse Sistema de Gestão Ministerial',
     theme_color: igreja?.cor_primaria ?? '#1E3A8A',
     background_color: '#F8FAFC',
@@ -31,16 +112,37 @@ export async function getManifest(igrejaSlug?: string) {
     orientation: 'portrait-primary',
     start_url: igreja ? `/?igreja=${igreja.slug}` : '/',
     scope: '/',
-    icons: [
-      { src: '/icons/icon-192x192.png', sizes: '192x192', type: 'image/png' },
-      { src: '/icons/icon-512x512.png', sizes: '512x512', type: 'image/png' },
-      {
-        src: '/icons/icon-512x512-maskable.png',
-        sizes: '512x512',
-        type: 'image/png',
-        purpose: 'maskable',
-      },
-    ],
+    icons: logoVersion
+      ? [
+          {
+            src: `/api/v1/public/icone-pwa/192?v=${logoVersion}${slugSuffix}`,
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: `/api/v1/public/icone-pwa/512?v=${logoVersion}${slugSuffix}`,
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: `/api/v1/public/icone-pwa/maskable-512?v=${logoVersion}${slugSuffix}`,
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable',
+          },
+        ]
+      : [
+          { src: '/icons/icon-192x192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/icons/icon-512x512.png', sizes: '512x512', type: 'image/png' },
+          {
+            src: '/icons/icon-512x512-maskable.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable',
+          },
+        ],
   };
 }
 

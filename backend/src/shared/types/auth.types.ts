@@ -25,6 +25,7 @@ export interface JwtPayload {
   sub: string;
   pessoa_id: string;
   is_global_admin: boolean;
+  versao_token?: number;
   type?: 'access' | 'refresh';
 }
 

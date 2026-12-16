@@ -1,18 +1,26 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, Fingerprint, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiFetch, resolveAssetUrl } from '../../lib/api-client';
+import {
+  formatWebAuthnError,
+  getBiometriaLocal,
+  isModoBiometriaDevFrontend,
+  isWebAuthnSuportado,
+} from '../../lib/webauthn';
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, loginWithBiometria } = useAuth();
   const navigate = useNavigate();
-  const [email, setEmail] = useState('');
+  const biometriaLocal = getBiometriaLocal();
+  const [email, setEmail] = useState(biometriaLocal?.email ?? '');
   const [senha, setSenha] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [biometriaLoading, setBiometriaLoading] = useState(false);
   const [logoError, setLogoError] = useState(false);
 
   const { data: manifest } = useQuery({
@@ -42,28 +50,54 @@ export function LoginPage() {
     }
   }
 
+  async function handleBiometriaLogin() {
+    const targetEmail = email.trim() || biometriaLocal?.email || '';
+    if (!targetEmail) {
+      setError('Informe seu e-mail para entrar com biometria.');
+      return;
+    }
+    setError(null);
+    setBiometriaLoading(true);
+    try {
+      await loginWithBiometria(targetEmail);
+      navigate('/', { replace: true });
+    } catch (err) {
+      setError(formatWebAuthnError(err));
+    } finally {
+      setBiometriaLoading(false);
+    }
+  }
+
+  const podeUsarBiometria =
+    (isWebAuthnSuportado() || isModoBiometriaDevFrontend()) &&
+    (Boolean(biometriaLocal) || Boolean(email.trim()));
+
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-8 flex items-center justify-center">
       <form
         onSubmit={handleSubmit}
         className="w-full max-w-md rounded-2xl bg-white p-6 shadow-sm border border-slate-200 space-y-5"
       >
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-4">
           {resolvedLogoUrl && !logoError ? (
             <img
               src={resolvedLogoUrl}
               alt="Logo Lighthouse"
               onError={() => setLogoError(true)}
-              className="h-11 w-11 rounded-xl object-contain bg-white border border-slate-200 p-1 shrink-0"
+              className="h-16 sm:h-20 w-auto max-w-[148px] object-contain shrink-0"
             />
           ) : (
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-white shrink-0">
-              <ShieldCheck className="h-6 w-6" />
+            <div className="flex h-16 w-16 sm:h-20 sm:w-20 items-center justify-center rounded-2xl bg-primary text-white shrink-0">
+              <ShieldCheck className="h-9 w-9" />
             </div>
           )}
-          <div>
-            <h1 className="text-lg font-semibold text-slate-900">Lighthouse Sistema de Gestão Ministerial</h1>
-            <p className="text-sm text-slate-500">Acesse com sua conta</p>
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              GESTÃO MINISTERIAL
+            </p>
+            <h1 className="text-2xl sm:text-3xl font-bold leading-tight text-slate-900">
+              Sistema Lighthouse
+            </h1>
           </div>
         </div>
 
@@ -124,11 +158,23 @@ export function LoginPage() {
 
         <button
           type="submit"
-          disabled={submitting}
+          disabled={submitting || biometriaLoading}
           className="w-full min-h-[44px] rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-white transition hover:opacity-95 disabled:opacity-60"
         >
           {submitting ? 'Entrando...' : 'Entrar'}
         </button>
+
+        {podeUsarBiometria && (
+          <button
+            type="button"
+            disabled={biometriaLoading || submitting}
+            onClick={() => void handleBiometriaLogin()}
+            className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+          >
+            <Fingerprint className="h-5 w-5 text-primary" />
+            <span>{biometriaLoading ? 'Verificando digital...' : 'Entrar com Digital / Biometria'}</span>
+          </button>
+        )}
       </form>
     </main>
   );

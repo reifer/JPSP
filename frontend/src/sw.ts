@@ -1,6 +1,6 @@
 import { precacheAndRoute, cleanupOutdatedCaches, createHandlerBoundToURL, PrecacheEntry } from 'workbox-precaching';
 import { registerRoute, NavigationRoute } from 'workbox-routing';
-import { NetworkFirst, StaleWhileRevalidate } from 'workbox-strategies';
+import { NetworkFirst, NetworkOnly, StaleWhileRevalidate } from 'workbox-strategies';
 import { ExpirationPlugin } from 'workbox-expiration';
 import { CacheableResponsePlugin } from 'workbox-cacheable-response';
 
@@ -19,8 +19,17 @@ precacheAndRoute(self.__WB_MANIFEST);
 
 registerRoute(
   new NavigationRoute(createHandlerBoundToURL('/index.html'), {
-    denylist: [/^\/api\//],
+    denylist: [/^\/api\//, /^\/uploads\//],
   })
+);
+
+// Nunca cachear rotas sensíveis/autenticadas
+registerRoute(
+  ({ url }) =>
+    /^\/api\/v1\/(auth|financeiro|pessoas|presbiterio|uploads|audit-logs)(\/.*)?$/.test(
+      url.pathname
+    ),
+  new NetworkOnly()
 );
 
 registerRoute(

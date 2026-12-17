@@ -172,7 +172,9 @@ describe('Fase 4 — Parte 1: EstudosPage e Vínculo Opcional em CelulaChamadaDr
     fireEvent.change(select, { target: { value: 'est-10' } });
 
     fireEvent.click(screen.getByRole('checkbox', { name: /Marcos Líder/i }));
-    fireEvent.change(screen.getByLabelText('Recepção *'), { target: { value: 'Ok' } });
+    const recepcaoInput = screen.getByLabelText('Recepção *') as HTMLInputElement;
+    expect(recepcaoInput.maxLength).toBe(2000);
+    fireEvent.change(recepcaoInput, { target: { value: 'Ok' } });
     fireEvent.change(screen.getByLabelText('Nota Recepção (0-10) *'), { target: { value: '9' } });
     fireEvent.change(screen.getByLabelText('Quebra-gelo *'), { target: { value: 'Ok' } });
     fireEvent.change(screen.getByLabelText('Nota Quebra-gelo (0-10) *'), { target: { value: '9' } });

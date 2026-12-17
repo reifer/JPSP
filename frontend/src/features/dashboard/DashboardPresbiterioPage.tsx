@@ -49,7 +49,7 @@ export function DashboardPresbiterioPage() {
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
         <Kpi label="Jovens Ativos" value={String(d?.kpis.jovens_ativos ?? 0)} />
         <Kpi
-          label="Células Ativas / Inativas"
+          label="Grupos Ativos / Inativos"
           value={`${d?.kpis.celulas_ativas ?? 0} / ${d?.kpis.celulas_inativas ?? 0}`}
         />
         <Kpi
@@ -58,7 +58,7 @@ export function DashboardPresbiterioPage() {
             ? `${d.kpis.assiduidade_media_pct}%`
             : 'Sem reuniões no período'}
         />
-        <Kpi label="Jovens sem Célula" value={String(d?.kpis.pessoas_sem_celula ?? 0)} />
+        <Kpi label="Jovens sem Grupo" value={String(d?.kpis.pessoas_sem_celula ?? 0)} />
         <Kpi label="Inscritos Eventos Globais" value={String(d?.kpis.inscritos_eventos_globais ?? 0)} />
       </div>
 
@@ -86,7 +86,7 @@ export function DashboardPresbiterioPage() {
                 <div>
                   <p className="font-medium text-slate-900">{ig.nome_igreja}</p>
                   <p className="text-xs text-slate-500">
-                    {ig.jovens_ativos} jovens · {ig.celulas_ativas} células ·{' '}
+                    {ig.jovens_ativos} jovens · {ig.celulas_ativas} grupos ·{' '}
                     {ig.assiduidade_pct !== null ? `${ig.assiduidade_pct}%` : 'Sem reuniões'}
                   </p>
                 </div>
@@ -103,7 +103,7 @@ export function DashboardPresbiterioPage() {
         </div>
 
         <div className="rounded-2xl bg-white p-4 border border-slate-200 space-y-2">
-          <h3 className="text-sm font-semibold text-slate-900">Células em Risco (21+ dias sem reunião)</h3>
+          <h3 className="text-sm font-semibold text-slate-900">Grupos em Risco (21+ dias sem reunião)</h3>
           <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
             {(d?.celulas_em_risco ?? []).map((c) => (
               <div key={c.id} className="py-2 flex items-center justify-between text-sm">
@@ -117,7 +117,7 @@ export function DashboardPresbiterioPage() {
               </div>
             ))}
             {(d?.celulas_em_risco ?? []).length === 0 && (
-              <p className="text-xs text-slate-500">Nenhuma célula em risco.</p>
+              <p className="text-xs text-slate-500">Nenhum grupo em risco.</p>
             )}
           </div>
         </div>

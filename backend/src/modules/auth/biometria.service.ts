@@ -3,7 +3,11 @@ import { pool } from '../../config/database';
 import { env } from '../../config/env';
 import { AppError } from '../../shared/errors/AppError';
 import { recordAuditLog } from '../../shared/middlewares/audit-log.interceptor';
-import { findUsuarioByEmail, findUsuarioById } from './auth.repository';
+import {
+  findUsuarioByCredencialBiometriaId,
+  findUsuarioByEmail,
+  findUsuarioById,
+} from './auth.repository';
 import { issueSessionForUsuario } from './auth.service';
 import {
   BiometriaDesafioInput,
@@ -14,8 +18,8 @@ import {
 interface RegistroDesafio {
   desafio_id: string;
   desafio: string;
-  usuario_id: string;
-  email: string;
+  usuario_id: string | null;
+  email: string | null;
   finalidade: 'autenticacao' | 'registro';
   expira_em: number;
 }
@@ -127,7 +131,26 @@ export async function criarDesafioBiometria(
   }
 
   if (!input.email) {
-    throw new AppError(400, 'Informe o e-mail para autenticação biométrica.', 'VALIDATION_ERROR');
+    const desafioId = crypto.randomUUID();
+    const desafio = crypto.randomBytes(32).toString('base64url');
+    desafiosAtivos.set(desafioId, {
+      desafio_id: desafioId,
+      desafio,
+      usuario_id: null,
+      email: null,
+      finalidade: 'autenticacao',
+      expira_em: Date.now() + TTL_DESAFIO_MS,
+    });
+
+    return {
+      desafio_id: desafioId,
+      desafio,
+      rp_id: env.WEBAUTHN_RP_ID,
+      rp_nome: env.WEBAUTHN_RP_NOME,
+      origem: env.WEBAUTHN_ORIGEM,
+      expira_em_segundos: 300,
+      credencial_permitida_id: null,
+    };
   }
 
   const user = await findUsuarioByEmail(input.email);
@@ -277,7 +300,9 @@ export async function verificarDesafioBiometria(
     throw new AppError(401, 'Finalidade do desafio inválida.', 'INVALID_CHALLENGE');
   }
 
-  const user = await findUsuarioByEmail(input.email);
+  const user = input.email
+    ? await findUsuarioByEmail(input.email)
+    : await findUsuarioByCredencialBiometriaId(input.credencial_id);
   if (!user || !user.ativo || !user.biometria_habilitada || !user.credencial_biometria_id) {
     throw new AppError(403, 'Biometria não habilitada ou usuário inativo.', 'BIOMETRY_NOT_ENABLED');
   }

@@ -50,7 +50,7 @@ export function DashboardIgrejaPage() {
           </p>
         </div>
         <div className="rounded-2xl bg-white p-4 border border-slate-200">
-          <p className="text-xs text-slate-500">Células Ativas / Inativas</p>
+          <p className="text-xs text-slate-500">Grupos Ativos / Inativas</p>
           <p className="text-lg font-bold text-slate-900 mt-1">
             {d?.kpis.celulas_ativas ?? 0} / {d?.kpis.celulas_inativas ?? 0}
           </p>
@@ -64,7 +64,7 @@ export function DashboardIgrejaPage() {
           </p>
         </div>
         <div className="rounded-2xl bg-white p-4 border border-slate-200">
-          <p className="text-xs text-slate-500">Jovens sem Célula</p>
+          <p className="text-xs text-slate-500">Jovens sem Grupo</p>
           <p className="text-lg font-bold text-slate-900 mt-1">{d?.kpis.pessoas_sem_celula ?? 0}</p>
         </div>
         <div className="rounded-2xl bg-white p-4 border border-slate-200">
@@ -81,7 +81,7 @@ export function DashboardIgrejaPage() {
       </div>
 
       <div className="rounded-2xl bg-white p-4 border border-slate-200 shadow-sm">
-        <h3 className="text-sm font-semibold text-slate-900 mb-3">Assiduidade por Célula (%)</h3>
+        <h3 className="text-sm font-semibold text-slate-900 mb-3">Assiduidade por Grupo (%)</h3>
         <div className="h-60">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={d?.graficos.assiduidade_por_celula ?? []}>

@@ -17,6 +17,49 @@ export interface DispararNotificacaoInput {
   metadados?: Record<string, unknown>;
 }
 
+export function formatDateOnlyPtBrBackend(dateStr: string): string {
+  const match = String(dateStr).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (match) {
+    return `${match[3]}/${match[2]}/${match[1]}`;
+  }
+  return String(dateStr);
+}
+
+export function getDatePartsInSaoPaulo(refDate: Date = new Date()): {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  isoDate: string;
+} {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    hour12: false,
+  }).formatToParts(refDate);
+
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '00';
+  const year = Number(get('year'));
+  const month = Number(get('month'));
+  const day = Number(get('day'));
+  const hourRaw = Number(get('hour'));
+  const hour = hourRaw === 24 ? 0 : hourRaw;
+  const isoDate = `${get('year')}-${get('month')}-${get('day')}`;
+  return { year, month, day, hour, isoDate };
+}
+
+export function formatTimestampPtBrSaoPaulo(value: string | Date): string {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return formatDateOnlyPtBrBackend(String(value));
+  }
+  const { isoDate } = getDatePartsInSaoPaulo(date);
+  return formatDateOnlyPtBrBackend(isoDate);
+}
+
 export interface INotificationService {
   notificarUsuarios(
     input: DispararNotificacaoInput
@@ -28,6 +71,7 @@ export interface INotificationService {
     escopo: 'PRESBITERIO' | 'LOCAL';
     presbiterioId: string;
     igrejaId?: string | null;
+    celulaIds?: string[];
     atorUsuarioId: string;
   }): Promise<void>;
 
@@ -57,6 +101,55 @@ export interface INotificationService {
     presbiterioId: string;
     atorUsuarioId: string;
   }): Promise<void>;
+
+  notificarRelatorioPendente(params: {
+    reuniaoId: string;
+    celulaId: string;
+    nomeCelula: string;
+    dataReuniao: string;
+    igrejaId: string;
+    presbiterioId: string;
+    destinatarioUsuarioIds: string[];
+  }): Promise<void>;
+
+  notificarEventoAtualizado(params: {
+    eventoId: string;
+    tituloEvento: string;
+    inicioEm: string;
+    escopo: 'PRESBITERIO' | 'LOCAL';
+    presbiterioId: string | null;
+    igrejaId: string | null;
+    atorUsuarioId: string;
+    resumoAlteracao: string;
+  }): Promise<void>;
+
+  notificarLembreteEvento(params: {
+    eventoId: string;
+    tituloEvento: string;
+    inicioEm: string;
+    escopo: 'PRESBITERIO' | 'LOCAL';
+    presbiterioId: string | null;
+    igrejaId: string | null;
+    ehHoje: boolean;
+  }): Promise<void>;
+
+  notificarGrupoSemReuniao(params: {
+    celulaId: string;
+    nomeCelula: string;
+    diasSemReuniao: number;
+    igrejaId: string;
+    presbiterioId: string;
+  }): Promise<void>;
+
+  notificarAlertaEvasao(params: {
+    pessoaId: string;
+    nomePessoa: string;
+    celulaId: string;
+    nomeCelula: string;
+    faltasConsecutivas: number;
+    igrejaId: string;
+    presbiterioId: string;
+  }): Promise<void>;
 }
 
 export type PushSender = (
@@ -66,10 +159,12 @@ export type PushSender = (
 
 export class NotificationService implements INotificationService {
   private readonly vapidConfigured: boolean;
+  private readonly hasCustomPushSender: boolean;
   private readonly pushSender: PushSender;
 
   constructor(customPushSender?: PushSender) {
     this.vapidConfigured = Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY);
+    this.hasCustomPushSender = Boolean(customPushSender);
     if (this.vapidConfigured) {
       webpush.setVapidDetails(
         env.VAPID_SUBJECT,
@@ -107,7 +202,7 @@ export class NotificationService implements INotificationService {
       metadados: input.metadados ?? {},
     });
 
-    if (!this.vapidConfigured && this.pushSender === undefined) {
+    if (!this.vapidConfigured && !this.hasCustomPushSender) {
       return { criadas: insertedIds.length, pushesEnviados: 0 };
     }
 
@@ -164,12 +259,16 @@ export class NotificationService implements INotificationService {
     escopo: 'PRESBITERIO' | 'LOCAL';
     presbiterioId: string;
     igrejaId?: string | null;
+    celulaIds?: string[];
     atorUsuarioId: string;
   }): Promise<void> {
-    const destinatarios = await repo.findLideresCelulaUsuarios({
-      presbiterioId: params.presbiterioId,
-      igrejaId: params.escopo === 'LOCAL' ? params.igrejaId : null,
-    });
+    const destinatarios =
+      params.celulaIds && params.celulaIds.length > 0
+        ? await repo.findLideresByCelulaIds(params.celulaIds)
+        : await repo.findLideresCelulaUsuarios({
+            presbiterioId: params.presbiterioId,
+            igrejaId: params.escopo === 'LOCAL' ? params.igrejaId : null,
+          });
 
     await this.notificarUsuarios({
       presbiterioId: params.presbiterioId,
@@ -226,15 +325,41 @@ export class NotificationService implements INotificationService {
       igrejaId: params.igrejaId,
     });
 
+    const dataFmt = formatDateOnlyPtBrBackend(params.dataReuniao);
     await this.notificarUsuarios({
       presbiterioId: params.presbiterioId,
       igrejaId: params.igrejaId,
       atorUsuarioId: params.atorUsuarioId,
       destinatarioUsuarioIds: destinatarios,
       tipo: 'RELATORIO_CELULA',
-      titulo: 'Relatório de Célula Preenchido',
-      mensagem: `A célula ${params.nomeCelula} registrou a reunião de ${params.dataReuniao}.`,
-      urlDestino: '/celulas',
+      titulo: 'Relatório de Grupo Enviado',
+      mensagem: `O grupo ${params.nomeCelula} enviou o relatório da reunião do dia ${dataFmt}.`,
+      urlDestino: `/celulas/${params.celulaId}`,
+      entidadeOrigem: 'celula_reunioes',
+      entidadeOrigemId: params.reuniaoId,
+      metadados: { celula_id: params.celulaId },
+    });
+  }
+
+  public async notificarRelatorioPendente(params: {
+    reuniaoId: string;
+    celulaId: string;
+    nomeCelula: string;
+    dataReuniao: string;
+    igrejaId: string;
+    presbiterioId: string;
+    destinatarioUsuarioIds: string[];
+  }): Promise<void> {
+    const dataFmt = formatDateOnlyPtBrBackend(params.dataReuniao);
+    await this.notificarUsuarios({
+      presbiterioId: params.presbiterioId,
+      igrejaId: params.igrejaId,
+      atorUsuarioId: null,
+      destinatarioUsuarioIds: params.destinatarioUsuarioIds,
+      tipo: 'RELATORIO_PENDENTE',
+      titulo: 'Relatório de Reunião Pendente',
+      mensagem: `O grupo ${params.nomeCelula} possui relatório pendente da reunião de ${dataFmt}.`,
+      urlDestino: `/celulas/${params.celulaId}`,
       entidadeOrigem: 'celula_reunioes',
       entidadeOrigemId: params.reuniaoId,
       metadados: { celula_id: params.celulaId },
@@ -263,6 +388,135 @@ export class NotificationService implements INotificationService {
       urlDestino: '/agenda',
       entidadeOrigem: 'agenda_eventos',
       entidadeOrigemId: params.eventoId,
+    });
+  }
+
+  private async resolveEventoDestinatarios(params: {
+    escopo: 'PRESBITERIO' | 'LOCAL';
+    presbiterioId: string | null;
+    igrejaId: string | null;
+  }): Promise<string[]> {
+    if (params.escopo === 'PRESBITERIO' && params.presbiterioId) {
+      return repo.findEventoGlobalDestinatarios({ presbiterioId: params.presbiterioId });
+    }
+    if (params.escopo === 'LOCAL' && params.igrejaId) {
+      return repo.findEventoLocalDestinatarios(params.igrejaId);
+    }
+    return [];
+  }
+
+  public async notificarEventoAtualizado(params: {
+    eventoId: string;
+    tituloEvento: string;
+    inicioEm: string;
+    escopo: 'PRESBITERIO' | 'LOCAL';
+    presbiterioId: string | null;
+    igrejaId: string | null;
+    atorUsuarioId: string;
+    resumoAlteracao: string;
+  }): Promise<void> {
+    const destinatarios = await this.resolveEventoDestinatarios(params);
+    const dataFmt = formatTimestampPtBrSaoPaulo(params.inicioEm);
+
+    await this.notificarUsuarios({
+      presbiterioId: params.presbiterioId,
+      igrejaId: params.escopo === 'LOCAL' ? params.igrejaId : null,
+      atorUsuarioId: params.atorUsuarioId,
+      destinatarioUsuarioIds: destinatarios,
+      tipo: 'LEMBRETE_EVENTO',
+      titulo: 'Evento Atualizado',
+      mensagem: `${params.tituloEvento} (${dataFmt}): ${params.resumoAlteracao}`,
+      urlDestino: '/agenda',
+      entidadeOrigem: 'agenda_eventos',
+      entidadeOrigemId: params.eventoId,
+    });
+  }
+
+  public async notificarLembreteEvento(params: {
+    eventoId: string;
+    tituloEvento: string;
+    inicioEm: string;
+    escopo: 'PRESBITERIO' | 'LOCAL';
+    presbiterioId: string | null;
+    igrejaId: string | null;
+    ehHoje: boolean;
+  }): Promise<void> {
+    const destinatarios = await this.resolveEventoDestinatarios(params);
+    const dataFmt = formatTimestampPtBrSaoPaulo(params.inicioEm);
+
+    await this.notificarUsuarios({
+      presbiterioId: params.presbiterioId,
+      igrejaId: params.escopo === 'LOCAL' ? params.igrejaId : null,
+      atorUsuarioId: null,
+      destinatarioUsuarioIds: destinatarios,
+      tipo: 'LEMBRETE_EVENTO',
+      titulo: params.ehHoje ? 'Evento Hoje' : 'Lembrete de Evento Amanhã',
+      mensagem: `${params.tituloEvento} acontece ${params.ehHoje ? 'hoje' : 'amanhã'} (${dataFmt}).`,
+      urlDestino: '/agenda',
+      entidadeOrigem: 'agenda_eventos',
+      entidadeOrigemId: params.eventoId,
+    });
+  }
+
+  public async notificarGrupoSemReuniao(params: {
+    celulaId: string;
+    nomeCelula: string;
+    diasSemReuniao: number;
+    igrejaId: string;
+    presbiterioId: string;
+  }): Promise<void> {
+    const destinatarios = await repo.findCuidadoPastoralDestinatarios({
+      igrejaId: params.igrejaId,
+      celulaId: params.celulaId,
+    });
+
+    await this.notificarUsuarios({
+      presbiterioId: params.presbiterioId,
+      igrejaId: params.igrejaId,
+      atorUsuarioId: null,
+      destinatarioUsuarioIds: destinatarios,
+      tipo: 'GRUPO_SEM_REUNIAO',
+      titulo: 'Grupo sem Reunião Recente',
+      mensagem: `O grupo ${params.nomeCelula} está há ${params.diasSemReuniao} dias sem reunião registrada.`,
+      urlDestino: `/celulas/${params.celulaId}`,
+      entidadeOrigem: 'celulas',
+      entidadeOrigemId: params.celulaId,
+      metadados: {
+        celula_id: params.celulaId,
+        dias_sem_reuniao: params.diasSemReuniao,
+      },
+    });
+  }
+
+  public async notificarAlertaEvasao(params: {
+    pessoaId: string;
+    nomePessoa: string;
+    celulaId: string;
+    nomeCelula: string;
+    faltasConsecutivas: number;
+    igrejaId: string;
+    presbiterioId: string;
+  }): Promise<void> {
+    const destinatarios = await repo.findCuidadoPastoralDestinatarios({
+      igrejaId: params.igrejaId,
+      celulaId: params.celulaId,
+    });
+
+    await this.notificarUsuarios({
+      presbiterioId: params.presbiterioId,
+      igrejaId: params.igrejaId,
+      atorUsuarioId: null,
+      destinatarioUsuarioIds: destinatarios,
+      tipo: 'ALERTA_EVASAO',
+      titulo: 'Atenção Pastoral: Faltas Consecutivas',
+      mensagem: `${params.nomePessoa} acumula ${params.faltasConsecutivas} faltas consecutivas no grupo ${params.nomeCelula}.`,
+      urlDestino: `/celulas/${params.celulaId}`,
+      entidadeOrigem: 'pessoas',
+      entidadeOrigemId: params.pessoaId,
+      metadados: {
+        celula_id: params.celulaId,
+        faltas_consecutivas: params.faltasConsecutivas,
+      },
     });
   }
 }

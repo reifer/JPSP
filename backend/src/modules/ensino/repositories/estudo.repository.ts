@@ -62,7 +62,11 @@ const SORT_COLUMNS: Record<string, string> = {
   created_at: 'e.created_at',
 };
 
-export async function listEstudos(tenantIgrejaId: string | null, query: EnsinoListQuery) {
+export async function listEstudos(
+  tenantIgrejaId: string | null,
+  query: EnsinoListQuery,
+  usuarioId?: string
+) {
   const conditions = [
     `e.deleted_at IS NULL`,
     `(e.escopo = 'PRESBITERIO' OR ($1::uuid IS NULL OR e.igreja_id = $1))`,
@@ -105,13 +109,21 @@ export async function listEstudos(tenantIgrejaId: string | null, query: EnsinoLi
               COALESCE(
                 (SELECT array_agg(eeg.celula_id) FROM ensino_estudo_grupos eeg WHERE eeg.estudo_id = e.id),
                 '{}'::uuid[]
-              ) AS grupo_ids
+              ) AS grupo_ids,
+              ${
+                usuarioId
+                  ? `EXISTS (
+                       SELECT 1 FROM ensino_estudo_leituras eel
+                       WHERE eel.estudo_id = e.id AND eel.usuario_id = $${idx + 2} AND eel.lido_em IS NOT NULL
+                     )`
+                  : 'FALSE'
+              } AS lido_pelo_usuario
        FROM ensino_estudos e
        LEFT JOIN ensino_estudo_categorias ec ON ec.id = e.categoria_id
        ${whereSql}
        ORDER BY ${orderCol} ${orderDir} NULLS LAST, e.created_at DESC
        LIMIT $${idx} OFFSET $${idx + 1}`,
-      [...values, query.per_page, offset]
+      usuarioId ? [...values, query.per_page, offset, usuarioId] : [...values, query.per_page, offset]
     ),
     pool.query<{ total: string }>(`SELECT COUNT(*)::text AS total FROM ensino_estudos e ${whereSql}`, values),
   ]);
@@ -128,7 +140,7 @@ export async function listEstudos(tenantIgrejaId: string | null, query: EnsinoLi
   };
 }
 
-export async function findEstudoById(id: string) {
+export async function findEstudoById(id: string, usuarioId?: string) {
   const res = await pool.query(
     `SELECT e.*, ec.nome AS categoria_nome,
             COALESCE(ARRAY(SELECT to_char(d, 'YYYY-MM-DD') FROM unnest(e.datas_planejadas) AS d ORDER BY d), '{}'::text[]) AS datas_planejadas,
@@ -142,14 +154,35 @@ export async function findEstudoById(id: string) {
             COALESCE(
               (SELECT array_agg(eeg.celula_id) FROM ensino_estudo_grupos eeg WHERE eeg.estudo_id = e.id),
               '{}'::uuid[]
-            ) AS grupo_ids
+            ) AS grupo_ids,
+            ${
+              usuarioId
+                ? `EXISTS (
+                     SELECT 1 FROM ensino_estudo_leituras eel
+                     WHERE eel.estudo_id = e.id AND eel.usuario_id = $2 AND eel.lido_em IS NOT NULL
+                   )`
+                : 'FALSE'
+            } AS lido_pelo_usuario
      FROM ensino_estudos e
      LEFT JOIN ensino_estudo_categorias ec ON ec.id = e.categoria_id
      WHERE e.id = $1 AND e.deleted_at IS NULL
      LIMIT 1`,
-    [id]
+    usuarioId ? [id, usuarioId] : [id]
   );
   return res.rows[0] ?? null;
+}
+
+export async function marcarEstudoComoLido(estudoId: string, usuarioId: string) {
+  const res = await pool.query<{ lido_em: string }>(
+    `INSERT INTO ensino_estudo_leituras (estudo_id, usuario_id, lido_em)
+     VALUES ($1, $2, NOW())
+     ON CONFLICT (estudo_id, usuario_id) DO UPDATE SET
+       lido_em = COALESCE(ensino_estudo_leituras.lido_em, NOW()),
+       updated_at = NOW()
+     RETURNING lido_em::text AS lido_em`,
+    [estudoId, usuarioId]
+  );
+  return res.rows[0]!;
 }
 
 export async function createEstudo(params: {

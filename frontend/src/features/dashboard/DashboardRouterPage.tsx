@@ -28,7 +28,7 @@ export function DashboardRouterPage() {
         {contextoAtivo?.nome_juventude ?? 'Lighthouse Sistema de Gestão Ministerial'}
       </h2>
       <p className="text-sm text-slate-600">
-        Bem-vindo! Utilize o menu para acessar sua Célula, Agenda, Ensino e Comprovantes.
+        Bem-vindo! Utilize o menu para acessar seu Grupo, Agenda, Ensino e Comprovantes.
       </p>
     </div>
   );

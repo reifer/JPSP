@@ -21,6 +21,8 @@ function isNotaValida(val: string): boolean {
   return Number.isInteger(num) && num >= 0 && num <= 10;
 }
 
+const MAX_AVALIACAO_CHARS = 2000;
+
 export function CelulaChamadaDrawer({
   celulaId,
   membros,
@@ -369,14 +371,20 @@ export function CelulaChamadaDrawer({
             {secoesAvaliacao.map((sec) => (
               <div key={sec.id} className="grid grid-cols-1 sm:grid-cols-[1fr_130px] gap-2.5 items-start">
                 <div>
-                  <label
-                    htmlFor={`reuniao-${sec.id}-desc`}
-                    className="block text-xs font-medium text-slate-700 mb-1"
-                  >
-                    {sec.label} *
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label
+                      htmlFor={`reuniao-${sec.id}-desc`}
+                      className="block text-xs font-medium text-slate-700"
+                    >
+                      {sec.label} *
+                    </label>
+                    <span className="text-[11px] text-slate-400">
+                      {sec.desc.length}/{MAX_AVALIACAO_CHARS}
+                    </span>
+                  </div>
                   <input
                     id={`reuniao-${sec.id}-desc`}
+                    maxLength={MAX_AVALIACAO_CHARS}
                     value={sec.desc}
                     onChange={(e) => sec.setDesc(e.target.value)}
                     placeholder={`Descreva como foi: ${sec.label}`}
@@ -466,15 +474,21 @@ export function CelulaChamadaDrawer({
             </div>
 
             <div>
-              <label
-                htmlFor="reuniao-observacoes"
-                className="block text-xs font-medium text-slate-700 mb-1"
-              >
-                Observações *
-              </label>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label
+                  htmlFor="reuniao-observacoes"
+                  className="block text-xs font-medium text-slate-700"
+                >
+                  Observações *
+                </label>
+                <span className="text-[11px] text-slate-400">
+                  {observacoes.length}/{MAX_AVALIACAO_CHARS}
+                </span>
+              </div>
               <textarea
                 id="reuniao-observacoes"
                 rows={2}
+                maxLength={MAX_AVALIACAO_CHARS}
                 value={observacoes}
                 onChange={(e) => setObservacoes(e.target.value)}
                 placeholder="Observações gerais da reunião..."

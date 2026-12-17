@@ -182,7 +182,7 @@ export function CelulaFormPage() {
     e.preventDefault();
     setError(null);
     if (!isEditing && isGlobalAdmin && !igrejaId) {
-      setError('Selecione a igreja da célula.');
+      setError('Selecione a igreja do grupo.');
       return;
     }
     if (!diaSemana || !perfilGenero) {
@@ -199,7 +199,7 @@ export function CelulaFormPage() {
   return (
     <form onSubmit={handleSubmit} className="space-y-5 pb-24">
       <h2 className="text-lg font-semibold text-slate-900">
-        {isEditing ? 'Editar Célula' : 'Nova Célula'}
+        {isEditing ? 'Editar Grupo' : 'Novo Grupo'}
       </h2>
       {error && <p className="rounded-xl bg-red-50 border border-red-200 p-3 text-sm text-red-700">{error}</p>}
 
@@ -284,7 +284,7 @@ export function CelulaFormPage() {
         )}
 
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Nome da Célula *</label>
+          <label className="block text-sm font-medium text-slate-700 mb-1">Nome do Grupo *</label>
           <input
             required
             value={nome}
@@ -408,7 +408,7 @@ export function CelulaFormPage() {
         {!isEditing && (
           <div className="md:col-span-2 space-y-2">
             <label className="block text-sm font-medium text-slate-700">
-              Líderes da Célula (apenas categoria Líder da igreja selecionada)
+              Líderes do Grupo (apenas categoria Líder da igreja selecionada)
             </label>
             {!effectiveIgrejaId ? (
               <p className="text-xs text-slate-500">Selecione uma igreja primeiro para listar os líderes.</p>

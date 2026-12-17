@@ -114,6 +114,8 @@ export async function criarCredencialWebAuthn(desafio: BiometriaDesafioResponse)
       ],
       authenticatorSelection: {
         authenticatorAttachment: 'platform',
+        residentKey: 'required',
+        requireResidentKey: true,
         userVerification: 'required',
       },
       attestation: 'none',
@@ -148,7 +150,7 @@ export async function assinarDesafioWebAuthn(desafio: BiometriaDesafioResponse):
     throw new Error('Este navegador ou dispositivo não suporta autenticação biométrica (WebAuthn).');
   }
 
-  const allowCredentials: PublicKeyCredentialDescriptor[] | undefined =
+  const allowCredentials: PublicKeyCredentialDescriptor[] =
     desafio.credencial_permitida_id
       ? [
           {
@@ -156,7 +158,7 @@ export async function assinarDesafioWebAuthn(desafio: BiometriaDesafioResponse):
             id: base64UrlToUint8Array(desafio.credencial_permitida_id) as unknown as BufferSource,
           },
         ]
-      : undefined;
+      : [];
 
   const assertion = (await navigator.credentials.get({
     publicKey: {

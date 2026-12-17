@@ -65,7 +65,7 @@ export async function listCelulas(req: Request, query: ListCelulasQuery) {
     query,
     tenantIgrejaId: req.tenantIgrejaId ?? null,
     allowedCelulaIds: req.allowedCelulaIds ?? [],
-    restrictToAllowedCelulas: false,
+    restrictToAllowedCelulas: isLiderOnly(req),
     membroPessoaId: isMembroOnly(req) ? req.user!.pessoa_id : null,
   });
 }

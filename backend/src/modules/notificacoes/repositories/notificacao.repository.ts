@@ -5,7 +5,11 @@ export type TipoNotificacao =
   | 'ANIVERSARIANTE_DIA'
   | 'RELATORIO_CELULA'
   | 'NOVO_EVENTO_GLOBAL'
-  | 'SISTEMA';
+  | 'SISTEMA'
+  | 'RELATORIO_PENDENTE'
+  | 'LEMBRETE_EVENTO'
+  | 'ALERTA_EVASAO'
+  | 'GRUPO_SEM_REUNIAO';
 
 export interface PushSubscriptionRow {
   id: string;
@@ -35,6 +39,36 @@ export interface NotificacaoRow {
   push_enviado: boolean;
   push_enviado_em: Date | null;
   created_at: Date;
+}
+
+export async function findLideresByCelulaIds(celulaIds: string[]): Promise<string[]> {
+  if (celulaIds.length === 0) return [];
+  const res = await pool.query<{ usuario_id: string }>(
+    `SELECT DISTINCT u.id AS usuario_id
+     FROM usuarios u
+     WHERE u.ativo = TRUE
+       AND (
+         EXISTS (
+           SELECT 1
+           FROM celula_membros cm
+           WHERE cm.pessoa_id = u.pessoa_id
+             AND cm.celula_id = ANY($1::uuid[])
+             AND cm.ativo = TRUE
+             AND cm.funcao IN ('LIDER', 'CO_LIDER')
+         )
+         OR EXISTS (
+           SELECT 1
+           FROM usuario_papeis up
+           INNER JOIN papeis pa ON pa.id = up.papel_id
+           WHERE up.usuario_id = u.id
+             AND up.ativo = TRUE
+             AND pa.codigo = 'LIDER_CELULA'
+             AND up.celula_id = ANY($1::uuid[])
+         )
+       )`,
+    [celulaIds]
+  );
+  return res.rows.map((r) => r.usuario_id);
 }
 
 export async function upsertPushSubscription(params: {
@@ -335,4 +369,39 @@ export async function findEventoGlobalDestinatarios(params: {
     [params.presbiterioId]
   );
   return res.rows.map((r) => r.usuario_id);
+}
+
+export async function findEventoLocalDestinatarios(igrejaId: string): Promise<string[]> {
+  const res = await pool.query<{ usuario_id: string }>(
+    `SELECT DISTINCT up.usuario_id
+     FROM usuario_papeis up
+     INNER JOIN papeis p ON p.id = up.papel_id
+     INNER JOIN usuarios u ON u.id = up.usuario_id
+     WHERE up.ativo = TRUE AND u.ativo = TRUE
+       AND up.igreja_id = $1
+       AND p.codigo IN ('ADMIN_LOCAL', 'LIDER_CELULA')`,
+    [igrejaId]
+  );
+  return res.rows.map((r) => r.usuario_id);
+}
+
+export async function findCuidadoPastoralDestinatarios(params: {
+  igrejaId: string;
+  celulaId: string;
+}): Promise<string[]> {
+  const [lideres, adminsRes] = await Promise.all([
+    findLideresByCelulaIds([params.celulaId]),
+    pool.query<{ usuario_id: string }>(
+      `SELECT DISTINCT up.usuario_id
+       FROM usuario_papeis up
+       INNER JOIN papeis p ON p.id = up.papel_id
+       INNER JOIN usuarios u ON u.id = up.usuario_id
+       WHERE up.ativo = TRUE AND u.ativo = TRUE
+         AND up.igreja_id = $1
+         AND p.codigo = 'ADMIN_LOCAL'`,
+      [params.igrejaId]
+    ),
+  ]);
+
+  return Array.from(new Set([...lideres, ...adminsRes.rows.map((r) => r.usuario_id)]));
 }

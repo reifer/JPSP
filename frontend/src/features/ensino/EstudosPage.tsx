@@ -22,6 +22,7 @@ import {
   EstudoItem,
   listEstudoCategorias,
   listEstudos,
+  marcarEstudoLido,
   updateEstudo,
 } from './ensinoApi';
 
@@ -146,6 +147,14 @@ export function EstudosPage() {
     mutationFn: (id: string) => deleteEstudo(id),
     onSuccess: () => {
       setDeleteTarget(null);
+      void qc.invalidateQueries({ queryKey: ['ensino', 'estudos'] });
+    },
+  });
+
+  const marcarLidoMut = useMutation({
+    mutationFn: (id: string) => marcarEstudoLido(id),
+    onSuccess: (_res, id) => {
+      setSelected((prev) => (prev && prev.id === id ? { ...prev, lido_pelo_usuario: true } : prev));
       void qc.invalidateQueries({ queryKey: ['ensino', 'estudos'] });
     },
   });
@@ -548,13 +557,29 @@ export function EstudosPage() {
             <p className="text-sm text-slate-700 whitespace-pre-wrap">
               {selected.conteudo_html ?? 'Sem conteúdo em texto.'}
             </p>
-            <button
-              type="button"
-              onClick={() => setSelected(null)}
-              className="min-h-[44px] px-4 rounded-xl bg-slate-900 text-white text-sm"
-            >
-              Fechar
-            </button>
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+              {selected.lido_pelo_usuario ? (
+                <span className="inline-flex items-center rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2 text-xs font-semibold text-emerald-700">
+                  Lido
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={marcarLidoMut.isPending}
+                  onClick={() => marcarLidoMut.mutate(selected.id)}
+                  className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium disabled:opacity-60"
+                >
+                  {marcarLidoMut.isPending ? 'Marcando...' : 'Marcar como lido'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setSelected(null)}
+                className="min-h-[44px] px-4 rounded-xl bg-slate-900 text-white text-sm"
+              >
+                Fechar
+              </button>
+            </div>
           </div>
         </div>
       )}

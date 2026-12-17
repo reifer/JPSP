@@ -229,5 +229,22 @@ describe('Pessoas — Alteração de Liderança e Promoção na Edição', () =>
       .set('Authorization', `Bearer ${liderToken}`)
       .send({ nome_completo: 'Não Pode Editar' });
     expect(forbiddenEdit.status).toBe(403);
+
+    // LIDER_CELULA lista apenas os grupos sob sua liderança, enquanto ADMIN_LOCAL lista todos da igreja
+    const liderListRes = await request(app)
+      .get('/api/v1/celulas')
+      .set('Authorization', `Bearer ${liderToken}`);
+    expect(liderListRes.status).toBe(200);
+    const liderCelulaIds = (liderListRes.body.data as Array<{ id: string }>).map((c) => c.id);
+    expect(liderCelulaIds).toContain(celulaLesteId);
+    expect(liderCelulaIds).not.toContain(celulaNorteId);
+
+    const adminListRes = await request(app)
+      .get('/api/v1/celulas')
+      .set('Authorization', `Bearer ${adminLocalToken}`);
+    expect(adminListRes.status).toBe(200);
+    const adminCelulaIds = (adminListRes.body.data as Array<{ id: string }>).map((c) => c.id);
+    expect(adminCelulaIds).toContain(celulaLesteId);
+    expect(adminCelulaIds).toContain(celulaNorteId);
   });
 });

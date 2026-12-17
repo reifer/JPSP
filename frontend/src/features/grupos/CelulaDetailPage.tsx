@@ -196,7 +196,7 @@ export function CelulaDetailPage() {
   });
 
   if (!celula) {
-    return <p className="text-sm text-slate-500 py-8 text-center">Carregando célula...</p>;
+    return <p className="text-sm text-slate-500 py-8 text-center">Carregando grupo...</p>;
   }
 
   const avatarResolved = resolveAssetUrl(celula.avatar_url);
@@ -413,8 +413,8 @@ export function CelulaDetailPage() {
                         type="button"
                         onClick={() => setTransferTarget(m)}
                         className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-slate-200 text-slate-700"
-                        aria-label={`Transferir ${m.nome_completo} de célula`}
-                        title="Transferir de Célula"
+                        aria-label={`Transferir ${m.nome_completo} de grupo`}
+                        title="Transferir de Grupo"
                       >
                         <ArrowRightLeft className="h-4 w-4" />
                       </button>
@@ -730,8 +730,8 @@ export function CelulaDetailPage() {
 
       <ConfirmDeleteModal
         open={archiveOpen}
-        title="Arquivar célula"
-        description={`Deseja realmente arquivar a célula "${celula.nome}"?`}
+        title="Arquivar grupo"
+        description={`Deseja realmente arquivar o grupo "${celula.nome}"?`}
         confirmLabel="Arquivar"
         isLoading={archiveMut.isPending}
         onCancel={() => setArchiveOpen(false)}
@@ -741,7 +741,7 @@ export function CelulaDetailPage() {
       <ConfirmDeleteModal
         open={Boolean(removeTarget)}
         title="Remover participante"
-        description={`Remover "${removeTarget?.nome_completo ?? ''}" desta célula?`}
+        description={`Remover "${removeTarget?.nome_completo ?? ''}" deste grupo?`}
         confirmLabel="Remover"
         isLoading={removeMembroMut.isPending}
         onCancel={() => setRemoveTarget(null)}

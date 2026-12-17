@@ -2,6 +2,7 @@ import cron from 'node-cron';
 import { pool } from '../../../config/database';
 import { recordAuditLog } from '../../../shared/middlewares/audit-log.interceptor';
 import {
+  getDatePartsInSaoPaulo,
   INotificationService,
   notificationService as defaultNotificationService,
 } from '../../notificacoes/services/notification.service';
@@ -10,8 +11,7 @@ export async function runAniversariantesJob(
   referenceDate: Date = new Date(),
   notifService: INotificationService = defaultNotificationService
 ): Promise<number> {
-  const mes = referenceDate.getMonth() + 1;
-  const dia = referenceDate.getDate();
+  const { month: mes, day: dia, isoDate } = getDatePartsInSaoPaulo(referenceDate);
 
   const res = await pool.query<{
     pessoa_id: string;
@@ -42,6 +42,18 @@ export async function runAniversariantesJob(
   );
 
   for (const row of res.rows) {
+    const alreadySent = await pool.query(
+      `SELECT 1 FROM notificacoes
+       WHERE tipo = 'ANIVERSARIANTE_DIA'
+         AND entidade_origem_id = $1
+         AND (created_at AT TIME ZONE 'America/Sao_Paulo')::date = $2::date
+       LIMIT 1`,
+      [row.pessoa_id, isoDate]
+    );
+    if ((alreadySent.rowCount ?? 0) > 0) {
+      continue;
+    }
+
     await notifService.notificarAniversarianteDoDia({
       pessoaId: row.pessoa_id,
       nomePessoa: row.nome_completo,

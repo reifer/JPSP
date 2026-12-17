@@ -41,11 +41,11 @@ export function TenantThemeProvider({ children }: { children: ReactNode }) {
         celulasLideradas.find((c) => c.igreja_id === contextoAtivo.igreja_id)?.nome ||
         celulasLideradas[0]?.nome ||
         contextoAtivo.nome_juventude ||
-        'Minha Célula';
+        'Meu Grupo';
       headerTitle = celulaNome;
       headerSubtitle = contextoAtivo.nome_juventude
         ? `${contextoAtivo.nome_juventude}${contextoAtivo.nome_igreja ? ` · ${contextoAtivo.nome_igreja}` : ''}`
-        : (contextoAtivo.nome_igreja ?? 'Líder de Célula');
+        : (contextoAtivo.nome_igreja ?? 'Líder de Grupo');
       headerLogoUrl = contextoAtivo.logo_url ?? null;
       headerFallbackText = (contextoAtivo.nome_juventude ?? 'CEL').slice(0, 3).toUpperCase();
     } else {

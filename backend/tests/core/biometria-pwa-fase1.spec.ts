@@ -168,6 +168,23 @@ describe('Fase 1 (nova_funcao.md) — WebAuthn Biometria + Ícones PWA Dinâmico
     expect(verifyRes.status).toBe(200);
     expect(verifyRes.body.access_token).toBeTruthy();
 
+    // 4b. Fluxo discoverable (sem informar email em /desafio e /verificar) com signCount = 2
+    const desafioDiscRes = await request(app)
+      .post('/api/v1/auth/biometria/desafio')
+      .send({ finalidade: 'autenticacao' });
+    expect(desafioDiscRes.status).toBe(200);
+    expect(desafioDiscRes.body.credencial_permitida_id).toBeNull();
+
+    const verifyDiscRes = await request(app)
+      .post('/api/v1/auth/biometria/verificar')
+      .send({
+        desafio_id: desafioDiscRes.body.desafio_id,
+        credencial_id: credencialId,
+        ...buildAssertion(desafioDiscRes.body.desafio, 2),
+      });
+    expect(verifyDiscRes.status).toBe(200);
+    expect(verifyDiscRes.body.access_token).toBeTruthy();
+
     // 5. Repetir signCount = 1 deve ser bloqueado (anti-clonagem)
     const desafioReplay = await request(app)
       .post('/api/v1/auth/biometria/desafio')

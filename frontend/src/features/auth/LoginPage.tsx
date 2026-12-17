@@ -51,11 +51,7 @@ export function LoginPage() {
   }
 
   async function handleBiometriaLogin() {
-    const targetEmail = email.trim() || biometriaLocal?.email || '';
-    if (!targetEmail) {
-      setError('Informe seu e-mail para entrar com biometria.');
-      return;
-    }
+    const targetEmail = email.trim() || biometriaLocal?.email || undefined;
     setError(null);
     setBiometriaLoading(true);
     try {
@@ -68,9 +64,7 @@ export function LoginPage() {
     }
   }
 
-  const podeUsarBiometria =
-    (isWebAuthnSuportado() || isModoBiometriaDevFrontend()) &&
-    (Boolean(biometriaLocal) || Boolean(email.trim()));
+  const podeUsarBiometria = isWebAuthnSuportado() || isModoBiometriaDevFrontend();
 
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-8 flex items-center justify-center">

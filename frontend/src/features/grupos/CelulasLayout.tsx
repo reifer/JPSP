@@ -8,7 +8,7 @@ export function CelulasLayout() {
     contextoAtivo?.papel_codigo === 'ADMIN_LOCAL';
 
   const tabs = [
-    { to: '/celulas', label: 'Células', end: true },
+    { to: '/celulas', label: 'Grupos', end: true },
     ...(isAdmin
       ? [
           { to: '/celulas/categorias', label: 'Categorias', end: false },

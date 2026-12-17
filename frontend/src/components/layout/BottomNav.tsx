@@ -12,7 +12,7 @@ export function BottomNav() {
 
   const primaryItems = [
     { to: '/', label: 'Início', icon: Home },
-    { to: '/celulas', label: 'Células', icon: Network },
+    { to: '/celulas', label: 'Grupos', icon: Network },
     { to: '/agenda', label: 'Agenda', icon: Calendar },
     ...(hasFinanceiro
       ? [{ to: '/financeiro', label: 'Caixa', icon: DollarSign }]

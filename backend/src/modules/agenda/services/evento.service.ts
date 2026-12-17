@@ -5,6 +5,7 @@ import { AppError } from '../../../shared/errors/AppError';
 import { recordAuditLog } from '../../../shared/middlewares/audit-log.interceptor';
 import { assertCanMutateScope } from '../../../shared/middlewares/role-guard.middleware';
 import {
+  formatTimestampPtBrSaoPaulo,
   INotificationService,
   notificationService as defaultNotificationService,
 } from '../../notificacoes/services/notification.service';
@@ -79,7 +80,7 @@ export async function createEvento(
       .notificarNovoEventoGlobal({
         eventoId: created.id,
         tituloEvento: created.titulo,
-        inicioEm: new Date(created.inicio_em).toLocaleDateString('pt-BR'),
+        inicioEm: formatTimestampPtBrSaoPaulo(created.inicio_em),
         presbiterioId: created.presbiterio_id,
         atorUsuarioId: req.user!.id,
       })
@@ -132,11 +133,35 @@ export async function updateEvento(
       .notificarNovoEventoGlobal({
         eventoId: updated.id,
         tituloEvento: updated.titulo,
-        inicioEm: new Date(updated.inicio_em).toLocaleDateString('pt-BR'),
+        inicioEm: formatTimestampPtBrSaoPaulo(updated.inicio_em),
         presbiterioId: updated.presbiterio_id,
         atorUsuarioId: req.user!.id,
       })
       .catch((err) => console.error('[EventoService] Erro push evento global:', err));
+  } else if (before.status === 'PUBLICADO') {
+    const mudouInicio =
+      new Date(before.inicio_em).getTime() !== new Date(updated.inicio_em).getTime();
+    const mudouLocal = (before.local_nome ?? '') !== (updated.local_nome ?? '');
+    const foiCancelado = updated.status === 'CANCELADO';
+
+    if (mudouInicio || mudouLocal || foiCancelado) {
+      const resumoAlteracao = foiCancelado
+        ? 'Evento cancelado.'
+        : 'Data/horário ou local alterado.';
+
+      void notifService
+        .notificarEventoAtualizado({
+          eventoId: updated.id,
+          tituloEvento: updated.titulo,
+          inicioEm: updated.inicio_em,
+          escopo: updated.escopo,
+          presbiterioId: updated.presbiterio_id ?? req.presbiterioId ?? null,
+          igrejaId: updated.igreja_id ?? null,
+          atorUsuarioId: req.user!.id,
+          resumoAlteracao,
+        })
+        .catch((err) => console.error('[EventoService] Erro push evento atualizado:', err));
+    }
   }
 
   return updated;

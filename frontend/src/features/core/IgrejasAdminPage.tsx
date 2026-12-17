@@ -268,7 +268,7 @@ export function IgrejasAdminPage() {
           <Building2 className="h-5 w-5 text-primary" />
           <div>
             <h2 className="text-lg font-semibold text-slate-900">Igrejas & Ministérios de Jovens</h2>
-            <p className="text-xs text-slate-500">Hierarquia: Igreja → Ministério de Jovens → Células</p>
+            <p className="text-xs text-slate-500">Hierarquia: Igreja → Ministério de Jovens → Grupos</p>
           </div>
         </div>
 

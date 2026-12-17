@@ -7,6 +7,7 @@ import {
   clearBiometriaLocal,
   getBiometriaLocal,
   isModoBiometriaDevFrontend,
+  saveBiometriaLocal,
 } from '../lib/webauthn';
 import {
   CelulaLideradaResumo,
@@ -30,7 +31,7 @@ interface AuthContextValue {
   setBiometriaHabilitadaState: (habilitada: boolean) => void;
   updatePresbiterioBrandingState: (branding: PresbiterioBranding) => void;
   login: (email_login: string, senha: string) => Promise<void>;
-  loginWithBiometria: (email_login: string) => Promise<void>;
+  loginWithBiometria: (email_login?: string) => Promise<void>;
   logout: () => Promise<void>;
   switchContext: (params: {
     modo: ContextModo;
@@ -121,12 +122,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const loginWithBiometria = useCallback(
-    async (email_login: string) => {
+    async (email_login?: string) => {
+      const emailLimpo = email_login?.trim() || undefined;
       const desafio = await apiFetch<BiometriaDesafioResponse>(
         '/auth/biometria/desafio',
         {
           method: 'POST',
-          body: JSON.stringify({ email: email_login, finalidade: 'autenticacao' }),
+          body: JSON.stringify({
+            ...(emailLimpo ? { email: emailLimpo } : {}),
+            finalidade: 'autenticacao',
+          }),
         },
         false
       );
@@ -134,16 +139,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const localBio = getBiometriaLocal();
       const usarModoDev = isModoBiometriaDevFrontend() && Boolean(localBio?.modo_dev);
 
+      const credencialIdParaSalvar =
+        desafio.credencial_permitida_id ?? localBio?.credencial_id ?? '';
+
       const payloadVerificar = usarModoDev
         ? {
             desafio_id: desafio.desafio_id,
-            email: email_login,
-            credencial_id: desafio.credencial_permitida_id ?? localBio?.credencial_id ?? '',
+            ...(emailLimpo ? { email: emailLimpo } : {}),
+            credencial_id: credencialIdParaSalvar,
             modo_dispositivo: true,
           }
         : {
             desafio_id: desafio.desafio_id,
-            email: email_login,
+            ...(emailLimpo ? { email: emailLimpo } : {}),
             ...(await assinarDesafioWebAuthn(desafio)),
           };
 
@@ -161,6 +169,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         },
         false
       );
+
+      if (data.usuario?.email_login && payloadVerificar.credencial_id) {
+        saveBiometriaLocal({
+          email: data.usuario.email_login,
+          credencial_id: payloadVerificar.credencial_id,
+          modo_dev: usarModoDev || undefined,
+        });
+      }
 
       setAuthHeadersState({ accessToken: data.access_token });
       setUsuario(data.usuario);

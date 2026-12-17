@@ -130,6 +130,24 @@ describe('T01 — LoginPage: mostrar/ocultar senha', () => {
     window.localStorage.removeItem('lighthouse_biometria_dispositivo');
   });
 
+  it('exibe botão de biometria mesmo sem e-mail digitado e sem localStorage (discoverable passkey)', async () => {
+    Object.defineProperty(window, 'PublicKeyCredential', { value: class {}, configurable: true });
+    Object.defineProperty(navigator, 'credentials', { value: {}, configurable: true });
+    window.localStorage.removeItem('lighthouse_biometria_dispositivo');
+
+    const loginWithBiometria = vi.fn().mockResolvedValueOnce(undefined);
+    mocks.auth = { login: vi.fn(), loginWithBiometria };
+
+    renderWithProviders(<LoginPage />);
+
+    const bioBtn = screen.getByRole('button', { name: /Entrar com Digital \/ Biometria/i });
+    fireEvent.click(bioBtn);
+
+    await waitFor(() => {
+      expect(loginWithBiometria).toHaveBeenCalledWith(undefined);
+    });
+  });
+
   it('BiometriaButton exibe status ativo e revoga biometria via DELETE /auth/biometria', async () => {
     const setBiometriaHabilitadaState = vi.fn();
     mocks.auth = {
@@ -198,7 +216,7 @@ describe('T10 — PessoaFormPage: Igreja bloqueada, Perfil de Acesso e Célula',
     fireEvent.click(screen.getByLabelText('Criar acesso ao sistema'));
     expect(perfilOptions()).toEqual(['Membro']);
 
-    expect(screen.getByRole('option', { name: 'Não possui célula/grupo' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: 'Não possui grupo' })).toBeTruthy();
     await waitFor(() => expect(screen.getByRole('option', { name: 'Célula Esperança' })).toBeTruthy());
   });
 
@@ -250,7 +268,7 @@ describe('T12 — TenantSwitcher: "Visão Presbitério" dinâmico', () => {
 });
 
 describe('T19 — Células em Visão Presbitério (UI)', () => {
-  it('CelulasListPage mantém link "Nova Célula" ativo em Visão Presbitério', async () => {
+  it('CelulasListPage mantém link "Novo Grupo" ativo em Visão Presbitério', async () => {
     mocks.auth = { contextoAtivo: contexto('ADMIN_GLOBAL', 'PRESBITERIO') };
     mocks.apiFetch.mockResolvedValue({
       data: [],
@@ -258,7 +276,7 @@ describe('T19 — Células em Visão Presbitério (UI)', () => {
     });
 
     renderWithProviders(<CelulasListPage />);
-    const link = screen.getByRole('link', { name: /Nova Célula/i });
+    const link = screen.getByRole('link', { name: /Novo Grupo/i });
     expect(link.getAttribute('href')).toBe('/celulas/nova');
     expect(screen.queryByText('Selecione uma igreja para criar')).toBeNull();
   });

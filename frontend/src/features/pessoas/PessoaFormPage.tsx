@@ -267,7 +267,7 @@ export function PessoaFormPage() {
       perfilAcesso === 'LIDER_CELULA' &&
       celulasLideradasIds.length === 0
     ) {
-      setError('Selecione ao menos uma célula/grupo para vincular à liderança.');
+      setError('Selecione ao menos um grupo para vincular à liderança.');
       return;
     }
     if (!isEdit && !form.lgpd_consent) {
@@ -302,7 +302,7 @@ export function PessoaFormPage() {
 
       {isSelfEdit && (
         <div className="rounded-xl bg-blue-50 border border-blue-200 p-3 text-xs text-blue-800">
-          Você está editando o seu próprio cadastro. Alterações de grupo/célula são gerenciadas pela liderança da igreja.
+          Você está editando o seu próprio cadastro. Alterações de grupo são gerenciadas pela liderança da igreja.
         </div>
       )}
 
@@ -387,20 +387,20 @@ export function PessoaFormPage() {
 
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">
-                Célula / Grupo (Opcional)
+                Grupo (Opcional)
               </label>
               <select
                 value={celulaSelection}
                 onChange={(e) => setCelulaSelection(e.target.value)}
                 className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm bg-white"
               >
-                <option value="">Selecione uma célula/grupo...</option>
+                <option value="">Selecione um grupo...</option>
                 {(celulasData?.data ?? []).map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.nome}
                   </option>
                 ))}
-                <option value="__SEM_CELULA__">Não possui célula/grupo</option>
+                <option value="__SEM_CELULA__">Não possui grupo</option>
               </select>
             </div>
 
@@ -762,15 +762,15 @@ export function PessoaFormPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold text-slate-900">
-                Liderança de Células / Grupos
+                Liderança de Grupos
               </h3>
               <p className="text-xs text-slate-500">
-                Visualize, adicione, transfira ou remova as células lideradas por esta pessoa.
+                Visualize, adicione, transfira ou remova os grupos liderados por esta pessoa.
               </p>
             </div>
             {celulasLideradasIds.length > 0 && (
               <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
-                {celulasLideradasIds.length} célula(s) liderada(s)
+                {celulasLideradasIds.length} grupo(s) liderado(s)
               </span>
             )}
           </div>
@@ -826,7 +826,7 @@ export function PessoaFormPage() {
             })}
           </div>
           {(celulasData?.data ?? []).length === 0 && (
-            <p className="text-xs text-slate-500">Nenhuma célula cadastrada nesta igreja.</p>
+            <p className="text-xs text-slate-500">Nenhum grupo cadastrado nesta igreja.</p>
           )}
         </div>
       )}

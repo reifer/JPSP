@@ -25,6 +25,7 @@ import {
   listEstudosController,
   listMatriculasController,
   listTurmasController,
+  marcarEstudoLidoController,
   updateAcompanhamentoController,
   updateEscolaController,
   updateEstudoController,
@@ -97,6 +98,11 @@ ensinoRouter.delete(
   ESTUDOS_WRITE_GUARD,
   validateDto({ params: uuidParamSchema }),
   asyncHandler(deleteEstudoController)
+);
+ensinoRouter.post(
+  '/estudos/:id/marcar-lido',
+  validateDto({ params: uuidParamSchema }),
+  asyncHandler(marcarEstudoLidoController)
 );
 
 // Escolas

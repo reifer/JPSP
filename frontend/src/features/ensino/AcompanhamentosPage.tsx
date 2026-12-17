@@ -159,7 +159,7 @@ export function AcompanhamentosPage() {
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4" onClick={() => setViewItem(null)}>
           <div className="w-full max-w-md rounded-2xl bg-white p-5 space-y-2 text-sm" onClick={(e) => e.stopPropagation()}>
             <h3 className="font-semibold text-slate-900 text-base">{viewItem.titulo}</h3>
-            <p><strong>Célula:</strong> {viewItem.celula_nome ?? 'Geral'}</p>
+            <p><strong>Grupo:</strong> {viewItem.celula_nome ?? 'Geral'}</p>
             <p><strong>Progresso:</strong> {viewItem.progresso_percentual}%</p>
             <p><strong>Status:</strong> {viewItem.status}</p>
             <div className="flex justify-end pt-2">

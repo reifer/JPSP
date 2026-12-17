@@ -1,7 +1,12 @@
 import { z } from 'zod';
 
+const optionalEmailSchema = z.preprocess(
+  (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+  z.string().trim().email('E-mail inválido.').optional()
+);
+
 export const biometriaDesafioSchema = z.object({
-  email: z.string().trim().email('E-mail inválido.').optional(),
+  email: optionalEmailSchema,
   finalidade: z.enum(['autenticacao', 'registro']).default('autenticacao'),
 });
 
@@ -19,7 +24,7 @@ export const biometriaRegistrarSchema = z.object({
 
 export const biometriaVerificarSchema = z.object({
   desafio_id: z.string().uuid('desafio_id inválido.'),
-  email: z.string().trim().email('E-mail inválido.'),
+  email: optionalEmailSchema,
   credencial_id: z.string().trim().min(4).max(200),
   authenticator_data: z.string().trim().optional(),
   client_data_json: z.string().trim().optional(),

@@ -52,11 +52,9 @@ export function CelulasListPage() {
     contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL' && contextoAtivo?.modo === 'PRESBITERIO';
   const canCreate =
     contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL' ||
-    contextoAtivo?.papel_codigo === 'ADMIN_LOCAL' ||
-    contextoAtivo?.papel_codigo === 'LIDER_CELULA';
-  const canArchive =
-    contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL' ||
     contextoAtivo?.papel_codigo === 'ADMIN_LOCAL';
+  const canEdit = canCreate || contextoAtivo?.papel_codigo === 'LIDER_CELULA';
+  const canArchive = canCreate;
 
   const archiveMut = useMutation({
     mutationFn: (id: string) => archiveCelula(id),
@@ -251,7 +249,7 @@ export function CelulasListPage() {
             to="/celulas/nova"
             className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-primary px-4 text-sm font-medium text-white"
           >
-            <Plus className="h-4 w-4" /> Nova Célula
+            <Plus className="h-4 w-4" /> Novo Grupo
           </Link>
         )}
       </div>
@@ -435,7 +433,7 @@ export function CelulasListPage() {
                       >
                         <Eye className="h-3.5 w-3.5" /> Visualizar
                       </Link>
-                      {canCreate && (
+                      {canEdit && (
                         <Link
                           to={`/celulas/${c.id}/editar`}
                           className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700"
@@ -495,8 +493,8 @@ export function CelulasListPage() {
 
       <ConfirmDeleteModal
         open={Boolean(deleteTarget)}
-        title="Arquivar célula"
-        description={`Deseja realmente arquivar a célula "${deleteTarget?.nome ?? ''}"?`}
+        title="Arquivar grupo"
+        description={`Deseja realmente arquivar o grupo "${deleteTarget?.nome ?? ''}"?`}
         confirmLabel="Arquivar"
         isLoading={archiveMut.isPending}
         onCancel={() => setDeleteTarget(null)}

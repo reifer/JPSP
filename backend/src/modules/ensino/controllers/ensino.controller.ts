@@ -61,6 +61,11 @@ export async function deleteEstudoController(req: Request, res: Response): Promi
   res.status(200).json(data);
 }
 
+export async function marcarEstudoLidoController(req: Request, res: Response): Promise<void> {
+  const data = await estudoService.marcarEstudoComoLido(req, String(req.params.id));
+  res.status(200).json({ data });
+}
+
 export async function listEscolasController(req: Request, res: Response): Promise<void> {
   const data = await escolaTurmaService.listEscolas(req);
   res.status(200).json({ data });

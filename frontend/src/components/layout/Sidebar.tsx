@@ -20,7 +20,7 @@ export function Sidebar() {
   const navItems = [
     { to: '/', label: 'Início', icon: Home, visible: true },
     { to: '/pessoas', label: 'Pessoas', icon: Users, visible: papel !== 'MEMBRO' },
-    { to: '/celulas', label: 'Células', icon: Network, visible: true },
+    { to: '/celulas', label: 'Grupos', icon: Network, visible: true },
     { to: '/agenda', label: 'Agenda', icon: Calendar, visible: true },
     { to: '/ensino', label: 'Ensino', icon: BookOpen, visible: true },
     { to: '/financeiro', label: 'Financeiro', icon: DollarSign, visible: hasFinanceiro },

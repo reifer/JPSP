@@ -39,6 +39,53 @@ export async function getMetricasReunioes(
   return reuniaoRepo.getMetricasReunioesByCelula(celulaId, query);
 }
 
+async function dispararNotificacaoRelatorioFinalizado(params: {
+  reuniaoId: string;
+  celulaId: string;
+  nomeCelula: string;
+  dataReuniao: string;
+  igrejaId: string;
+  notaGeral: number | null | undefined;
+  atorUsuarioId: string;
+  notifService: INotificationService;
+}): Promise<void> {
+  if (params.notaGeral === null || params.notaGeral === undefined) {
+    return;
+  }
+
+  const claimRes = await pool.query<{ id: string }>(
+    `UPDATE celula_reunioes
+     SET relatorio_notificado_em = NOW()
+     WHERE id = $1 AND relatorio_notificado_em IS NULL
+     RETURNING id`,
+    [params.reuniaoId]
+  );
+  if ((claimRes.rowCount ?? 0) === 0) {
+    return;
+  }
+
+  const presbRes = await pool.query<{ presbiterio_id: string }>(
+    `SELECT presbiterio_id FROM igrejas_locais WHERE id = $1 LIMIT 1`,
+    [params.igrejaId]
+  );
+  const presbiterioId = presbRes.rows[0]?.presbiterio_id;
+  if (presbiterioId) {
+    void params.notifService
+      .notificarRelatorioCelulaPreenchido({
+        reuniaoId: params.reuniaoId,
+        celulaId: params.celulaId,
+        nomeCelula: params.nomeCelula,
+        dataReuniao: params.dataReuniao,
+        igrejaId: params.igrejaId,
+        presbiterioId,
+        atorUsuarioId: params.atorUsuarioId,
+      })
+      .catch((err) => {
+        console.error('[CelulaReuniaoService] Erro ao disparar notificação:', err);
+      });
+  }
+}
+
 export async function criarReuniao(
   req: Request,
   celulaId: string,
@@ -73,26 +120,16 @@ export async function criarReuniao(
   });
 
   // Gatilho 3: Notifica ADMIN_LOCAL da igreja e ADMIN_GLOBAL (não bloqueante)
-  const presbRes = await pool.query<{ presbiterio_id: string }>(
-    `SELECT presbiterio_id FROM igrejas_locais WHERE id = $1 LIMIT 1`,
-    [celula.igreja_id]
-  );
-  const presbiterioId = presbRes.rows[0]?.presbiterio_id;
-  if (presbiterioId) {
-    void notifService
-      .notificarRelatorioCelulaPreenchido({
-        reuniaoId: reuniao.id,
-        celulaId,
-        nomeCelula: celula.nome,
-        dataReuniao: reuniao.data_reuniao,
-        igrejaId: celula.igreja_id,
-        presbiterioId,
-        atorUsuarioId: req.user!.id,
-      })
-      .catch((err) => {
-        console.error('[CelulaReuniaoService] Erro ao disparar notificação:', err);
-      });
-  }
+  await dispararNotificacaoRelatorioFinalizado({
+    reuniaoId: reuniao.id,
+    celulaId,
+    nomeCelula: celula.nome,
+    dataReuniao: reuniao.data_reuniao,
+    igrejaId: celula.igreja_id,
+    notaGeral: input.nota_geral,
+    atorUsuarioId: req.user!.id,
+    notifService,
+  });
 
   return reuniao;
 }
@@ -101,11 +138,12 @@ export async function atualizarReuniao(
   req: Request,
   celulaId: string,
   reuniaoId: string,
-  input: UpdateReuniaoCelulaInput
+  input: UpdateReuniaoCelulaInput,
+  notifService: INotificationService = defaultNotificationService
 ) {
   const celula = await assertCelulaAccess(req, celulaId);
-  return withTransaction(async (client) => {
-    const updated = await reuniaoRepo.updateReuniaoWithPresencas(
+  const updated = await withTransaction(async (client) => {
+    const row = await reuniaoRepo.updateReuniaoWithPresencas(
       client,
       reuniaoId,
       celulaId,
@@ -118,13 +156,32 @@ export async function atualizarReuniao(
         entidade: 'celula_reunioes',
         entidade_id: reuniaoId,
         acao: 'UPDATE',
-        dados_novos: updated,
+        dados_novos: row,
         ip_address: req.ip ?? null,
       },
       client
     );
-    return updated;
+    return row;
   });
+
+  if (updated) {
+    const dataReuniaoStr =
+      (updated.data_reuniao as unknown) instanceof Date
+        ? (updated.data_reuniao as unknown as Date).toISOString().slice(0, 10)
+        : String(updated.data_reuniao);
+    await dispararNotificacaoRelatorioFinalizado({
+      reuniaoId: updated.id,
+      celulaId,
+      nomeCelula: celula.nome,
+      dataReuniao: dataReuniaoStr,
+      igrejaId: celula.igreja_id,
+      notaGeral: updated.nota_geral,
+      atorUsuarioId: req.user!.id,
+      notifService,
+    });
+  }
+
+  return updated;
 }
 
 export async function criarVisitantePelaCelula(

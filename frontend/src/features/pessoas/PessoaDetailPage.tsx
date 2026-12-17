@@ -95,7 +95,7 @@ export function PessoaDetailPage() {
               onClick={() => setTransferCelulaOpen(true)}
               className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 text-sm font-medium text-slate-700"
             >
-              <ArrowRightLeft className="h-4 w-4" /> Transferir de Célula
+              <ArrowRightLeft className="h-4 w-4" /> Transferir de Grupo
             </button>
           )}
           {canHardDelete && (

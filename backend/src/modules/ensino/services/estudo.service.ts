@@ -59,11 +59,11 @@ export async function deleteCategoria(req: Request, id: string) {
 }
 
 export async function listEstudos(req: Request, query: EnsinoListQuery) {
-  return estudoRepo.listEstudos(req.tenantIgrejaId ?? null, query);
+  return estudoRepo.listEstudos(req.tenantIgrejaId ?? null, query, req.user?.id);
 }
 
 export async function getEstudoById(req: Request, id: string) {
-  const estudo = await estudoRepo.findEstudoById(id);
+  const estudo = await estudoRepo.findEstudoById(id, req.user?.id);
   if (!estudo) throw new AppError(404, 'Estudo não encontrado.', 'NOT_FOUND');
 
   const isGlobal = Boolean(req.activeRoles?.includes('ADMIN_GLOBAL'));
@@ -158,6 +158,7 @@ export async function createEstudo(
         escopo: created.escopo,
         presbiterioId,
         igrejaId: created.igreja_id,
+        celulaIds: input.grupo_ids,
         atorUsuarioId: req.user!.id,
       })
       .catch((err) => console.error('[EstudoService] Erro push novo estudo:', err));
@@ -219,4 +220,10 @@ export async function deleteEstudo(req: Request, id: string) {
   }
   await estudoRepo.softDeleteEstudo(id);
   return { deleted: true };
+}
+
+export async function marcarEstudoComoLido(req: Request, id: string) {
+  await getEstudoById(req, id);
+  const res = await estudoRepo.marcarEstudoComoLido(id, req.user!.id);
+  return { estudo_id: id, lido_pelo_usuario: true, lido_em: res.lido_em };
 }

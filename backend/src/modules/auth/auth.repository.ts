@@ -43,6 +43,34 @@ export async function findUsuarioByEmail(email: string): Promise<UsuarioAuthRow 
   return result.rows[0] ?? null;
 }
 
+export async function findUsuarioByCredencialBiometriaId(
+  credencialId: string
+): Promise<UsuarioAuthRow | null> {
+  const result = await pool.query<UsuarioAuthRow>(
+    `SELECT
+       u.id AS usuario_id,
+       u.pessoa_id,
+       u.email_login,
+       u.senha_hash,
+       u.ativo,
+       u.precisa_trocar_senha,
+       u.senha_redefinida_em::text,
+       u.biometria_habilitada,
+       u.credencial_biometria_id,
+       u.biometria_sign_count::int AS biometria_sign_count,
+       u.versao_token,
+       p.nome_completo,
+       p.foto_url
+     FROM usuarios u
+     INNER JOIN pessoas p ON p.id = u.pessoa_id
+     WHERE (u.credencial_biometria_id = $1 OR u.credencial_biometria_id LIKE $1 || '.%')
+       AND p.deleted_at IS NULL
+     LIMIT 1`,
+    [credencialId]
+  );
+  return result.rows[0] ?? null;
+}
+
 export async function findUsuarioById(usuarioId: string): Promise<UsuarioAuthRow | null> {
   const result = await pool.query<UsuarioAuthRow>(
     `SELECT

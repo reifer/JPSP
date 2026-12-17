@@ -23,6 +23,7 @@ export interface EstudoItem {
   grupos?: Array<{ id: string; nome: string }>;
   conteudo_html: string | null;
   anexo_url: string | null;
+  lido_pelo_usuario?: boolean;
   created_at: string;
 }
 
@@ -111,6 +112,13 @@ export function listEstudos(
 
 export function createEstudo(body: Record<string, unknown>) {
   return apiFetch('/ensino/estudos', { method: 'POST', body: JSON.stringify(body) });
+}
+
+export function marcarEstudoLido(id: string) {
+  return apiFetch<{ data: { estudo_id: string; lido_pelo_usuario: boolean; lido_em: string } }>(
+    `/ensino/estudos/${id}/marcar-lido`,
+    { method: 'POST' }
+  );
 }
 
 export function updateEstudo(id: string, body: Record<string, unknown>) {

@@ -69,9 +69,9 @@ export function TransferirCelulaModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div>
-          <h3 className="text-base font-semibold text-slate-900">Transferir de Célula</h3>
+          <h3 className="text-base font-semibold text-slate-900">Transferir de Grupo</h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Selecione a nova célula dentro da mesma igreja para <strong>{pessoaNome}</strong>.
+            Selecione o novo grupo dentro da mesma igreja para <strong>{pessoaNome}</strong>.
           </p>
         </div>
 
@@ -83,7 +83,7 @@ export function TransferirCelulaModal({
 
         <div className="space-y-3">
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Célula de Destino *</label>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Grupo de Destino *</label>
             <select
               value={celulaDestinoId}
               onChange={(e) => setCelulaDestinoId(e.target.value)}
@@ -91,7 +91,7 @@ export function TransferirCelulaModal({
               className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm bg-white"
             >
               <option value="">
-                {isLoading ? 'Carregando células...' : 'Selecione a célula destino...'}
+                {isLoading ? 'Carregando grupos...' : 'Selecione o grupo destino...'}
               </option>
               {celulasDisponiveis.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -102,7 +102,7 @@ export function TransferirCelulaModal({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Função na Célula</label>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Função no Grupo</label>
             <select
               value={funcao}
               onChange={(e) => setFuncao(e.target.value as typeof funcao)}

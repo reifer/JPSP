@@ -336,7 +336,7 @@ export function PessoaFormPage() {
               </button>
             )}
           </div>
-          <p className="text-xs text-slate-500">JPEG, PNG ou WebP até 2 MB.</p>
+          <p className="text-xs text-slate-500">JPEG, PNG ou WebP até 3 MB.</p>
         </div>
       </div>
 

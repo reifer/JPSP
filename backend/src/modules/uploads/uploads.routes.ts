@@ -11,7 +11,11 @@ export function getUploadsRootDir(): string {
   return path.resolve(__dirname, '../../../uploads');
 }
 
-const MAX_FILE_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB
+const MAX_FILE_SIZE_MB_BY_CATEGORIA: Record<'avatars' | 'logos' | 'grupos', number> = {
+  avatars: 3,
+  logos: 3,
+  grupos: 5,
+};
 
 const uploadImageSchema = z.object({
   dataUrl: z.string().min(20),
@@ -72,8 +76,11 @@ export function saveBase64Image(
   const base64Data = match[2]!;
   const buffer = Buffer.from(base64Data, 'base64');
 
-  if (buffer.byteLength === 0 || buffer.byteLength > MAX_FILE_SIZE_BYTES) {
-    throw new AppError(400, 'A imagem deve ter no máximo 2 MB.', 'FILE_TOO_LARGE');
+  const maxMb = MAX_FILE_SIZE_MB_BY_CATEGORIA[categoria];
+  const maxBytes = maxMb * 1024 * 1024;
+
+  if (buffer.byteLength === 0 || buffer.byteLength > maxBytes) {
+    throw new AppError(400, `A imagem deve ter no máximo ${maxMb} MB.`, 'FILE_TOO_LARGE');
   }
 
   let actualMime: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/svg+xml' | null = null;
@@ -115,7 +122,7 @@ export function saveBase64Image(
 }
 
 export const uploadsRouter = Router();
-uploadsRouter.use(express.json({ limit: '4mb' }));
+uploadsRouter.use(express.json({ limit: '8mb' }));
 uploadsRouter.use(authMiddleware);
 
 uploadsRouter.post('/imagem', validateDto({ body: uploadImageSchema }), (req, res) => {

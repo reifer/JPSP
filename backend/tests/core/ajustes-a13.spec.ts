@@ -310,7 +310,7 @@ describe('Fase A13 — Testes Automatizados e Validação Final (T26–T30)', ()
     expect(transferCross.body.error).toBe('CROSS_TENANT_FORBIDDEN');
   });
 
-  it('T28 — POST /api/v1/uploads/imagem valida auth, magic bytes, limite 2MB e serve /uploads com CORP cross-origin', async () => {
+  it('T28 — POST /api/v1/uploads/imagem valida auth, magic bytes, limites (3MB avatars / 5MB grupos) e serve /uploads com CORP cross-origin', async () => {
     const unauth = await request(app)
       .post('/api/v1/uploads/imagem')
       .send({ dataUrl: `data:image/png;base64,${VALID_PNG_1X1_BASE64}` });
@@ -327,7 +327,7 @@ describe('Fase A13 — Testes Automatizados e Validação Final (T26–T30)', ()
 
     const oversizedBuffer = Buffer.concat([
       Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-      Buffer.alloc(2 * 1024 * 1024 + 10),
+      Buffer.alloc(3 * 1024 * 1024 + 10),
     ]);
     const tooLarge = await request(app)
       .post('/api/v1/uploads/imagem')
@@ -335,6 +335,34 @@ describe('Fase A13 — Testes Automatizados e Validação Final (T26–T30)', ()
       .send({ dataUrl: `data:image/png;base64,${oversizedBuffer.toString('base64')}` });
     expect(tooLarge.status).toBe(400);
     expect(tooLarge.body.error).toBe('FILE_TOO_LARGE');
+
+    const validGrupo35Mb = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      Buffer.alloc(Math.floor(3.5 * 1024 * 1024)),
+    ]);
+    const validGrupoRes = await request(app)
+      .post('/api/v1/uploads/imagem')
+      .set('Authorization', `Bearer ${adminLocal1Token}`)
+      .send({
+        dataUrl: `data:image/png;base64,${validGrupo35Mb.toString('base64')}`,
+        categoria: 'grupos',
+      });
+    expect(validGrupoRes.status).toBe(201);
+    uploadedFiles.push(validGrupoRes.body.data.url as string);
+
+    const oversizedGrupoBuffer = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      Buffer.alloc(5 * 1024 * 1024 + 10),
+    ]);
+    const tooLargeGrupo = await request(app)
+      .post('/api/v1/uploads/imagem')
+      .set('Authorization', `Bearer ${adminLocal1Token}`)
+      .send({
+        dataUrl: `data:image/png;base64,${oversizedGrupoBuffer.toString('base64')}`,
+        categoria: 'grupos',
+      });
+    expect(tooLargeGrupo.status).toBe(400);
+    expect(tooLargeGrupo.body.error).toBe('FILE_TOO_LARGE');
 
     const validRes = await request(app)
       .post('/api/v1/uploads/imagem')

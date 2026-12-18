@@ -1,6 +1,8 @@
 import { ContextModo } from '../types/auth';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3001/api/v1';
+export const API_BASE_URL =
+  import.meta.env.VITE_API_URL ||
+  (import.meta.env.PROD ? '/api/v1' : 'http://localhost:3001/api/v1');
 
 let accessTokenMemory: string | null = null;
 let contextModoMemory: ContextModo = 'LOCAL';

@@ -118,12 +118,17 @@ jobs:
           mkdir -p .ci-artifacts
           tar -czf .ci-artifacts/backend-dist.tar.gz -C backend dist
           tar -czf .ci-artifacts/frontend-dist.tar.gz -C frontend dist
+          ls -lh .ci-artifacts/
+          test -s .ci-artifacts/backend-dist.tar.gz
+          test -s .ci-artifacts/frontend-dist.tar.gz
 
       - name: Publicar artefatos para o deploy
         uses: actions/upload-artifact@v4
         with:
           name: hom-dist-artifacts
           path: .ci-artifacts/*.tar.gz
+          include-hidden-files: true
+          if-no-files-found: error
           retention-days: 1
 
   deploy:
@@ -140,6 +145,12 @@ jobs:
         with:
           name: hom-dist-artifacts
           path: .ci-artifacts
+
+      - name: Validar artefatos baixados
+        run: |
+          ls -lh .ci-artifacts/
+          test -s .ci-artifacts/backend-dist.tar.gz
+          test -s .ci-artifacts/frontend-dist.tar.gz
 
       - name: Validar secrets SSH obrigatórios
         shell: bash

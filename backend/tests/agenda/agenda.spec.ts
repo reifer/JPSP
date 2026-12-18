@@ -203,4 +203,44 @@ describe('Módulo Agenda & Eventos (Híbrido, RRULE, Vagas, Clonagem, Check-in S
     expect(icsRes.status).toBe(200);
     expect(icsRes.text).toContain('BEGIN:VCALENDAR');
   });
+
+  it('deve criar atividade pontual com descricao e rrule ausente ou vazio, e rejeitar rrule inválido', async () => {
+    const resSemRrule = await request(app)
+      .post('/api/v1/agenda/atividades')
+      .set('Authorization', `Bearer ${adminAToken}`)
+      .send({
+        titulo: 'Culto de Encerramento',
+        inicio_em: '2026-12-20T19:00:00.000Z',
+        fim_em: '2026-12-20T21:00:00.000Z',
+        descricao: 'Ultimo culto do GAAJ do ano.',
+      });
+    expect(resSemRrule.status).toBe(201);
+    expect(resSemRrule.body.data.descricao).toBe('Ultimo culto do GAAJ do ano.');
+    expect(resSemRrule.body.data.rrule).toBeNull();
+
+    const resRruleVazio = await request(app)
+      .post('/api/v1/agenda/atividades')
+      .set('Authorization', `Bearer ${adminAToken}`)
+      .send({
+        titulo: 'Reunião Pontual',
+        inicio_em: '2026-12-21T19:00:00.000Z',
+        fim_em: '2026-12-21T20:00:00.000Z',
+        descricao: 'Reunião sem recorrência',
+        rrule: '',
+      });
+    expect(resRruleVazio.status).toBe(201);
+    expect(resRruleVazio.body.data.rrule).toBeNull();
+
+    const resRruleInvalido = await request(app)
+      .post('/api/v1/agenda/atividades')
+      .set('Authorization', `Bearer ${adminAToken}`)
+      .send({
+        titulo: 'Atividade Inválida',
+        inicio_em: '2026-12-22T19:00:00.000Z',
+        fim_em: '2026-12-22T20:00:00.000Z',
+        rrule: 'Ultimo culto do GAAJ do ano.',
+      });
+    expect(resRruleInvalido.status).toBe(400);
+    expect(JSON.stringify(resRruleInvalido.body)).toContain('INVALID_RRULE');
+  });
 });

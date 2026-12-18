@@ -47,7 +47,19 @@ registerRoute(
 );
 
 registerRoute(
-  ({ url }) => /^\/api\/v1\/(dashboard|agenda)\/.*$/.test(url.pathname),
+  ({ url }) => /^\/api\/v1\/agenda(\/.*)?$/.test(url.pathname),
+  new NetworkFirst({
+    cacheName: 'jpsp-agenda-cache',
+    networkTimeoutSeconds: 4,
+    plugins: [
+      new CacheableResponsePlugin({ statuses: [0, 200] }),
+      new ExpirationPlugin({ maxEntries: 40, maxAgeSeconds: 60 * 60 * 24 }),
+    ],
+  })
+);
+
+registerRoute(
+  ({ url }) => /^\/api\/v1\/dashboard\/.*$/.test(url.pathname),
   new StaleWhileRevalidate({
     cacheName: 'jpsp-analytics-agenda-cache',
     plugins: [

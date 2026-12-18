@@ -1,4 +1,4 @@
-import { ChangeEvent, FormEvent, useEffect, useState } from 'react';
+import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Camera, Save, Trash2 } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -74,13 +74,23 @@ export function PessoaFormPage() {
   });
   const [notesTab, setNotesTab] = useState<'public' | 'private'>('public');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [photoStatusMsg, setPhotoStatusMsg] = useState<string | null>(null);
   const [cropFile, setCropFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const initializedIdRef = useRef<string | null>(null);
+  const errorRef = useRef<HTMLParagraphElement | null>(null);
+
+  useEffect(() => {
+    if (error) {
+      errorRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    }
+  }, [error]);
 
   const { data: pessoaData } = useQuery({
     queryKey: ['pessoas', 'detail', id],
     queryFn: () => getPessoa(id!),
     enabled: isEdit,
+    refetchOnWindowFocus: false,
   });
 
   const { data: igrejasData } = useQuery({
@@ -115,8 +125,10 @@ export function PessoaFormPage() {
     isGlobalAdmin || contextoAtivo?.papel_codigo === 'ADMIN_LOCAL' || isLiderCelula;
 
   useEffect(() => {
-    if (pessoaData?.data) {
-      const p = pessoaData.data;
+    if (!pessoaData?.data) return;
+    if (initializedIdRef.current === pessoaData.data.id) return;
+    initializedIdRef.current = pessoaData.data.id;
+    const p = pessoaData.data;
       setSelectedCategoriaIds(p.categoria_ids ?? []);
       setCelulasLideradasIds(p.celulas_lideradas_ids ?? []);
       setPerfilAcesso(p.perfilAcesso ?? p.perfil_acesso ?? 'MEMBRO');
@@ -149,7 +161,6 @@ export function PessoaFormPage() {
         anotacoes_privadas: p.anotacoes_privadas ?? '',
         lgpd_consent: true,
       });
-    }
   }, [pessoaData]);
 
   async function handleCepBlur() {
@@ -247,12 +258,24 @@ export function PessoaFormPage() {
   async function handleCroppedPhotoUpload(croppedFile: File) {
     setCropFile(null);
     setError(null);
+    setPhotoStatusMsg(null);
     setUploadingPhoto(true);
     try {
       const res = await uploadImagem(croppedFile, 'avatars');
       setForm((prev) => ({ ...prev, foto_url: res.data.url }));
+      if (isEdit && id) {
+        await updatePessoa(id, { foto_url: res.data.url });
+        await queryClient.invalidateQueries({ queryKey: ['pessoas'] });
+        if (id === usuario?.pessoa_id) {
+          await refreshSession();
+        }
+        setPhotoStatusMsg('Foto atualizada com sucesso.');
+      } else {
+        setPhotoStatusMsg('Foto carregada. Clique em Salvar para concluir o cadastro.');
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao enviar foto.');
+      setPhotoStatusMsg(null);
     } finally {
       setUploadingPhoto(false);
     }
@@ -348,8 +371,13 @@ export function PessoaFormPage() {
             )}
           </div>
           <p className="text-xs text-slate-500">JPEG, PNG ou WebP até 3 MB.</p>
+          {photoStatusMsg && (
+            <p role="status" className="text-xs text-emerald-700 font-medium">
+              {photoStatusMsg}
+            </p>
+          )}
           {error && (
-            <p role="alert" className="text-xs text-red-700">
+            <p ref={errorRef} role="alert" className="text-xs text-red-700">
               {error}
             </p>
           )}
@@ -864,7 +892,12 @@ export function PessoaFormPage() {
       )}
 
       {/* Sticky footer mobile-first */}
-      <div className="fixed bottom-16 md:bottom-0 left-0 right-0 z-20 bg-white border-t border-slate-200 px-4 py-3 flex items-center justify-end gap-3">
+      <div className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] md:bottom-0 left-0 right-0 z-30 bg-white border-t border-slate-200 px-4 py-3 flex flex-wrap items-center justify-end gap-3">
+        {error && (
+          <p role="alert" className="w-full md:w-auto md:mr-auto text-xs text-red-700 font-medium">
+            {error}
+          </p>
+        )}
         <button
           type="button"
           onClick={() => navigate('/pessoas')}
@@ -874,10 +907,11 @@ export function PessoaFormPage() {
         </button>
         <button
           type="submit"
-          disabled={saveMut.isPending}
-          className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-primary px-5 text-sm font-medium text-white"
+          disabled={saveMut.isPending || uploadingPhoto}
+          className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-primary px-5 text-sm font-medium text-white disabled:opacity-60"
         >
-          <Save className="h-4 w-4" /> {saveMut.isPending ? 'Salvando...' : 'Salvar'}
+          <Save className="h-4 w-4" />{' '}
+          {uploadingPhoto ? 'Enviando foto...' : saveMut.isPending ? 'Salvando...' : 'Salvar'}
         </button>
       </div>
       <ImageCropModal

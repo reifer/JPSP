@@ -102,55 +102,77 @@ async function seedCore(): Promise<void> {
     }
 
     // 2. Usuário ADMIN_GLOBAL (1:1 pessoa + usuario + usuario_papeis, igreja_id = NULL)
-    const adminEmail = env.SEED_ADMIN_EMAIL;
+    const adminEmail = env.SEED_ADMIN_EMAIL.trim().toLowerCase();
     let usuarioId: string;
 
     const existingUser = await client.query<{ id: string }>(
-      `SELECT id FROM usuarios WHERE LOWER(email_login) = LOWER($1) LIMIT 1`,
+      `SELECT id FROM usuarios WHERE LOWER(TRIM(email_login)) = LOWER(TRIM($1)) LIMIT 1`,
       [adminEmail]
     );
 
     if (existingUser.rows[0]) {
       usuarioId = existingUser.rows[0].id;
     } else {
-      const nomeAdmin = 'Administrador do Presbitério';
-      const pessoaRes = await client.query<{ id: string }>(
-        `INSERT INTO pessoas (igreja_id, nome_completo, email, genero, status, lgpd_consent)
-         VALUES (NULL, $1, $2, 'NAO_INFORMADO', 'ATIVO', TRUE)
-         RETURNING id`,
-        [nomeAdmin, adminEmail]
-      );
-      const pessoaId = pessoaRes.rows[0]!.id;
+      const legacyUser =
+        adminEmail === 'gaaj.iprsm@gmail.com'
+          ? await client.query<{ id: string; pessoa_id: string | null }>(
+              `SELECT id, pessoa_id FROM usuarios WHERE LOWER(TRIM(email_login)) = 'gaaj@iprsm.com.br' LIMIT 1`
+            )
+          : { rows: [] as Array<{ id: string; pessoa_id: string | null }> };
 
-      if (env.NODE_ENV === 'test') {
-        const senhaHash = await bcrypt.hash('TestSeed@2026!', 10);
-        const userRes = await client.query<{ id: string }>(
-          `INSERT INTO usuarios (pessoa_id, email_login, senha_hash, ativo, precisa_trocar_senha)
-           VALUES ($1, $2, $3, TRUE, FALSE)
-           RETURNING id`,
-          [pessoaId, adminEmail, senhaHash]
+      if (legacyUser.rows[0]) {
+        usuarioId = legacyUser.rows[0].id;
+        await client.query(
+          `UPDATE usuarios SET email_login = $1, updated_at = NOW() WHERE id = $2`,
+          [adminEmail, usuarioId]
         );
-        usuarioId = userRes.rows[0]!.id;
+        if (legacyUser.rows[0].pessoa_id) {
+          await client.query(
+            `UPDATE pessoas SET email = $1, updated_at = NOW()
+             WHERE id = $2 AND LOWER(TRIM(COALESCE(email, ''))) = 'gaaj@iprsm.com.br'`,
+            [adminEmail, legacyUser.rows[0].pessoa_id]
+          );
+        }
       } else {
-        const tempPassword = generateSecureTempPassword(16);
-        const senhaHash = await bcrypt.hash(tempPassword, 10);
-        const userRes = await client.query<{ id: string }>(
-          `INSERT INTO usuarios (pessoa_id, email_login, senha_hash, ativo, precisa_trocar_senha, senha_redefinida_em)
-           VALUES ($1, $2, $3, TRUE, TRUE, NOW())
+        const nomeAdmin = 'Administrador do Presbitério';
+        const pessoaRes = await client.query<{ id: string }>(
+          `INSERT INTO pessoas (igreja_id, nome_completo, email, genero, status, lgpd_consent)
+           VALUES (NULL, $1, $2, 'NAO_INFORMADO', 'ATIVO', TRUE)
            RETURNING id`,
-          [pessoaId, adminEmail, senhaHash]
+          [nomeAdmin, adminEmail]
         );
-        usuarioId = userRes.rows[0]!.id;
+        const pessoaId = pessoaRes.rows[0]!.id;
 
-        const sendResult = await resendEmailService.sendTemporaryPasswordEmail({
-          to: adminEmail,
-          nomeCompleto: nomeAdmin,
-          senhaProvisoria: tempPassword,
-        });
-        console.info('[seed_core] E-mail com senha temporária enviado via Resend:', {
-          email: adminEmail,
-          messageId: sendResult.id ?? null,
-        });
+        if (env.NODE_ENV === 'test') {
+          const senhaHash = await bcrypt.hash('TestSeed@2026!', 10);
+          const userRes = await client.query<{ id: string }>(
+            `INSERT INTO usuarios (pessoa_id, email_login, senha_hash, ativo, precisa_trocar_senha)
+             VALUES ($1, $2, $3, TRUE, FALSE)
+             RETURNING id`,
+            [pessoaId, adminEmail, senhaHash]
+          );
+          usuarioId = userRes.rows[0]!.id;
+        } else {
+          const tempPassword = generateSecureTempPassword(16);
+          const senhaHash = await bcrypt.hash(tempPassword, 10);
+          const userRes = await client.query<{ id: string }>(
+            `INSERT INTO usuarios (pessoa_id, email_login, senha_hash, ativo, precisa_trocar_senha, senha_redefinida_em)
+             VALUES ($1, $2, $3, TRUE, TRUE, NOW())
+             RETURNING id`,
+            [pessoaId, adminEmail, senhaHash]
+          );
+          usuarioId = userRes.rows[0]!.id;
+
+          const sendResult = await resendEmailService.sendTemporaryPasswordEmail({
+            to: adminEmail,
+            nomeCompleto: nomeAdmin,
+            senhaProvisoria: tempPassword,
+          });
+          console.info('[seed_core] E-mail com senha temporária enviado via Resend:', {
+            email: adminEmail,
+            messageId: sendResult.id ?? null,
+          });
+        }
       }
     }
 

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarPlus, Copy, Eye, Globe, Lock, Pencil, Trash2 } from 'lucide-react';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { useAuth } from '../../contexts/AuthContext';
+import { API_BASE_URL } from '../../lib/api-client';
 import {
   CalendarioItem,
   createAgendaCategoria,
@@ -118,7 +119,11 @@ export function CalendarioPage() {
   });
 
   const slug = contextoAtivo?.igreja_slug ?? 'igreja-01';
-  const icsUrl = `${import.meta.env.VITE_API_URL ?? 'http://localhost:3001/api/v1'}/public/${slug}/agenda.ics`;
+  const resolvedApiBase =
+    API_BASE_URL.startsWith('/') && typeof window !== 'undefined'
+      ? `${window.location.origin}${API_BASE_URL}`
+      : API_BASE_URL;
+  const icsUrl = `${resolvedApiBase}/public/${slug}/agenda.ics`;
 
   function handleCopyIcs() {
     void navigator.clipboard.writeText(icsUrl);

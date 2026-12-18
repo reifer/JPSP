@@ -3,13 +3,19 @@ name: Deploy HOM (lighthouse-v1)
 # ==============================================================================
 # Workflow autocontido de CI/CD para o ambiente HOM (VM lighthouse-v1)
 #
-# Premissas da VM atual (lighthouse-v1):
-# - Caminho da aplicacao: /var/www/lighthouse
+# Arquitetura (VM com 964 MiB de RAM — compilacao pesada apenas no CI):
+# - Job `build`: instala dependencias, roda typecheck, testes e compila
+#   backend/dist e frontend/dist no runner do GitHub Actions, publicando os
+#   artefatos compilados.
+# - Job `deploy`: baixa os artefatos, transfere via SCP e faz deploy leve em
+#   /var/www/jpsp (sem rodar `tsc` ou `vite build` na VM).
+#
+# Premissas da VM atual (lighthouse-v1 — 34.26.225.73):
+# - Caminho da aplicacao: /var/www/jpsp
 # - Dominio principal: https://light.iprsm.com.br (login: /login)
-# - Banco PostgreSQL: localhost:5432/lighthouse_hom
-# - Processo PM2: lighthouse-backend
-# - Nginx/Certbot: ja configurados (lighthouse / lighthouse-app)
-# - Arquivo /var/www/lighthouse/.env: NUNCA sobrescrever no deploy
+# - Banco PostgreSQL Docker: container `lighthouse_db` (banco `lighthouse_hom`)
+# - Processo PM2: `lighthouse-backend` (/var/www/jpsp/backend/dist/server.js)
+# - Arquivo /var/www/jpsp/.env: NUNCA sobrescrever no deploy
 #   (preserva STEALTH_GATE_ENABLED, VITE_STEALTH_GATE_ENABLED, CORS_ORIGIN/CORS_ORIGEM,
 #    WEBAUTHN_RP_ID, WEBAUTHN_ORIGEM, credenciais de banco e chaves VAPID).
 #
@@ -31,8 +37,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  validate:
-    name: Validar PR / Build (Typecheck, Testes e Compilação)
+  build:
+    name: Build e Validação (CI)
     runs-on: ubuntu-latest
 
     services:
@@ -78,7 +84,7 @@ jobs:
           cache: npm
 
       - name: Instalar dependências no runner CI
-        run: npm ci
+        run: npm ci --include=dev --no-audit --no-fund
 
       - name: Typecheck (Backend e Frontend)
         run: npm run typecheck
@@ -101,16 +107,39 @@ jobs:
       - name: Build do Frontend (PWA + SW)
         run: npm run build:frontend
 
-  deploy-hom:
+      - name: Validar artefatos compilados
+        run: |
+          test -f backend/dist/server.js
+          test -f frontend/dist/sw.js
+
+      - name: Empacotar backend/dist e frontend/dist
+        run: |
+          mkdir -p .ci-artifacts
+          tar -czf .ci-artifacts/backend-dist.tar.gz -C backend dist
+          tar -czf .ci-artifacts/frontend-dist.tar.gz -C frontend dist
+
+      - name: Publicar artefatos para o deploy
+        uses: actions/upload-artifact@v4
+        with:
+          name: hom-dist-artifacts
+          path: .ci-artifacts/*.tar.gz
+          retention-days: 1
+
+  deploy:
     name: Deploy na VM HOM (lighthouse-v1)
-    needs: validate
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: build
     runs-on: ubuntu-latest
     environment:
       name: homologacao
       url: https://light.iprsm.com.br
 
     steps:
+      - name: Baixar artefatos compilados
+        uses: actions/download-artifact@v4
+        with:
+          name: hom-dist-artifacts
+          path: .ci-artifacts
+
       - name: Validar secrets SSH obrigatórios
         shell: bash
         env:
@@ -138,18 +167,27 @@ jobs:
           printf '%s\n' "$HOM_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 644 ~/.ssh/known_hosts
 
-      - name: Executar deploy em /var/www/lighthouse
+      - name: Enviar artefatos compilados para a VM
         env:
           HOM_HOST: ${{ secrets.HOM_HOST }}
           HOM_USERNAME: ${{ secrets.HOM_USERNAME }}
-          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+        run: |
+          scp -i ~/.ssh/hom_deploy_key -o StrictHostKeyChecking=yes \
+            .ci-artifacts/backend-dist.tar.gz \
+            .ci-artifacts/frontend-dist.tar.gz \
+            "${HOM_USERNAME}@${HOM_HOST}:/tmp/"
+
+      - name: Executar deploy leve em /var/www/jpsp
+        env:
+          HOM_HOST: ${{ secrets.HOM_HOST }}
+          HOM_USERNAME: ${{ secrets.HOM_USERNAME }}
         run: |
           ssh -i ~/.ssh/hom_deploy_key -o StrictHostKeyChecking=yes \
             "${HOM_USERNAME}@${HOM_HOST}" \
-            "VITE_GOOGLE_CLIENT_ID='${VITE_GOOGLE_CLIENT_ID}' bash -s" <<'EOF'
+            'bash -s' <<'EOF'
           set -euo pipefail
 
-          APP_DIR="/var/www/lighthouse"
+          APP_DIR="/var/www/jpsp"
           cd "$APP_DIR"
 
           if [ ! -f "$APP_DIR/.env" ]; then
@@ -157,14 +195,39 @@ jobs:
             exit 1
           fi
 
-          echo "==> Atualizando branch hom (preservando .env existente)..."
+          echo "==> Garantindo container PostgreSQL lighthouse_db ativo..."
+          if command -v docker >/dev/null 2>&1; then
+            docker start lighthouse_db >/dev/null 2>&1 || true
+          fi
+
+          echo "==> Atualizando branch hom (preservando .env e node_modules)..."
           git fetch origin hom
           git checkout hom
           git reset --hard origin/hom
 
-          echo "==> Instalando dependências por workspace (sem npm ci na raiz)..."
-          npm --prefix backend install --prefer-offline --no-audit --no-fund
-          npm --prefix frontend install --prefer-offline --no-audit --no-fund
+          echo "==> Verificando lockfile para reinstalação condicional de node_modules..."
+          LOCK_HASH="$(sha256sum package-lock.json | awk '{print $1}')"
+          PREV_HASH="$(cat .deploy-lock.sha256 2>/dev/null || true)"
+          if [ ! -d "$APP_DIR/node_modules" ] || [ "$LOCK_HASH" != "$PREV_HASH" ]; then
+            echo "==> Lockfile alterado ou node_modules ausente: instalando dependências..."
+            NODE_OPTIONS="--max-old-space-size=512" npm ci --include=dev --no-audit --no-fund
+            printf '%s\n' "$LOCK_HASH" > .deploy-lock.sha256
+          else
+            echo "==> package-lock.json inalterado: preservando node_modules existente."
+          fi
+
+          echo "==> Extraindo artefatos pré-compilados (backend/dist e frontend/dist)..."
+          rm -rf "$APP_DIR/backend/dist" "$APP_DIR/frontend/dist"
+          tar -xzf /tmp/backend-dist.tar.gz -C "$APP_DIR/backend"
+          tar -xzf /tmp/frontend-dist.tar.gz -C "$APP_DIR/frontend"
+          rm -f /tmp/backend-dist.tar.gz /tmp/frontend-dist.tar.gz
+
+          test -f "$APP_DIR/backend/dist/server.js"
+          test -f "$APP_DIR/frontend/dist/sw.js"
+
+          echo "==> Ajustando permissões de leitura em frontend/dist para o Nginx..."
+          chmod o+x "$APP_DIR" "$APP_DIR/frontend"
+          chmod -R o+rX "$APP_DIR/frontend/dist"
 
           echo "==> Aguardando PostgreSQL (lighthouse_hom) ficar disponível..."
           DB_READY=0
@@ -197,66 +260,18 @@ jobs:
             exit 1
           fi
 
-          echo "==> Aplicando migrações no banco lighthouse_hom (bootstrap seguro)..."
-          if npm --prefix backend run | grep -q "db:migrar"; then
-            npm --prefix backend run db:migrar
-          else
-            npm --prefix backend run db:migrate
-          fi
-
-          echo "==> Verificando se o seed inicial é necessário (banco vazio)..."
-          USUARIOS_COUNT="$(
-            NODE_PATH="$APP_DIR/backend/node_modules:$APP_DIR/node_modules" node -e "
-              const dotenv = require('dotenv');
-              dotenv.config({ path: '$APP_DIR/.env' });
-              const { Pool } = require('pg');
-              const pool = new Pool(
-                process.env.DATABASE_URL
-                  ? { connectionString: process.env.DATABASE_URL }
-                  : {
-                      host: process.env.DB_HOST || 'localhost',
-                      port: Number(process.env.DB_PORT || 5432),
-                      user: process.env.DB_USER,
-                      password: process.env.DB_PASSWORD,
-                      database: process.env.DB_NAME,
-                    }
-              );
-              pool.query('SELECT COUNT(*)::int AS total FROM usuarios')
-                .then((r) => { console.log(r.rows[0].total); })
-                .catch((err) => { console.error(err.message); process.exitCode = 1; })
-                .finally(() => pool.end());
-            "
-          )"
-          if [ "${USUARIOS_COUNT:-0}" -eq 0 ]; then
-            echo "==> Banco sem usuários: executando seed_core inicial..."
-            npm --prefix backend run db:seed
-          else
-            echo "==> Banco já populado (${USUARIOS_COUNT} usuário(s)): seed inicial ignorado."
-          fi
-
-          echo "==> Compilando backend e frontend..."
-          npm --prefix backend run build
-          VITE_GOOGLE_CLIENT_ID="${VITE_GOOGLE_CLIENT_ID:-}" npm --prefix frontend run build
-
-          if [ ! -f "$APP_DIR/frontend/dist/sw.js" ]; then
-            echo "ERRO: frontend/dist/sw.js não foi gerado após o build."
-            exit 1
-          fi
-
-          echo "==> Ajustando permissões de leitura em frontend/dist para o Nginx..."
-          chmod o+x "$APP_DIR" "$APP_DIR/frontend"
-          chmod -R o+rX "$APP_DIR/frontend/dist"
+          echo "==> Aplicando migrações pendentes (sem seed destrutivo)..."
+          npm run db:migrate
 
           echo "==> Iniciando/Reiniciando PM2 (lighthouse-backend)..."
           if pm2 describe lighthouse-backend >/dev/null 2>&1; then
-            pm2 restart lighthouse-backend --update-env
-          else
-            pm2 start "$APP_DIR/backend/dist/server.js" \
-              --name lighthouse-backend \
-              --cwd "$APP_DIR/backend" \
-              --update-env
+            pm2 delete lighthouse-backend >/dev/null 2>&1 || true
           fi
-          pm2 save
+          pm2 start "$APP_DIR/backend/dist/server.js" \
+            --name lighthouse-backend \
+            --cwd "$APP_DIR/backend" \
+            --update-env
+          pm2 save --force
 
           echo "==> Validando saúde local da API..."
           APP_PORT="$(grep -E '^PORT=' "$APP_DIR/.env" | tail -n1 | cut -d'=' -f2 | tr -d '[:space:]' || true)"
@@ -278,9 +293,21 @@ jobs:
             exit 1
           fi
 
-          echo "==> Verificando Nginx (reload apenas se necessário e permitido)..."
-          if command -v nginx >/dev/null 2>&1 && sudo -n nginx -t >/dev/null 2>&1; then
-            sudo -n systemctl reload nginx || true
+          echo "==> Auditando e recarregando Nginx..."
+          if command -v nginx >/dev/null 2>&1; then
+            NGINX_DUMP="$(sudo -n nginx -T 2>/dev/null || nginx -T 2>/dev/null || true)"
+            if [ -n "$NGINX_DUMP" ]; then
+              echo "$NGINX_DUMP" | grep -q "/var/www/jpsp/frontend/dist" || \
+                echo "::warning::Nginx ativo não referencia root /var/www/jpsp/frontend/dist."
+              echo "$NGINX_DUMP" | grep -q "127.0.0.1:${APP_PORT}" || \
+                echo "::warning::Nginx ativo não referencia proxy_pass para 127.0.0.1:${APP_PORT}."
+            fi
+            if sudo -n nginx -t; then
+              sudo -n systemctl reload nginx
+            else
+              echo "ERRO: nginx -t falhou ou sudo sem permissão."
+              exit 1
+            fi
           fi
 
           echo "Deploy em HOM concluído com sucesso!"

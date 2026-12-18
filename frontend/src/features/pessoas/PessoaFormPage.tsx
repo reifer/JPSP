@@ -355,14 +355,14 @@ export function PessoaFormPage() {
                   <option value="">Selecione a igreja...</option>
                   {(igrejasData?.data ?? []).map((ig) => (
                     <option key={ig.id} value={ig.id}>
-                      {ig.nome_juventude}
+                      {ig.nome_igreja || ig.nome_juventude}
                     </option>
                   ))}
                 </select>
               ) : (
                 <input
                   disabled
-                  value={contextoAtivo?.nome_juventude ?? 'Igreja Local'}
+                  value={contextoAtivo?.nome_igreja || contextoAtivo?.nome_juventude || 'Igreja Local'}
                   className="w-full min-h-[44px] rounded-xl border border-slate-200 bg-slate-100 px-3 text-sm text-slate-600"
                 />
               )}

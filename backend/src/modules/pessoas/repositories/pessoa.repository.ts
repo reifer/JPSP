@@ -23,7 +23,7 @@ const SORT_WHITELIST: Record<string, string> = {
   endereco_cidade: 'p.endereco_cidade',
   endereco_estado: 'p.endereco_estado',
   status: 'p.status',
-  igreja_nome: 'il.nome_juventude',
+  igreja_nome: "COALESCE(NULLIF(TRIM(il.nome_igreja), ''), il.nome_juventude)",
   created_at: 'p.created_at',
   updated_at: 'p.updated_at',
 };
@@ -194,7 +194,7 @@ export async function listPessoas(params: {
     pool.query<PessoaRow>(
       `SELECT
          p.*,
-         il.nome_juventude AS igreja_nome,
+         COALESCE(NULLIF(TRIM(il.nome_igreja), ''), il.nome_juventude) AS igreja_nome,
          EXTRACT(YEAR FROM AGE(p.data_nascimento))::int AS idade,
          ${FAIXA_ETARIA_SQL} AS faixa_etaria
        FROM pessoas p
@@ -246,7 +246,7 @@ export async function findPessoaById(id: string): Promise<PessoaRow | null> {
   const res = await pool.query<PessoaRow>(
     `SELECT
        p.*,
-       COALESCE(il.nome_juventude, 'Presbitério') AS igreja_nome,
+       COALESCE(NULLIF(TRIM(il.nome_igreja), ''), il.nome_juventude, 'Presbitério') AS igreja_nome,
        EXTRACT(YEAR FROM AGE(p.data_nascimento))::int AS idade,
        ${FAIXA_ETARIA_SQL} AS faixa_etaria
      FROM pessoas p
@@ -284,7 +284,7 @@ export async function findPessoaByCpfGlobal(
     status: string;
     deleted_at: Date | null;
   }>(
-    `SELECT p.id, p.igreja_id, COALESCE(il.nome_juventude, 'Presbitério') AS igreja_nome,
+    `SELECT p.id, p.igreja_id, COALESCE(NULLIF(TRIM(il.nome_igreja), ''), il.nome_juventude, 'Presbitério') AS igreja_nome,
             p.status::text AS status, p.deleted_at
      FROM pessoas p
      LEFT JOIN igrejas_locais il ON il.id = p.igreja_id
@@ -508,7 +508,7 @@ export async function listAniversariantes(params: {
   const [itemsRes, monthsRes] = await Promise.all([
     pool.query(
       `SELECT p.id, p.nome_completo, p.foto_url, p.data_nascimento, p.telefone, p.email,
-              il.nome_juventude AS igreja_nome,
+              COALESCE(NULLIF(TRIM(il.nome_igreja), ''), il.nome_juventude) AS igreja_nome,
               EXTRACT(DAY FROM p.data_nascimento)::int AS dia
        FROM pessoas p
        INNER JOIN igrejas_locais il ON il.id = p.igreja_id

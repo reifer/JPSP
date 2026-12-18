@@ -10,8 +10,9 @@ export async function autocadastroPublico(
   input: AutocadastroPublicoInput,
   ipAddress: string | null
 ) {
-  const igRes = await pool.query<{ id: string; presbiterio_id: string; nome_juventude: string }>(
-    `SELECT id, presbiterio_id, nome_juventude FROM igrejas_locais WHERE slug = $1 AND deleted_at IS NULL AND ativo = TRUE LIMIT 1`,
+  const igRes = await pool.query<{ id: string; presbiterio_id: string; igreja_nome: string; nome_juventude: string }>(
+    `SELECT id, presbiterio_id, COALESCE(NULLIF(TRIM(nome_igreja), ''), nome_juventude) AS igreja_nome, nome_juventude
+     FROM igrejas_locais WHERE slug = $1 AND deleted_at IS NULL AND ativo = TRUE LIMIT 1`,
     [slug]
   );
   const igreja = igRes.rows[0];
@@ -71,7 +72,7 @@ export async function autocadastroPublico(
 
 export async function listarPendentes(req: Request) {
   const res = await pool.query(
-    `SELECT p.*, il.nome_juventude AS igreja_nome
+    `SELECT p.*, COALESCE(NULLIF(TRIM(il.nome_igreja), ''), il.nome_juventude) AS igreja_nome
      FROM pessoas p
      INNER JOIN igrejas_locais il ON il.id = p.igreja_id
      WHERE p.deleted_at IS NULL AND p.status = 'PENDENTE_REVISAO'

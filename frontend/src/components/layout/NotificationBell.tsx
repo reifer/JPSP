@@ -1,9 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, BellRing, CheckCheck, X } from 'lucide-react';
+import { Bell, BellOff, BellRing, CheckCheck, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { apiFetch } from '../../lib/api-client';
-import { isPushSupported, subscribePushNotifications } from '../../lib/push-notifications';
+import {
+  initPushNotificationState,
+  isPushSupported,
+  subscribePushNotifications,
+  unsubscribePushNotifications,
+} from '../../lib/push-notifications';
 
 interface NotificacaoItem {
   id: string;
@@ -24,8 +29,32 @@ interface NotificacoesResponse {
 export function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [pushStatus, setPushStatus] = useState<'idle' | 'active' | 'denied'>('idle');
+  const [pushLoading, setPushLoading] = useState(false);
+  const [pushFeedback, setPushFeedback] = useState<{
+    type: 'success' | 'error' | 'warning';
+    text: string;
+  } | null>(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+
+  useEffect(() => {
+    let mounted = true;
+    void initPushNotificationState().then((status) => {
+      if (mounted) setPushStatus(status);
+    });
+
+    const onAppInstalled = () => {
+      void initPushNotificationState({ forceAutoPrompt: true }).then((status) => {
+        if (mounted) setPushStatus(status);
+      });
+    };
+
+    window.addEventListener('appinstalled', onAppInstalled);
+    return () => {
+      mounted = false;
+      window.removeEventListener('appinstalled', onAppInstalled);
+    };
+  }, []);
 
   const { data } = useQuery({
     queryKey: ['notificacoes', 'list'],
@@ -50,9 +79,50 @@ export function NotificationBell() {
     },
   });
 
-  async function handleEnablePush() {
-    const ok = await subscribePushNotifications();
-    setPushStatus(ok ? 'active' : 'denied');
+  async function handleTogglePush() {
+    setPushLoading(true);
+    setPushFeedback(null);
+    const wasActive = pushStatus === 'active';
+    try {
+      if (wasActive) {
+        await unsubscribePushNotifications();
+        setPushStatus('idle');
+        setPushFeedback({
+          type: 'success',
+          text: 'Notificações desabilitadas neste dispositivo.',
+        });
+      } else {
+        const ok = await subscribePushNotifications();
+        if (ok) {
+          setPushStatus('active');
+          setPushFeedback({
+            type: 'success',
+            text: 'Notificações habilitadas com sucesso neste dispositivo.',
+          });
+        } else {
+          const denied =
+            typeof Notification !== 'undefined' && Notification.permission === 'denied';
+          setPushStatus(denied ? 'denied' : 'idle');
+          setPushFeedback({
+            type: 'warning',
+            text: denied
+              ? 'Permissão de notificação bloqueada no navegador. Libere nas configurações do site para habilitar.'
+              : 'Permissão de notificação não concedida. Clique novamente e permita no navegador.',
+          });
+        }
+      }
+    } catch (err) {
+      setPushStatus(wasActive ? 'active' : 'idle');
+      setPushFeedback({
+        type: 'error',
+        text:
+          err instanceof Error && err.message
+            ? err.message
+            : 'Não foi possível atualizar a configuração de notificações.',
+      });
+    } finally {
+      setPushLoading(false);
+    }
   }
 
   const totalNaoLidas = data?.total_nao_lidas ?? 0;
@@ -107,16 +177,55 @@ export function NotificationBell() {
               </div>
             </div>
 
-            {isPushSupported() && pushStatus !== 'active' && (
-              <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-100">
+            {isPushSupported() && (
+              <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-100 space-y-1.5">
                 <button
                   type="button"
-                  onClick={() => void handleEnablePush()}
-                  className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-3 py-2 text-xs font-medium text-white"
+                  disabled={pushLoading}
+                  onClick={() => void handleTogglePush()}
+                  className={`w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-medium transition disabled:opacity-60 ${
+                    pushStatus === 'active'
+                      ? 'bg-slate-200 text-slate-800 hover:bg-slate-300'
+                      : 'bg-primary text-white hover:opacity-95'
+                  }`}
                 >
-                  <BellRing className="h-4 w-4" />
-                  Ativar Notificações no Celular
+                  {pushLoading ? (
+                    pushStatus === 'active' ? (
+                      'Desabilitando...'
+                    ) : (
+                      'Habilitando...'
+                    )
+                  ) : pushStatus === 'active' ? (
+                    <>
+                      <BellOff className="h-4 w-4" />
+                      Desabilitar Notificação
+                    </>
+                  ) : (
+                    <>
+                      <BellRing className="h-4 w-4" />
+                      Habilitar Notificação
+                    </>
+                  )}
                 </button>
+                {pushFeedback && (
+                  <p
+                    role={pushFeedback.type === 'error' ? 'alert' : 'status'}
+                    className={`text-[11px] text-center ${
+                      pushFeedback.type === 'success'
+                        ? 'text-emerald-700'
+                        : pushFeedback.type === 'error'
+                          ? 'text-red-700'
+                          : 'text-amber-700'
+                    }`}
+                  >
+                    {pushFeedback.text}
+                  </p>
+                )}
+                {!pushFeedback && pushStatus === 'denied' && (
+                  <p className="text-[11px] text-amber-700 text-center">
+                    Permissão de notificação bloqueada no navegador. Libere nas configurações do site para habilitar.
+                  </p>
+                )}
               </div>
             )}
 

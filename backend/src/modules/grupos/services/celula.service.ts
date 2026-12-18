@@ -34,26 +34,26 @@ function isMembroOnly(req: Request): boolean {
 export async function assertCelulaAccess(req: Request, celulaId: string): Promise<celulaRepo.CelulaRow> {
   const celula = await celulaRepo.findCelulaById(celulaId);
   if (!celula) {
-    throw new AppError(404, 'Célula não encontrada.', 'NOT_FOUND');
+    throw new AppError(404, 'Grupo não encontrado.', 'NOT_FOUND');
   }
 
   const isGlobal = Boolean(req.activeRoles?.includes('ADMIN_GLOBAL'));
 
   if (!isGlobal && celula.igreja_id !== req.tenantIgrejaId) {
-    throw new AppError(403, 'Acesso negado a célula de outra igreja.', 'FORBIDDEN_TENANT');
+    throw new AppError(403, 'Acesso negado a grupo de outra igreja.', 'FORBIDDEN_TENANT');
   }
 
   if (isLiderOnly(req)) {
     const allowed = req.allowedCelulaIds ?? [];
     if (!allowed.includes(celulaId)) {
-      throw new AppError(403, 'Você só pode acessar células sob sua liderança.', 'FORBIDDEN_CELULA');
+      throw new AppError(403, 'Você só pode acessar grupos sob sua liderança.', 'FORBIDDEN_CELULA');
     }
   }
 
   if (isMembroOnly(req)) {
     const isMember = await membroRepo.isPessoaActiveInCelula(celulaId, req.user!.pessoa_id);
     if (!isMember) {
-      throw new AppError(403, 'Você não participa desta célula.', 'FORBIDDEN_CELULA');
+      throw new AppError(403, 'Você não participa deste grupo.', 'FORBIDDEN_CELULA');
     }
   }
 
@@ -107,14 +107,14 @@ export async function createCelula(req: Request, input: CreateCelulaInput) {
     if (requestedIgrejaId && requestedIgrejaId !== req.tenantIgrejaId) {
       throw new AppError(
         403,
-        'Não é permitido criar célula em outra igreja.',
+        'Não é permitido criar grupo em outra igreja.',
         'CROSS_TENANT_FORBIDDEN'
       );
     }
     if (!req.tenantIgrejaId) {
       throw new AppError(
         400,
-        'Selecione uma igreja específica para criar uma célula.',
+        'Selecione uma igreja específica para criar um grupo.',
         'TENANT_REQUIRED'
       );
     }
@@ -124,7 +124,7 @@ export async function createCelula(req: Request, input: CreateCelulaInput) {
     if (!targetIgrejaId) {
       throw new AppError(
         400,
-        'Informe igrejaId ou selecione uma igreja específica para criar uma célula.',
+        'Informe igrejaId ou selecione uma igreja específica para criar um grupo.',
         'TENANT_REQUIRED'
       );
     }
@@ -143,7 +143,7 @@ export async function createCelula(req: Request, input: CreateCelulaInput) {
     if (!origem || origem.igreja_id !== igrejaId) {
       throw new AppError(
         400,
-        'Célula de origem deve pertencer à mesma igreja local.',
+        'Grupo de origem deve pertencer à mesma igreja local.',
         'INVALID_ORIGIN_CELL'
       );
     }
@@ -165,7 +165,7 @@ export async function createCelula(req: Request, input: CreateCelulaInput) {
     if (crossTenant) {
       throw new AppError(
         403,
-        'Todos os líderes devem pertencer à mesma igreja da célula.',
+        'Todos os líderes devem pertencer à mesma igreja do grupo.',
         'CROSS_TENANT_FORBIDDEN'
       );
     }
@@ -248,7 +248,7 @@ export async function updateCelula(req: Request, id: string, input: UpdateCelula
     if (!origem || origem.igreja_id !== before.igreja_id) {
       throw new AppError(
         400,
-        'Célula de origem deve pertencer à mesma igreja local.',
+        'Grupo de origem deve pertencer à mesma igreja local.',
         'INVALID_ORIGIN_CELL'
       );
     }
@@ -325,7 +325,7 @@ export async function addMembro(req: Request, celulaId: string, input: AddMembro
   if (pessoa.igreja_id !== celula.igreja_id) {
     throw new AppError(
       403,
-      'Não é permitido vincular pessoa de outra igreja à célula.',
+      'Não é permitido vincular pessoa de outra igreja ao grupo.',
       'CROSS_TENANT_FORBIDDEN'
     );
   }
@@ -333,7 +333,7 @@ export async function addMembro(req: Request, celulaId: string, input: AddMembro
   if (alreadyActive) {
     throw new AppError(
       409,
-      'Esta pessoa já é participante ativa desta célula.',
+      'Esta pessoa já é participante ativa deste grupo.',
       'MEMBER_ALREADY_ACTIVE'
     );
   }
@@ -366,7 +366,7 @@ export async function updateMembro(
   return withTransaction(async (client) => {
     const updated = await membroRepo.updateMembro(client, celulaId, membroId, input);
     if (!updated) {
-      throw new AppError(404, 'Vínculo de membro não encontrado na célula.', 'NOT_FOUND');
+      throw new AppError(404, 'Vínculo de membro não encontrado no grupo.', 'NOT_FOUND');
     }
     await recordAuditLog(
       {

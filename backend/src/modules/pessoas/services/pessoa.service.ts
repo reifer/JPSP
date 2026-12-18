@@ -213,7 +213,7 @@ export async function getPessoaById(req: Request, id: string) {
   if (!isSelf && isLiderCelulaOnly(req)) {
     const inCelula = await pessoaRepo.isPessoaInCelulas(id, req.allowedCelulaIds ?? []);
     if (!inCelula) {
-      throw new AppError(403, 'Pessoa não pertence às suas células.', 'FORBIDDEN_CELULA');
+      throw new AppError(403, 'Pessoa não pertence aos seus grupos.', 'FORBIDDEN_CELULA');
     }
   }
 
@@ -326,12 +326,12 @@ export async function createPessoa(req: Request, input: CreatePessoaInput) {
     );
     const celula = celRes.rows[0];
     if (!celula) {
-      throw new AppError(400, 'Célula informada não encontrada.', 'VALIDATION_ERROR');
+      throw new AppError(400, 'Grupo informado não encontrado.', 'VALIDATION_ERROR');
     }
     if (celula.igreja_id !== targetIgrejaId) {
       throw new AppError(
         403,
-        'A célula informada pertence a outra igreja.',
+        'O grupo informado pertence a outra igreja.',
         'CROSS_TENANT_FORBIDDEN'
       );
     }
@@ -452,7 +452,7 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
       if (!inCelula) {
         throw new AppError(
           403,
-          'Sem permissão para editar pessoa fora das suas células.',
+          'Sem permissão para editar pessoa fora dos seus grupos.',
           'FORBIDDEN_CELULA'
         );
       }
@@ -563,7 +563,7 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
   ) {
     throw new AppError(
       400,
-      'Selecione ao menos uma célula/grupo para vincular à liderança.',
+      'Selecione ao menos um grupo para vincular à liderança.',
       'VALIDATION_ERROR'
     );
   }
@@ -574,13 +574,13 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
       [targetCelulaIds]
     );
     if (celRes.rows.length !== targetCelulaIds.length) {
-      throw new AppError(400, 'Uma ou mais células informadas não foram encontradas.', 'VALIDATION_ERROR');
+      throw new AppError(400, 'Um ou mais grupos informados não foram encontrados.', 'VALIDATION_ERROR');
     }
     const crossTenant = celRes.rows.some((c) => c.igreja_id !== before.igreja_id);
     if (crossTenant) {
       throw new AppError(
         403,
-        'Não é permitido vincular liderança a célula de outra igreja.',
+        'Não é permitido vincular liderança a grupo de outra igreja.',
         'CROSS_TENANT_FORBIDDEN'
       );
     }
@@ -883,7 +883,7 @@ export async function transferirCelula(
   if (isLiderCelulaOnly(req)) {
     const inCelula = await pessoaRepo.isPessoaInCelulas(pessoaId, req.allowedCelulaIds ?? []);
     if (!inCelula) {
-      throw new AppError(403, 'Pessoa não pertence às suas células.', 'FORBIDDEN_CELULA');
+      throw new AppError(403, 'Pessoa não pertence aos seus grupos.', 'FORBIDDEN_CELULA');
     }
   }
 
@@ -893,13 +893,13 @@ export async function transferirCelula(
   );
   const celulaDestino = celulaRes.rows[0];
   if (!celulaDestino) {
-    throw new AppError(404, 'Célula de destino não encontrada.', 'NOT_FOUND');
+    throw new AppError(404, 'Grupo de destino não encontrado.', 'NOT_FOUND');
   }
 
   if (!pessoa.igreja_id || celulaDestino.igreja_id !== pessoa.igreja_id) {
     throw new AppError(
       403,
-      'A célula de destino deve pertencer à mesma igreja da pessoa.',
+      'O grupo de destino deve pertencer à mesma igreja da pessoa.',
       'CROSS_TENANT_FORBIDDEN'
     );
   }

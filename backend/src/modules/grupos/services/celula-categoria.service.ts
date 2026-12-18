@@ -79,7 +79,7 @@ export async function updateCategoria(
 ) {
   const cat = await auxRepo.findCategoriaById(id);
   if (!cat) {
-    throw new AppError(404, 'Categoria de célula não encontrada.', 'NOT_FOUND');
+    throw new AppError(404, 'Categoria de grupo não encontrada.', 'NOT_FOUND');
   }
   if (cat.is_sistema) {
     throw new AppError(403, 'Categorias nativas do sistema não podem ser editadas.', 'FORBIDDEN_SYSTEM_CATEGORY');
@@ -111,7 +111,7 @@ export async function updateCategoria(
 export async function deleteCategoria(req: Request, id: string) {
   const cat = await auxRepo.findCategoriaById(id);
   if (!cat) {
-    throw new AppError(404, 'Categoria de célula não encontrada.', 'NOT_FOUND');
+    throw new AppError(404, 'Categoria de grupo não encontrada.', 'NOT_FOUND');
   }
   if (cat.is_sistema) {
     throw new AppError(403, 'Categorias nativas do sistema não podem ser excluídas.', 'FORBIDDEN_SYSTEM_CATEGORY');

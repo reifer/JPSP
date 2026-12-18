@@ -21,6 +21,19 @@ export function CalendarioPage() {
   const isGlobal = contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL';
   const canManage = isGlobal || contextoAtivo?.papel_codigo === 'ADMIN_LOCAL';
 
+  const formatOrigemLabel = (origem: string): string => {
+    switch (origem) {
+      case 'CELULA':
+        return 'Grupo';
+      case 'EVENTO':
+        return 'Evento';
+      case 'ATIVIDADE':
+        return 'Atividade';
+      default:
+        return origem;
+    }
+  };
+
   const [modalOpen, setModalOpen] = useState(false);
   const [titulo, setTitulo] = useState('');
   const [inicio, setInicio] = useState(() => new Date().toISOString().slice(0, 16));
@@ -334,7 +347,7 @@ export function CalendarioPage() {
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4" onClick={() => setViewItem(null)}>
           <div className="w-full max-w-md rounded-2xl bg-white p-5 space-y-2 text-sm" onClick={(e) => e.stopPropagation()}>
             <h3 className="font-semibold text-slate-900 text-base">{viewItem.titulo}</h3>
-            <p><strong>Origem:</strong> {viewItem.origem}</p>
+            <p><strong>Origem:</strong> {formatOrigemLabel(viewItem.origem)}</p>
             <p><strong>Escopo:</strong> {viewItem.escopo}</p>
             <p><strong>Início:</strong> {viewItem.inicio_em ? new Date(viewItem.inicio_em).toLocaleString('pt-BR') : 'Recorrente'}</p>
             {viewItem.local && <p><strong>Local:</strong> {viewItem.local}</p>}

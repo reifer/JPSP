@@ -1,0 +1,233 @@
+name: Deploy HOM (lighthouse-v1)
+
+# ==============================================================================
+# Workflow autocontido de CI/CD para o ambiente HOM (VM lighthouse-v1)
+#
+# Premissas da VM atual (lighthouse-v1):
+# - Caminho da aplicacao: /var/www/lighthouse
+# - Dominio principal: https://light.iprsm.com.br (login: /login)
+# - Banco PostgreSQL: localhost:5432/lighthouse_hom
+# - Processo PM2: lighthouse-backend
+# - Nginx/Certbot: ja configurados (lighthouse / lighthouse-app)
+# - Arquivo /var/www/lighthouse/.env: NUNCA sobrescrever no deploy
+#   (preserva STEALTH_GATE_ENABLED, VITE_STEALTH_GATE_ENABLED, CORS_ORIGIN/CORS_ORIGEM,
+#    WEBAUTHN_RP_ID, WEBAUTHN_ORIGEM, credenciais de banco e chaves VAPID).
+#
+# Checklist adicional para suporte a www.light.iprsm.com.br (este workflow NAO
+# altera DNS automaticamente — apenas executa checagem informativa pos-deploy):
+# 1. DNS: criar registro A para www.light.iprsm.com.br apontando para 34.26.225.73
+# 2. Certbot: expandir certificado SSL cobrindo light.iprsm.com.br e www.light.iprsm.com.br
+# 3. Nginx: garantir server_name / redirect de www.light.iprsm.com.br -> light.iprsm.com.br
+# ==============================================================================
+
+on:
+  pull_request:
+    branches: [hom]
+  push:
+    branches: [hom]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-hom
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validar PR / Build (Typecheck, Testes e Compilação)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: jpsp_admin
+          POSTGRES_PASSWORD: jpsp_ci_password
+          POSTGRES_DB: lighthouse_hom_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U jpsp_admin -d lighthouse_hom_ci"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    env:
+      NODE_ENV: test
+      PORT: 3001
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_USER: jpsp_admin
+      DB_PASSWORD: jpsp_ci_password
+      DB_NAME: lighthouse_hom_ci
+      DATABASE_URL: postgres://jpsp_admin:jpsp_ci_password@localhost:5432/lighthouse_hom_ci
+      JWT_ACCESS_SECRET: ci-access-secret-with-at-least-32-chars-123456
+      JWT_REFRESH_SECRET: ci-refresh-secret-with-at-least-32-chars-123456
+      CORS_ORIGIN: http://localhost:5173
+      RESEND_API_KEY: re_ci_mock_key
+      RESEND_FROM_EMAIL: Lighthouse <no-reply@light.iprsm.com.br>
+      APP_WEB_URL: http://localhost:5173
+      VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Instalar dependências no runner CI
+        run: npm ci
+
+      - name: Typecheck (Backend e Frontend)
+        run: npm run typecheck
+
+      - name: Aplicar migrações no PostgreSQL do CI
+        run: npm run db:migrate
+
+      - name: Executar seed inicial no PostgreSQL do CI
+        run: npm run db:seed
+
+      - name: Testes do Backend
+        run: npm run test:backend
+
+      - name: Testes do Frontend
+        run: npm --workspace=frontend run test
+
+      - name: Build do Backend
+        run: npm run build:backend
+
+      - name: Build do Frontend (PWA + SW)
+        run: npm run build:frontend
+
+  deploy-hom:
+    name: Deploy na VM HOM (lighthouse-v1)
+    needs: validate
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Validar secrets SSH obrigatórios
+        env:
+          HOM_HOST: ${{ secrets.HOM_HOST }}
+          HOM_USERNAME: ${{ secrets.HOM_USERNAME }}
+          HOM_SSH_KEY: ${{ secrets.HOM_SSH_KEY }}
+          HOM_SSH_KNOWN_HOSTS: ${{ secrets.HOM_SSH_KNOWN_HOSTS }}
+        run: |
+          for var_name in HOM_HOST HOM_USERNAME HOM_SSH_KEY HOM_SSH_KNOWN_HOSTS; do
+            if [ -z "${!var_name}" ]; then
+              echo "::error::Secret obrigatório ausente: ${var_name}"
+              exit 1
+            fi
+          done
+
+      - name: Preparar credenciais SSH temporárias
+        env:
+          HOM_SSH_KEY: ${{ secrets.HOM_SSH_KEY }}
+          HOM_SSH_KNOWN_HOSTS: ${{ secrets.HOM_SSH_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$HOM_SSH_KEY" > ~/.ssh/hom_deploy_key
+          chmod 600 ~/.ssh/hom_deploy_key
+          printf '%s\n' "$HOM_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Executar deploy em /var/www/lighthouse
+        env:
+          HOM_HOST: ${{ secrets.HOM_HOST }}
+          HOM_USERNAME: ${{ secrets.HOM_USERNAME }}
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+        run: |
+          ssh -i ~/.ssh/hom_deploy_key -o StrictHostKeyChecking=yes \
+            "${HOM_USERNAME}@${HOM_HOST}" \
+            "VITE_GOOGLE_CLIENT_ID='${VITE_GOOGLE_CLIENT_ID}' bash -s" <<'EOF'
+          set -euo pipefail
+
+          APP_DIR="/var/www/lighthouse"
+          cd "$APP_DIR"
+
+          if [ ! -f "$APP_DIR/.env" ]; then
+            echo "ERRO: $APP_DIR/.env não encontrado. Abortando para não subir sem ambiente."
+            exit 1
+          fi
+
+          echo "==> Atualizando branch hom (preservando .env existente)..."
+          git fetch origin hom
+          git checkout hom
+          git reset --hard origin/hom
+
+          echo "==> Instalando dependências por workspace (sem npm ci na raiz)..."
+          npm --prefix backend install --prefer-offline --no-audit --no-fund
+          npm --prefix frontend install --prefer-offline --no-audit --no-fund
+
+          echo "==> Aplicando migrações no banco lighthouse_hom..."
+          if npm --prefix backend run | grep -q "db:migrar"; then
+            npm --prefix backend run db:migrar
+          else
+            npm --prefix backend run db:migrate
+          fi
+
+          echo "==> Compilando backend e frontend..."
+          npm --prefix backend run build
+          VITE_GOOGLE_CLIENT_ID="${VITE_GOOGLE_CLIENT_ID:-}" npm --prefix frontend run build
+
+          if [ ! -f "$APP_DIR/frontend/dist/sw.js" ]; then
+            echo "ERRO: frontend/dist/sw.js não foi gerado após o build."
+            exit 1
+          fi
+
+          echo "==> Reiniciando PM2 (lighthouse-backend)..."
+          pm2 restart lighthouse-backend --update-env
+          pm2 save
+
+          echo "==> Validando saúde local da API..."
+          APP_PORT="$(grep -E '^PORT=' "$APP_DIR/.env" | tail -n1 | cut -d'=' -f2 | tr -d '[:space:]' || true)"
+          APP_PORT="${APP_PORT:-3001}"
+
+          HEALTH_OK=0
+          for i in 1 2 3 4 5; do
+            if curl -fsS "http://127.0.0.1:${APP_PORT}/api/v1/health" >/dev/null 2>&1 \
+              || curl -fsS "http://127.0.0.1:${APP_PORT}/api/saude" >/dev/null 2>&1; then
+              HEALTH_OK=1
+              break
+            fi
+            sleep 2
+          done
+
+          if [ "$HEALTH_OK" -ne 1 ]; then
+            echo "ERRO: Healthcheck local falhou na porta ${APP_PORT}."
+            pm2 logs lighthouse-backend --lines 30 --nostream || true
+            exit 1
+          fi
+
+          echo "==> Verificando Nginx (reload apenas se necessário e permitido)..."
+          if command -v nginx >/dev/null 2>&1 && sudo -n nginx -t >/dev/null 2>&1; then
+            sudo -n systemctl reload nginx || true
+          fi
+
+          echo "Deploy em HOM concluído com sucesso!"
+          EOF
+
+      - name: Checagem informativa de domínio principal e www
+        if: success()
+        continue-on-error: true
+        run: |
+          echo "==> Verificando domínio principal (https://light.iprsm.com.br/login)..."
+          curl -fsSI --max-time 10 "https://light.iprsm.com.br/login" | head -n 5 || true
+
+          echo "==> Checagem informativa de DNS/HTTPS para www.light.iprsm.com.br..."
+          WWW_IP="$(getent ahostsv4 www.light.iprsm.com.br 2>/dev/null | awk '{print $1; exit}' || true)"
+          if [ -z "$WWW_IP" ]; then
+            echo "::notice::DNS de www.light.iprsm.com.br ainda não resolve. Crie registro A apontando para 34.26.225.73, expanda o Certbot e configure o redirect no Nginx."
+          else
+            echo "DNS www.light.iprsm.com.br -> ${WWW_IP} (esperado: 34.26.225.73)"
+            curl -fsSI --max-time 10 "https://www.light.iprsm.com.br" | head -n 5 || \
+              echo "::notice::HTTPS em www.light.iprsm.com.br ainda não respondeu. Verifique o certificado Certbot e o bloco Nginx."
+          fi
+
+      - name: Limpar chave SSH temporária
+        if: always()
+        run: rm -f ~/.ssh/hom_deploy_key ~/.ssh/known_hosts

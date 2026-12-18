@@ -4,6 +4,21 @@ import { useAuth } from '../../contexts/AuthContext';
 import { apiFetch } from '../../lib/api-client';
 import { IgrejaResumo } from '../../types/auth';
 
+function formatPapelLabel(papel: string): string {
+  switch (papel) {
+    case 'LIDER_CELULA':
+      return 'LÍDER';
+    case 'ADMIN_GLOBAL':
+      return 'ADMIN GLOBAL';
+    case 'ADMIN_LOCAL':
+      return 'ADMIN LOCAL';
+    case 'MEMBRO':
+      return 'MEMBRO';
+    default:
+      return papel;
+  }
+}
+
 export function TenantSwitcher() {
   const { usuario, contextoAtivo, contextosDisponiveis, switchContext } = useAuth();
 
@@ -65,7 +80,7 @@ export function TenantSwitcher() {
             key={`${ctx.igreja_id ?? 'presb'}-${ctx.papel_codigo}-${ctx.celula_id ?? 'all'}`}
             value={`${ctx.igreja_id ?? ''}:${ctx.papel_codigo}`}
           >
-            {ctx.nome_juventude ?? 'Presbitério'} ({ctx.papel_codigo})
+            {ctx.nome_juventude ?? 'Presbitério'} ({formatPapelLabel(ctx.papel_codigo)})
           </option>
         ))}
       </select>

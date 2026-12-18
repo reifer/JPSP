@@ -153,7 +153,7 @@ export async function getCalendarioUnificado(req: Request, query: CalendarioQuer
       origem: 'CELULA',
       id: cel.id,
       escopo: 'LOCAL',
-      titulo: `Célula: ${cel.nome}`,
+      titulo: `Grupo: ${cel.nome}`,
       dia_semana: cel.dia_semana,
       horario: cel.horario,
       local: cel.bairro,

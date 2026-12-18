@@ -47,9 +47,9 @@ async function validateForeignKeysScope(
       `SELECT igreja_id FROM celulas WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
       [refs.celula_id]
     );
-    if (!celRes.rows[0]) throw new AppError(404, 'Célula não encontrada.', 'NOT_FOUND');
+    if (!celRes.rows[0]) throw new AppError(404, 'Grupo não encontrado.', 'NOT_FOUND');
     if (celRes.rows[0].igreja_id !== scope.igrejaId) {
-      throw new AppError(403, 'Célula não pertence à igreja ativa.', 'FORBIDDEN_TENANT');
+      throw new AppError(403, 'Grupo não pertence à igreja ativa.', 'FORBIDDEN_TENANT');
     }
   }
 }

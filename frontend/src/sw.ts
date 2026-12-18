@@ -17,11 +17,13 @@ declare const self: {
 cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST);
 
-registerRoute(
-  new NavigationRoute(createHandlerBoundToURL('/index.html'), {
-    denylist: [/^\/api\//, /^\/uploads\//],
-  })
-);
+if (import.meta.env.PROD) {
+  registerRoute(
+    new NavigationRoute(createHandlerBoundToURL('/index.html'), {
+      denylist: [/^\/api\//, /^\/uploads\//],
+    })
+  );
+}
 
 // Nunca cachear rotas sensíveis/autenticadas
 registerRoute(

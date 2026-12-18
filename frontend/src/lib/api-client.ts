@@ -111,8 +111,9 @@ export async function uploadImagem(
         : 'Formato inválido. Use apenas imagens JPEG, PNG ou WebP.'
     );
   }
-  if (file.size > 2 * 1024 * 1024) {
-    throw new Error('A imagem deve ter no máximo 2 MB.');
+  const maxMb = categoria === 'grupos' ? 5 : 3;
+  if (file.size > maxMb * 1024 * 1024) {
+    throw new Error(`A imagem deve ter no máximo ${maxMb} MB.`);
   }
 
   const dataUrl = await new Promise<string>((resolve, reject) => {

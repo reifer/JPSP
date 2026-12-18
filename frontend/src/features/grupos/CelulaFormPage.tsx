@@ -235,7 +235,7 @@ export function CelulaFormPage() {
           <div className="flex items-center gap-4">
             <UserAvatar nome={nome || 'Grupo'} fotoUrl={avatarUrl || null} size="lg" />
             <div className="space-y-2">
-              <p className="text-xs text-slate-500">Avatar do Grupo (opcional, até 2 MB)</p>
+              <p className="text-xs text-slate-500">Capa / Avatar do Grupo (opcional, até 5 MB)</p>
               <div className="flex flex-wrap gap-2">
                 <label className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700 cursor-pointer hover:bg-slate-50">
                   <Camera className="h-4 w-4" />

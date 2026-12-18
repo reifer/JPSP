@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import { BookOpen, Calendar, DollarSign, Home, Menu, Network, Users, X } from 'lucide-react';
+import { BookOpen, Calendar, DollarSign, Home, Menu, Network, ShieldCheck, Users, X } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 
 export function BottomNav() {
@@ -22,7 +22,7 @@ export function BottomNav() {
   return (
     <>
       {moreOpen && (
-        <div className="fixed inset-0 z-40 bg-slate-900/40 md:hidden" onClick={() => setMoreOpen(false)}>
+        <div className="fixed inset-0 z-50 bg-slate-900/40 md:hidden" onClick={() => setMoreOpen(false)}>
           <div
             className="absolute bottom-16 left-0 right-0 rounded-t-2xl bg-white p-4 shadow-xl border-t border-slate-200 space-y-2"
             onClick={(e) => e.stopPropagation()}
@@ -61,6 +61,15 @@ export function BottomNav() {
                   <DollarSign className="h-4 w-4" /> Financeiro
                 </NavLink>
               )}
+              {papel === 'ADMIN_LOCAL' && (
+                <NavLink
+                  to="/designacoes"
+                  onClick={() => setMoreOpen(false)}
+                  className="min-h-[44px] flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700"
+                >
+                  <ShieldCheck className="h-4 w-4" /> Designações
+                </NavLink>
+              )}
             </div>
           </div>
         </div>
@@ -68,7 +77,7 @@ export function BottomNav() {
 
       <nav
         aria-label="Navegação inferior"
-        className="md:hidden sticky bottom-0 z-30 border-t border-slate-200 bg-white px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-slate-200 bg-white px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]"
       >
         <div className="grid grid-cols-5 gap-1">
           {primaryItems.map((item) => {

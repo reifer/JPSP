@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Camera, Save, Trash2 } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { UserAvatar } from '../../components/ui/UserAvatar';
+import { ImageCropModal } from '../../components/ui/ImageCropModal';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiFetch, uploadImagem } from '../../lib/api-client';
 import { IgrejaResumo } from '../../types/auth';
@@ -73,6 +74,7 @@ export function PessoaFormPage() {
   });
   const [notesTab, setNotesTab] = useState<'public' | 'private'>('public');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [cropFile, setCropFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const { data: pessoaData } = useQuery({
@@ -231,19 +233,25 @@ export function PessoaFormPage() {
     onError: (err: Error) => setError(err.message),
   });
 
-  async function handlePhotoChange(e: ChangeEvent<HTMLInputElement>) {
+  function handlePhotoChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
     setError(null);
+    setCropFile(file);
+    e.target.value = '';
+  }
+
+  async function handleCroppedPhotoUpload(croppedFile: File) {
+    setCropFile(null);
+    setError(null);
     setUploadingPhoto(true);
     try {
-      const res = await uploadImagem(file, 'avatars');
+      const res = await uploadImagem(croppedFile, 'avatars');
       setForm((prev) => ({ ...prev, foto_url: res.data.url }));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao enviar foto.');
     } finally {
       setUploadingPhoto(false);
-      e.target.value = '';
     }
   }
 
@@ -864,6 +872,15 @@ export function PessoaFormPage() {
           <Save className="h-4 w-4" /> {saveMut.isPending ? 'Salvando...' : 'Salvar'}
         </button>
       </div>
+      <ImageCropModal
+        file={cropFile}
+        aspect={1}
+        cropShape="round"
+        categoria="avatars"
+        title="Recortar foto da pessoa"
+        onCancel={() => setCropFile(null)}
+        onConfirm={(croppedFile) => void handleCroppedPhotoUpload(croppedFile)}
+      />
     </form>
   );
 }

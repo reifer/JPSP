@@ -71,7 +71,7 @@ export function AppShell() {
 
       <div className="flex-1 flex min-h-0">
         <Sidebar />
-        <main className="flex-1 p-4 sm:p-6 overflow-x-hidden">
+        <main className="flex-1 p-4 sm:p-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-6 overflow-x-hidden">
           <Outlet />
         </main>
       </div>

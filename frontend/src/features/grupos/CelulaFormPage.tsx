@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Camera, Save, Trash2, X } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { GroupCoverImage } from '../../components/ui/GroupCoverImage';
+import { ImageCropModal } from '../../components/ui/ImageCropModal';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiFetch, uploadImagem } from '../../lib/api-client';
@@ -37,6 +38,7 @@ export function CelulaFormPage() {
   const [selectedCategoriaIds, setSelectedCategoriaIds] = useState<string[]>([]);
   const [uploadingCapa, setUploadingCapa] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [cropState, setCropState] = useState<{ file: File; target: 'capa' | 'avatar' } | null>(null);
   const [liderQuery, setLiderQuery] = useState('');
   const [selectedLideres, setSelectedLideres] = useState<Array<{ id: string; nome: string }>>([]);
   const [error, setError] = useState<string | null>(null);
@@ -155,18 +157,25 @@ export function CelulaFormPage() {
     setSelectedLideres((prev) => prev.filter((l) => l.id !== pessoaId));
   }
 
-  async function handleImageUpload(
+  function handleImageUpload(
     e: ChangeEvent<HTMLInputElement>,
     target: 'capa' | 'avatar'
   ) {
     const file = e.target.files?.[0];
     if (!file) return;
     setError(null);
+    setCropState({ file, target });
+    e.target.value = '';
+  }
+
+  async function handleCroppedGroupImage(croppedFile: File, target: 'capa' | 'avatar') {
+    setCropState(null);
+    setError(null);
     if (target === 'capa') setUploadingCapa(true);
     else setUploadingAvatar(true);
 
     try {
-      const res = await uploadImagem(file, 'grupos');
+      const res = await uploadImagem(croppedFile, 'grupos');
       if (target === 'capa') setCapaUrl(res.data.url);
       else setAvatarUrl(res.data.url);
     } catch (err) {
@@ -174,7 +183,6 @@ export function CelulaFormPage() {
     } finally {
       if (target === 'capa') setUploadingCapa(false);
       else setUploadingAvatar(false);
-      e.target.value = '';
     }
   }
 
@@ -477,6 +485,19 @@ export function CelulaFormPage() {
           <Save className="h-4 w-4" /> {mut.isPending ? 'Salvando...' : 'Salvar'}
         </button>
       </div>
+      <ImageCropModal
+        file={cropState?.file ?? null}
+        aspect={cropState?.target === 'capa' ? 16 / 9 : 1}
+        cropShape={cropState?.target === 'avatar' ? 'round' : 'rect'}
+        categoria="grupos"
+        title={cropState?.target === 'capa' ? 'Recortar capa do grupo' : 'Recortar avatar do grupo'}
+        onCancel={() => setCropState(null)}
+        onConfirm={(croppedFile) => {
+          if (cropState) {
+            void handleCroppedGroupImage(croppedFile, cropState.target);
+          }
+        }}
+      />
     </form>
   );
 }

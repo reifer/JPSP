@@ -33,6 +33,7 @@ interface AuthContextValue {
   login: (email_login: string, senha: string) => Promise<void>;
   loginWithBiometria: (email_login?: string) => Promise<void>;
   logout: () => Promise<void>;
+  refreshSession: () => Promise<void>;
   switchContext: (params: {
     modo: ContextModo;
     igreja_id?: string | null;
@@ -273,6 +274,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setPresbiterio(branding);
   }, []);
 
+  const refreshSession = useCallback(async () => {
+    const data = await apiFetch<{
+      access_token: string;
+      usuario: UsuarioAuth;
+      presbiterio?: PresbiterioBranding | null;
+      celulas_lideradas?: CelulaLideradaResumo[];
+      contextos_disponiveis: ContextoDisponivel[];
+    }>('/auth/refresh', { method: 'POST' }, false);
+
+    setAuthHeadersState({ accessToken: data.access_token });
+    setUsuario(data.usuario);
+    setPresbiterio(data.presbiterio ?? null);
+    setCelulasLideradas(data.celulas_lideradas ?? []);
+    setContextosDisponiveis(data.contextos_disponiveis);
+
+    setContextoAtivo((prev) => {
+      if (!prev) {
+        const first = data.contextos_disponiveis[0] ?? null;
+        if (first) {
+          setAuthHeadersState({ modo: first.modo, igrejaId: first.igreja_id });
+        }
+        return first;
+      }
+      const matched = data.contextos_disponiveis.find(
+        (c) =>
+          c.modo === prev.modo &&
+          c.igreja_id === prev.igreja_id &&
+          c.papel_codigo === prev.papel_codigo
+      );
+      return matched ?? prev;
+    });
+  }, []);
+
   const mustChangePassword = Boolean(
     usuario?.mustChangePassword ?? usuario?.precisa_trocar_senha
   );
@@ -294,6 +328,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         login,
         loginWithBiometria,
         logout,
+        refreshSession,
         switchContext,
       }}
     >

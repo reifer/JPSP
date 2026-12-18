@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Building2, Camera, Edit2, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { ChangeEvent, FormEvent, useEffect, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
+import { ImageCropModal } from '../../components/ui/ImageCropModal';
 import { apiFetch, resolveAssetUrl, uploadImagem } from '../../lib/api-client';
 import { IgrejaResumo, PresbiterioBranding } from '../../types/auth';
 import { DesignacoesPanel } from './DesignacoesPanel';
@@ -19,6 +20,10 @@ export function IgrejasAdminPage() {
   const [cidade, setCidade] = useState('');
   const [bairro, setBairro] = useState('');
   const [uploadingIgrejaLogo, setUploadingIgrejaLogo] = useState(false);
+  const [cropLogoState, setCropLogoState] = useState<{
+    file: File;
+    target: 'presbiterio' | 'igreja';
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [presbNomeMinisterio, setPresbNomeMinisterio] = useState('Lighthouse Sistema de Gestão Ministerial');
@@ -119,26 +124,22 @@ export function IgrejasAdminPage() {
     );
   }
 
-  async function handlePresbLogoUpload(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setPresbMsg(null);
-    setUploadingPresbLogo(true);
-    try {
-      const res = await uploadImagem(file, 'logos');
-      setPresbLogoUrl(res.data.url);
-      setPresbImgError(false);
-    } catch (err) {
-      setPresbMsg(err instanceof Error ? err.message : 'Erro ao enviar logo.');
-    } finally {
-      setUploadingPresbLogo(false);
-      e.target.value = '';
+  async function uploadLogoDirect(file: File, target: 'presbiterio' | 'igreja') {
+    if (target === 'presbiterio') {
+      setPresbMsg(null);
+      setUploadingPresbLogo(true);
+      try {
+        const res = await uploadImagem(file, 'logos');
+        setPresbLogoUrl(res.data.url);
+        setPresbImgError(false);
+      } catch (err) {
+        setPresbMsg(err instanceof Error ? err.message : 'Erro ao enviar logo.');
+      } finally {
+        setUploadingPresbLogo(false);
+      }
+      return;
     }
-  }
 
-  async function handleIgrejaLogoUpload(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
     setError(null);
     setUploadingIgrejaLogo(true);
     try {
@@ -148,8 +149,31 @@ export function IgrejasAdminPage() {
       setError(err instanceof Error ? err.message : 'Erro ao enviar logo.');
     } finally {
       setUploadingIgrejaLogo(false);
-      e.target.value = '';
     }
+  }
+
+  function handlePresbLogoUpload(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+    if (file.type === 'image/svg+xml') {
+      void uploadLogoDirect(file, 'presbiterio');
+      return;
+    }
+    setPresbMsg(null);
+    setCropLogoState({ file, target: 'presbiterio' });
+  }
+
+  function handleIgrejaLogoUpload(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+    if (file.type === 'image/svg+xml') {
+      void uploadLogoDirect(file, 'igreja');
+      return;
+    }
+    setError(null);
+    setCropLogoState({ file, target: 'igreja' });
   }
 
   function handleSubmit(e: FormEvent) {
@@ -480,6 +504,22 @@ export function IgrejasAdminPage() {
         </div>
       </form>
       </div>
+
+      <ImageCropModal
+        file={cropLogoState?.file ?? null}
+        aspect={1}
+        cropShape="rect"
+        categoria="logos"
+        title="Recortar logo"
+        onCancel={() => setCropLogoState(null)}
+        onConfirm={(croppedFile) => {
+          if (cropLogoState) {
+            const target = cropLogoState.target;
+            setCropLogoState(null);
+            void uploadLogoDirect(croppedFile, target);
+          }
+        }}
+      />
     </div>
   );
 }

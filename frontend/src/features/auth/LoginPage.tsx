@@ -42,6 +42,13 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       await login(email, senha);
+      if (isWebAuthnSuportado() || isModoBiometriaDevFrontend()) {
+        try {
+          sessionStorage.setItem('jpsp_prompt_biometria_pos_login', '1');
+        } catch {
+          // ignore storage errors
+        }
+      }
       navigate('/', { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Falha ao autenticar');

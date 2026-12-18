@@ -1,6 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ShieldCheck, Trash2 } from 'lucide-react';
+import { useAuth } from '../../contexts/AuthContext';
 import { apiFetch } from '../../lib/api-client';
 import { DesignacaoTipo } from '../../types/auth';
 import { listPessoas } from '../pessoas/pessoasApi';
@@ -24,6 +25,7 @@ export function DesignacoesPanel({
   canManage: boolean;
 }) {
   const qc = useQueryClient();
+  const { refreshSession } = useAuth();
   const [pessoaId, setPessoaId] = useState('');
   const [tipo, setTipo] = useState<DesignacaoTipo>('FINANCEIRO');
   const [error, setError] = useState<string | null>(null);
@@ -50,6 +52,7 @@ export function DesignacoesPanel({
       setPessoaId('');
       setError(null);
       void qc.invalidateQueries({ queryKey: ['core', 'designacoes', igrejaId] });
+      void refreshSession();
     },
     onError: (err) => {
       setError(err instanceof Error ? err.message : 'Erro ao atribuir designação.');
@@ -61,6 +64,7 @@ export function DesignacoesPanel({
       apiFetch(`/igrejas/${igrejaId}/designacoes/${designacaoId}`, { method: 'DELETE' }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['core', 'designacoes', igrejaId] });
+      void refreshSession();
     },
   });
 

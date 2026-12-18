@@ -192,7 +192,10 @@ export async function createAtividade(req: Request, input: CreateAtividadeInput)
     escopo,
     presbiterioId: req.presbiterioId ?? null,
     igrejaId: targetIgrejaId,
-    input,
+    input: {
+      ...input,
+      rrule: normalizedRrule,
+    },
   });
 }
 
@@ -206,6 +209,18 @@ export async function updateAtividade(
   assertCanMutateScope(ativ.escopo, req);
   if (ativ.escopo === 'LOCAL' && !req.activeRoles?.includes('ADMIN_GLOBAL') && ativ.igreja_id !== req.tenantIgrejaId) {
     throw new AppError(403, 'Acesso negado a atividade de outra igreja.', 'FORBIDDEN_TENANT');
+  }
+
+  if (input.rrule !== undefined) {
+    const normalizedRrule = input.rrule?.trim() || null;
+    if (normalizedRrule) {
+      try {
+        RRule.parseString(normalizedRrule);
+      } catch {
+        throw new AppError(400, 'Regra RRULE inválida.', 'INVALID_RRULE');
+      }
+    }
+    input.rrule = normalizedRrule;
   }
 
   if (input.excecao_data_original) {

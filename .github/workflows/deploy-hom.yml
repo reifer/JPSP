@@ -107,9 +107,13 @@ jobs:
     needs: validate
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    environment:
+      name: homologacao
+      url: https://light.iprsm.com.br
 
     steps:
       - name: Validar secrets SSH obrigatórios
+        shell: bash
         env:
           HOM_HOST: ${{ secrets.HOM_HOST }}
           HOM_USERNAME: ${{ secrets.HOM_USERNAME }}

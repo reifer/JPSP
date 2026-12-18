@@ -21,10 +21,9 @@ name: Deploy HOM (lighthouse-v1)
 # ==============================================================================
 
 on:
-  pull_request:
-    branches: [hom]
   push:
-    branches: [hom]
+    branches:
+      - hom
   workflow_dispatch:
 
 concurrency:
@@ -167,11 +166,72 @@ jobs:
           npm --prefix backend install --prefer-offline --no-audit --no-fund
           npm --prefix frontend install --prefer-offline --no-audit --no-fund
 
-          echo "==> Aplicando migrações no banco lighthouse_hom..."
+          echo "==> Aguardando PostgreSQL (lighthouse_hom) ficar disponível..."
+          DB_READY=0
+          for i in 1 2 3 4 5 6 7 8; do
+            if NODE_PATH="$APP_DIR/backend/node_modules:$APP_DIR/node_modules" node -e "
+              require('dotenv').config({ path: '$APP_DIR/.env' });
+              const { Pool } = require('pg');
+              const pool = new Pool(
+                process.env.DATABASE_URL
+                  ? { connectionString: process.env.DATABASE_URL }
+                  : {
+                      host: process.env.DB_HOST || 'localhost',
+                      port: Number(process.env.DB_PORT || 5432),
+                      user: process.env.DB_USER,
+                      password: process.env.DB_PASSWORD,
+                      database: process.env.DB_NAME,
+                    }
+              );
+              pool.query('SELECT 1')
+                .then(() => pool.end().then(() => process.exit(0)))
+                .catch(() => pool.end().catch(() => {}).then(() => process.exit(1)));
+            " >/dev/null 2>&1; then
+              DB_READY=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$DB_READY" -ne 1 ]; then
+            echo "ERRO: PostgreSQL não respondeu em tempo hábil."
+            exit 1
+          fi
+
+          echo "==> Aplicando migrações no banco lighthouse_hom (bootstrap seguro)..."
           if npm --prefix backend run | grep -q "db:migrar"; then
             npm --prefix backend run db:migrar
           else
             npm --prefix backend run db:migrate
+          fi
+
+          echo "==> Verificando se o seed inicial é necessário (banco vazio)..."
+          USUARIOS_COUNT="$(
+            NODE_PATH="$APP_DIR/backend/node_modules:$APP_DIR/node_modules" node -e "
+              const dotenv = require('dotenv');
+              dotenv.config({ path: '$APP_DIR/.env' });
+              const { Pool } = require('pg');
+              const pool = new Pool(
+                process.env.DATABASE_URL
+                  ? { connectionString: process.env.DATABASE_URL }
+                  : {
+                      host: process.env.DB_HOST || 'localhost',
+                      port: Number(process.env.DB_PORT || 5432),
+                      user: process.env.DB_USER,
+                      password: process.env.DB_PASSWORD,
+                      database: process.env.DB_NAME,
+                    }
+              );
+              pool.query('SELECT COUNT(*)::int AS total FROM usuarios')
+                .then((r) => { console.log(r.rows[0].total); })
+                .catch((err) => { console.error(err.message); process.exitCode = 1; })
+                .finally(() => pool.end());
+            "
+          )"
+          if [ "${USUARIOS_COUNT:-0}" -eq 0 ]; then
+            echo "==> Banco sem usuários: executando seed_core inicial..."
+            npm --prefix backend run db:seed
+          else
+            echo "==> Banco já populado (${USUARIOS_COUNT} usuário(s)): seed inicial ignorado."
           fi
 
           echo "==> Compilando backend e frontend..."
@@ -183,8 +243,19 @@ jobs:
             exit 1
           fi
 
-          echo "==> Reiniciando PM2 (lighthouse-backend)..."
-          pm2 restart lighthouse-backend --update-env
+          echo "==> Ajustando permissões de leitura em frontend/dist para o Nginx..."
+          chmod o+x "$APP_DIR" "$APP_DIR/frontend"
+          chmod -R o+rX "$APP_DIR/frontend/dist"
+
+          echo "==> Iniciando/Reiniciando PM2 (lighthouse-backend)..."
+          if pm2 describe lighthouse-backend >/dev/null 2>&1; then
+            pm2 restart lighthouse-backend --update-env
+          else
+            pm2 start "$APP_DIR/backend/dist/server.js" \
+              --name lighthouse-backend \
+              --cwd "$APP_DIR/backend" \
+              --update-env
+          fi
           pm2 save
 
           echo "==> Validando saúde local da API..."

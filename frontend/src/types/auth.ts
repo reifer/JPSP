@@ -30,6 +30,7 @@ export interface UsuarioAuth {
   nome_completo: string;
   email_login: string;
   foto_url: string | null;
+  fotoUrl?: string | null;
   precisa_trocar_senha: boolean;
   mustChangePassword?: boolean;
   biometria_habilitada?: boolean;

@@ -54,8 +54,12 @@ export function AppShell() {
           <NotificationBell />
           <BiometriaButton />
           {usuario && (
-            <div className="hidden sm:flex items-center gap-2 pl-1">
-              <UserAvatar nome={usuario.nome_completo} fotoUrl={usuario.foto_url} size="sm" />
+            <div className="flex items-center gap-2 pl-1">
+              <UserAvatar
+                nome={usuario.nome_completo}
+                fotoUrl={usuario.foto_url ?? usuario.fotoUrl}
+                size="sm"
+              />
             </div>
           )}
           <button

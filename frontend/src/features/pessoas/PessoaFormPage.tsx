@@ -14,7 +14,7 @@ export function PessoaFormPage() {
   const isEdit = Boolean(id);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { contextoAtivo, usuario } = useAuth();
+  const { contextoAtivo, usuario, refreshSession } = useAuth();
   const canSeePrivate =
     contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL' ||
     contextoAtivo?.papel_codigo === 'ADMIN_LOCAL';
@@ -228,6 +228,9 @@ export function PessoaFormPage() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['pessoas'] });
       void queryClient.invalidateQueries({ queryKey: ['celulas'] });
+      if (isEdit && id === usuario?.pessoa_id) {
+        void refreshSession();
+      }
       navigate('/pessoas');
     },
     onError: (err: Error) => setError(err.message),

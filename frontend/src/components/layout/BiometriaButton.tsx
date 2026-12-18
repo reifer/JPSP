@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Fingerprint, X } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiFetch } from '../../lib/api-client';
@@ -7,6 +7,7 @@ import {
   clearBiometriaLocal,
   criarCredencialWebAuthn,
   formatWebAuthnError,
+  getBiometriaLocal,
   isModoBiometriaDevFrontend,
   isWebAuthnSuportado,
   saveBiometriaLocal,
@@ -15,13 +16,27 @@ import {
 export function BiometriaButton() {
   const { usuario, setBiometriaHabilitadaState } = useAuth();
   const [open, setOpen] = useState(false);
+  const [promptPosLogin, setPromptPosLogin] = useState(false);
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
-  if (!usuario) return null;
-
-  const habilitada = Boolean(usuario.biometria_habilitada);
+  const habilitada = Boolean(usuario?.biometria_habilitada);
   const suportado = isWebAuthnSuportado() || isModoBiometriaDevFrontend();
+
+  useEffect(() => {
+    if (!usuario || habilitada || !suportado || getBiometriaLocal()) return;
+    try {
+      if (sessionStorage.getItem('jpsp_prompt_biometria_pos_login') === '1') {
+        sessionStorage.removeItem('jpsp_prompt_biometria_pos_login');
+        setPromptPosLogin(true);
+        setOpen(true);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [usuario, habilitada, suportado]);
+
+  if (!usuario) return null;
 
   async function handleAtivar() {
     if (!usuario) return;
@@ -115,11 +130,17 @@ export function BiometriaButton() {
             </div>
 
             <p className="text-xs text-slate-600">
-              Status atual:{' '}
-              <span className={`font-semibold ${habilitada ? 'text-emerald-700' : 'text-slate-700'}`}>
-                {habilitada ? 'Ativada' : 'Desativada'}
-              </span>
-              . Ao trocar sua senha, a biometria é revogada automaticamente por segurança.
+              {promptPosLogin && !habilitada ? (
+                'Deseja habilitar a biometria neste dispositivo para os próximos acessos?'
+              ) : (
+                <>
+                  Status atual:{' '}
+                  <span className={`font-semibold ${habilitada ? 'text-emerald-700' : 'text-slate-700'}`}>
+                    {habilitada ? 'Ativada' : 'Desativada'}
+                  </span>
+                  . Ao trocar sua senha, a biometria é revogada automaticamente por segurança.
+                </>
+              )}
             </p>
 
             {msg && (
@@ -145,14 +166,33 @@ export function BiometriaButton() {
                   {loading ? 'Desativando...' : 'Desativar Biometria'}
                 </button>
               ) : (
-                <button
-                  type="button"
-                  disabled={loading || !suportado}
-                  onClick={() => void handleAtivar()}
-                  className="min-h-[44px] px-4 rounded-xl bg-primary text-sm font-medium text-white disabled:opacity-60"
-                >
-                  {loading ? 'Ativando...' : 'Ativar neste Dispositivo'}
-                </button>
+                <>
+                  {promptPosLogin && (
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={() => {
+                        setPromptPosLogin(false);
+                        setOpen(false);
+                      }}
+                      className="min-h-[44px] px-4 rounded-xl border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      Agora não
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={loading || !suportado}
+                    onClick={() => void handleAtivar()}
+                    className="min-h-[44px] px-4 rounded-xl bg-primary text-sm font-medium text-white disabled:opacity-60"
+                  >
+                    {loading
+                      ? 'Ativando...'
+                      : promptPosLogin
+                        ? 'Habilitar Biometria'
+                        : 'Ativar neste Dispositivo'}
+                  </button>
+                </>
               )}
             </div>
           </div>

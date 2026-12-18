@@ -398,6 +398,15 @@ export async function createPessoa(req: Request, input: CreatePessoaInput) {
       });
     }
 
+    if (input.categoriaPessoa === 'TESOUREIRO' && targetIgrejaId) {
+      await client.query(
+        `INSERT INTO igreja_designacoes (igreja_id, pessoa_id, tipo_designacao, ativo, atribuido_por_usuario_id)
+         VALUES ($1, $2, 'FINANCEIRO', TRUE, $3)
+         ON CONFLICT DO NOTHING`,
+        [targetIgrejaId, pessoa.id, req.user!.id]
+      );
+    }
+
     await recordAuditLog(
       {
         usuario_id: req.user!.id,
@@ -592,6 +601,14 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
 
   const updated = await withTransaction(async (client) => {
     const p = await pessoaRepo.updatePessoaRecord(client, id, payload);
+    if ((isGlobal || isAdminLocal) && input.categoriaPessoa === 'TESOUREIRO' && before.igreja_id) {
+      await client.query(
+        `INSERT INTO igreja_designacoes (igreja_id, pessoa_id, tipo_designacao, ativo, atribuido_por_usuario_id)
+         VALUES ($1, $2, 'FINANCEIRO', TRUE, $3)
+         ON CONFLICT DO NOTHING`,
+        [before.igreja_id, id, req.user!.id]
+      );
+    }
     if (grantAccessEmail && grantAccessPerfil && p) {
       await provisionUserAccessForPessoa(client, {
         pessoaId: id,

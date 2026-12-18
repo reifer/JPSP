@@ -229,12 +229,24 @@ export async function getMe(
     throw new AppError(401, 'Usuário inativo ou não encontrado.', 'UNAUTHORIZED');
   }
 
-  const [contextos, igrejaAtiva, presbiterio, celulasLideradas] = await Promise.all([
+  const [contextosRaw, igrejaAtiva, presbiterio, celulasLideradas] = await Promise.all([
     getContextosDisponiveis(usuarioId),
     context.igreja_id ? findIgrejaBrandingById(context.igreja_id) : Promise.resolve(null),
     getPresbiterioBrandingDefault(context.presbiterio_id),
     getCelulasLideradas(usuarioId),
   ]);
+
+  const isGlobalAdmin = contextosRaw.some((c) => c.papel_codigo === 'ADMIN_GLOBAL');
+  const designacoesPessoa = isGlobalAdmin ? [] : await getDesignacoesAtivasByPessoa(user.pessoa_id);
+  const contextos = contextosRaw.map((c) => ({
+    ...c,
+    designacoes:
+      c.modo === 'LOCAL' && c.igreja_id
+        ? designacoesPessoa
+            .filter((d) => d.igreja_id === c.igreja_id)
+            .map((d) => d.tipo_designacao)
+        : [],
+  }));
 
   return {
     usuario: {

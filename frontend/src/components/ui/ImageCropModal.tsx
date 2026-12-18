@@ -152,7 +152,7 @@ export function ImageCropModal({
       aria-label={title}
       className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4"
     >
-      <div className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl border border-slate-200 space-y-4">
+      <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-5 shadow-xl border border-slate-200 space-y-4">
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-base font-semibold text-slate-900">{title}</h3>
@@ -170,7 +170,7 @@ export function ImageCropModal({
           </button>
         </div>
 
-        <div className="relative w-full h-72 rounded-xl overflow-hidden bg-slate-900">
+        <div className="relative w-full h-60 sm:h-72 rounded-xl overflow-hidden bg-slate-900">
           <Cropper
             image={imageSrc}
             crop={crop}

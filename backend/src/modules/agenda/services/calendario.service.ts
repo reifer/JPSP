@@ -169,9 +169,10 @@ export async function createAtividade(req: Request, input: CreateAtividadeInput)
   const escopo = input.escopo ?? (req.contextModo === 'PRESBITERIO' ? 'PRESBITERIO' : 'LOCAL');
   assertCanMutateScope(escopo, req);
 
-  if (input.rrule) {
+  const normalizedRrule = input.rrule?.trim() || null;
+  if (normalizedRrule) {
     try {
-      RRule.parseString(input.rrule);
+      RRule.parseString(normalizedRrule);
     } catch {
       throw new AppError(400, 'Regra RRULE inválida.', 'INVALID_RRULE');
     }

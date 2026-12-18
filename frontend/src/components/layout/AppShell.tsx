@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { LogOut } from 'lucide-react';
-import { Outlet } from 'react-router-dom';
+import { Link, Outlet } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTenantTheme } from '../../contexts/TenantThemeContext';
 import { resolveAssetUrl } from '../../lib/api-client';
@@ -54,13 +54,18 @@ export function AppShell() {
           <NotificationBell />
           <BiometriaButton />
           {usuario && (
-            <div className="flex items-center gap-2 pl-1">
+            <Link
+              to={`/pessoas/${usuario.pessoa_id}/editar`}
+              aria-label="Editar meu perfil"
+              title="Meu perfil"
+              className="flex items-center gap-2 pl-1 rounded-full focus:outline-none focus:ring-2 focus:ring-primary"
+            >
               <UserAvatar
                 nome={usuario.nome_completo}
                 fotoUrl={usuario.foto_url ?? usuario.fotoUrl}
                 size="sm"
               />
-            </div>
+            </Link>
           )}
           <button
             type="button"

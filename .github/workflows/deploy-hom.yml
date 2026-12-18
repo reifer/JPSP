@@ -16,7 +16,7 @@ name: Deploy HOM (lighthouse-v1)
 # - Banco PostgreSQL Docker: container `lighthouse_db` (banco `lighthouse_hom`)
 # - Processo PM2: `lighthouse-backend` (/var/www/jpsp/backend/dist/server.js)
 # - Arquivo /var/www/jpsp/.env: NUNCA sobrescrever no deploy
-#   (preserva STEALTH_GATE_ENABLED, VITE_STEALTH_GATE_ENABLED, CORS_ORIGIN/CORS_ORIGEM,
+#   (preserva STEALTH_GATE_ENABLED, VITE_STEALTH_GATE_ENABLED, CORS_ORIGIN,
 #    WEBAUTHN_RP_ID, WEBAUTHN_ORIGEM, credenciais de banco e chaves VAPID).
 #
 # Checklist adicional para suporte a www.light.iprsm.com.br (este workflow NAO

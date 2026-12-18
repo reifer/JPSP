@@ -22,16 +22,33 @@ async function runMigrations(): Promise<void> {
   );
   const applied = new Set(appliedResult.rows.map((row) => row.filename));
 
+  const baseTableRes = await pool.query<{ exists: string | null }>(
+    `SELECT to_regclass('public.usuarios') AS exists`
+  );
+  const baseSchemaAlreadyExists = Boolean(baseTableRes.rows[0]?.exists);
+
   for (const file of files) {
     if (applied.has(file)) {
       console.log(`[migrate] Ignorada (já aplicada): ${file}`);
       continue;
     }
 
+    if (file === '001_init_global_schema.sql' && baseSchemaAlreadyExists) {
+      await pool.query(
+        'INSERT INTO schema_migrations (filename) VALUES ($1) ON CONFLICT (filename) DO NOTHING',
+        [file]
+      );
+      console.log(`[migrate] Schema base já existente — marcada como aplicada: ${file}`);
+      continue;
+    }
+
     const sql = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
     await withTransaction(async (client) => {
       await client.query(sql);
-      await client.query('INSERT INTO schema_migrations (filename) VALUES ($1)', [file]);
+      await client.query(
+        'INSERT INTO schema_migrations (filename) VALUES ($1) ON CONFLICT (filename) DO NOTHING',
+        [file]
+      );
     });
     console.log(`[migrate] Aplicada com sucesso: ${file}`);
   }

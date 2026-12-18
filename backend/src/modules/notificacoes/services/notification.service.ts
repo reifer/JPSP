@@ -82,6 +82,7 @@ export interface INotificationService {
     presbiterioId: string;
     celulaIds: string[];
     usuarioProprioId?: string | null;
+    dataReferencia?: string;
   }): Promise<void>;
 
   notificarRelatorioCelulaPreenchido(params: {
@@ -131,6 +132,7 @@ export interface INotificationService {
     presbiterioId: string | null;
     igrejaId: string | null;
     ehHoje: boolean;
+    dataReferencia?: string;
   }): Promise<void>;
 
   notificarGrupoSemReuniao(params: {
@@ -291,6 +293,7 @@ export class NotificationService implements INotificationService {
     presbiterioId: string;
     celulaIds: string[];
     usuarioProprioId?: string | null;
+    dataReferencia?: string;
   }): Promise<void> {
     const destinatarios = await repo.findAniversarianteDestinatarios({
       igrejaId: params.igrejaId,
@@ -308,6 +311,7 @@ export class NotificationService implements INotificationService {
       urlDestino: '/pessoas',
       entidadeOrigem: 'pessoas',
       entidadeOrigemId: params.pessoaId,
+      metadados: params.dataReferencia ? { data_referencia: params.dataReferencia } : undefined,
     });
   }
 
@@ -440,6 +444,7 @@ export class NotificationService implements INotificationService {
     presbiterioId: string | null;
     igrejaId: string | null;
     ehHoje: boolean;
+    dataReferencia?: string;
   }): Promise<void> {
     const destinatarios = await this.resolveEventoDestinatarios(params);
     const dataFmt = formatTimestampPtBrSaoPaulo(params.inicioEm);
@@ -455,6 +460,7 @@ export class NotificationService implements INotificationService {
       urlDestino: '/agenda',
       entidadeOrigem: 'agenda_eventos',
       entidadeOrigemId: params.eventoId,
+      metadados: params.dataReferencia ? { data_referencia: params.dataReferencia } : undefined,
     });
   }
 

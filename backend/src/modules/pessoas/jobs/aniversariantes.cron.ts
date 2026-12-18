@@ -46,7 +46,10 @@ export async function runAniversariantesJob(
       `SELECT 1 FROM notificacoes
        WHERE tipo = 'ANIVERSARIANTE_DIA'
          AND entidade_origem_id = $1
-         AND (created_at AT TIME ZONE 'America/Sao_Paulo')::date = $2::date
+         AND (
+           (created_at AT TIME ZONE 'America/Sao_Paulo')::date = $2::date
+           OR metadados->>'data_referencia' = $2::text
+         )
        LIMIT 1`,
       [row.pessoa_id, isoDate]
     );
@@ -61,6 +64,7 @@ export async function runAniversariantesJob(
       presbiterioId: row.presbiterio_id,
       celulaIds: row.celula_ids ?? [],
       usuarioProprioId: row.usuario_proprio_id,
+      dataReferencia: isoDate,
     });
 
     await recordAuditLog({

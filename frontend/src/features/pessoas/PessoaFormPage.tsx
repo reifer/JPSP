@@ -331,7 +331,7 @@ export function PessoaFormPage() {
               <span>{uploadingPhoto ? 'Enviando...' : 'Escolher Foto'}</span>
               <input
                 type="file"
-                accept="image/jpeg,image/png,image/webp"
+                accept="image/*"
                 onChange={(e) => void handlePhotoChange(e)}
                 disabled={uploadingPhoto}
                 className="sr-only"
@@ -348,6 +348,11 @@ export function PessoaFormPage() {
             )}
           </div>
           <p className="text-xs text-slate-500">JPEG, PNG ou WebP até 3 MB.</p>
+          {error && (
+            <p role="alert" className="text-xs text-red-700">
+              {error}
+            </p>
+          )}
         </div>
       </div>
 

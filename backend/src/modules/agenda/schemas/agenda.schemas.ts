@@ -38,7 +38,13 @@ export const CreateAtividadeSchema = z
     inicio_em: z.string().datetime(),
     fim_em: z.string().datetime(),
     dia_inteiro: z.boolean().default(false),
-    rrule: z.string().trim().max(500).optional().nullable(),
+    rrule: z
+      .string()
+      .trim()
+      .max(500)
+      .optional()
+      .nullable()
+      .transform((v) => (v && v.length > 0 ? v : null)),
     local: z.string().trim().max(255).optional().nullable(),
     descricao: z.string().trim().max(2000).optional().nullable(),
     escopo: EscopoRecursoSchema.optional(),

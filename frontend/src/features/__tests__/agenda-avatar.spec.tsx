@@ -106,8 +106,10 @@ describe('AppShell Avatar & CalendarioPage (foco em eventos e erro no modal)', (
     cleanup();
   });
 
-  it('AppShell renderiza foto do usuário no topo quando foto_url está preenchida e iniciais quando null', () => {
+  it('AppShell renderiza foto do usuário no topo com link para editar perfil e iniciais quando null', () => {
     renderUi(<AppShell />);
+    const link = screen.getByRole('link', { name: 'Editar meu perfil' });
+    expect(link.getAttribute('href')).toBe('/pessoas/p-1/editar');
     const img = screen.getByAltText('Reifer Junior') as HTMLImageElement;
     expect(img.tagName).toBe('IMG');
     expect(img.src).toContain('/uploads/avatars/foto-reifer.png');
@@ -135,9 +137,19 @@ describe('AppShell Avatar & CalendarioPage (foco em eventos e erro no modal)', (
     fireEvent.change(screen.getByPlaceholderText('Título da atividade'), {
       target: { value: 'Vigília Geral' },
     });
+    fireEvent.change(screen.getByLabelText('Descrição (opcional)'), {
+      target: { value: 'Último culto do ano.' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
 
     await waitFor(() => {
+      expect(mocks.createAtividade).toHaveBeenCalledWith(
+        expect.objectContaining({
+          titulo: 'Vigília Geral',
+          descricao: 'Último culto do ano.',
+          rrule: null,
+        })
+      );
       const alert = screen.getByRole('alert');
       expect(alert.textContent).toContain('Regra RRULE inválida.');
     });

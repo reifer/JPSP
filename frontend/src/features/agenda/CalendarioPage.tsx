@@ -47,6 +47,8 @@ export function CalendarioPage() {
   const [titulo, setTitulo] = useState('');
   const [inicio, setInicio] = useState(() => toLocalDateTimeInput(new Date()));
   const [fim, setFim] = useState(() => toLocalDateTimeInput(new Date(Date.now() + 3600_000)));
+  const [descricao, setDescricao] = useState('');
+  const [repetirEvento, setRepetirEvento] = useState(false);
   const [rrule, setRrule] = useState('');
   const [escopoAtiv, setEscopoAtiv] = useState<'PRESBITERIO' | 'LOCAL'>('PRESBITERIO');
   const [igrejaAtivId, setIgrejaAtivId] = useState('');
@@ -86,7 +88,8 @@ export function CalendarioPage() {
         titulo: titulo.trim(),
         inicio_em: new Date(inicio).toISOString(),
         fim_em: new Date(fim).toISOString(),
-        rrule: rrule.trim() || null,
+        descricao: descricao.trim() || null,
+        rrule: repetirEvento && rrule.trim() ? rrule.trim() : null,
         ...(isPresbiterioMode
           ? {
               escopo: escopoAtiv,
@@ -97,6 +100,8 @@ export function CalendarioPage() {
     onSuccess: () => {
       setModalOpen(false);
       setTitulo('');
+      setDescricao('');
+      setRepetirEvento(false);
       setRrule('');
       setCreateError(null);
       void qc.invalidateQueries({ queryKey: ['agenda', 'calendario'] });
@@ -363,7 +368,10 @@ export function CalendarioPage() {
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
-          <form onSubmit={handleSubmit} className="w-full max-w-md rounded-2xl bg-white p-5 space-y-3">
+          <form
+            onSubmit={handleSubmit}
+            className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-5 space-y-3"
+          >
             <h3 className="font-semibold text-slate-900">Nova Atividade</h3>
             {createError && (
               <div
@@ -427,12 +435,36 @@ export function CalendarioPage() {
               onChange={(e) => setFim(e.target.value)}
               className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
             />
-            <input
-              value={rrule}
-              onChange={(e) => setRrule(e.target.value)}
-              placeholder="Recorrência RRULE (opcional, ex: FREQ=WEEKLY;BYDAY=SA)"
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-            />
+            <div className="space-y-1">
+              <label htmlFor="ativ-descricao" className="block text-xs font-medium text-slate-700">
+                Descrição (opcional)
+              </label>
+              <textarea
+                id="ativ-descricao"
+                rows={3}
+                value={descricao}
+                onChange={(e) => setDescricao(e.target.value)}
+                placeholder="Detalhes da atividade (opcional)"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <label className="min-h-[44px] flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={repetirEvento}
+                onChange={(e) => setRepetirEvento(e.target.checked)}
+                className="rounded border-slate-300 text-primary focus:ring-primary"
+              />
+              Repetir atividade (opcional)
+            </label>
+            {repetirEvento && (
+              <input
+                value={rrule}
+                onChange={(e) => setRrule(e.target.value)}
+                placeholder="Regra RRULE (ex: FREQ=WEEKLY;BYDAY=SA)"
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+              />
+            )}
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"

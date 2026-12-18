@@ -50,7 +50,10 @@ export async function runAgendaLembretesJob(
        WHERE tipo = 'LEMBRETE_EVENTO'
          AND entidade_origem = 'agenda_eventos'
          AND entidade_origem_id = $1
-         AND (created_at AT TIME ZONE 'America/Sao_Paulo')::date = $2::date
+         AND (
+           (created_at AT TIME ZONE 'America/Sao_Paulo')::date = $2::date
+           OR metadados->>'data_referencia' = $2::text
+         )
        LIMIT 1`,
       [ev.id, isoDate]
     );
@@ -68,6 +71,7 @@ export async function runAgendaLembretesJob(
       presbiterioId: ev.presbiterio_id_resolvido,
       igrejaId: ev.igreja_id,
       ehHoje: ev.eh_hoje,
+      dataReferencia: isoDate,
     });
     notificacoesDisparadas++;
   }

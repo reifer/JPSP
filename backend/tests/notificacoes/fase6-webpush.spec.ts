@@ -24,6 +24,9 @@ describe('Fase 6 — Notificações Web Push (Ensino 10h-13h, Reuniões e Aniver
   let reuniaoPreparadaId = '';
   let reuniaoPendenteId = '';
   let anivPessoaId = '';
+  let eventoId = '';
+  let celulaAlertaId = '';
+  let membroId = '';
 
   beforeAll(async () => {
     const igRes = await pool.query<{ id: string }>(
@@ -148,29 +151,41 @@ describe('Fase 6 — Notificações Web Push (Ensino 10h-13h, Reuniões e Aniver
   });
 
   afterAll(async () => {
-    const origemIds = [estudoId, reuniaoPreparadaId, reuniaoPendenteId, anivPessoaId].filter(Boolean);
+    const origemIds = [
+      estudoId,
+      reuniaoPreparadaId,
+      reuniaoPendenteId,
+      anivPessoaId,
+      eventoId,
+      celulaAlertaId,
+      membroId,
+    ].filter(Boolean);
     if (origemIds.length > 0) {
       await pool.query(`DELETE FROM notificacoes WHERE entidade_origem_id = ANY($1::uuid[])`, [origemIds]);
+    }
+    if (eventoId) {
+      await pool.query(`DELETE FROM agenda_eventos WHERE id = $1`, [eventoId]);
     }
     if (estudoId) {
       await pool.query(`DELETE FROM ensino_estudo_leituras WHERE estudo_id = $1`, [estudoId]);
       await pool.query(`DELETE FROM ensino_estudos WHERE id = $1`, [estudoId]);
     }
-    if (celulaId) {
-      await pool.query(`DELETE FROM celula_reunioes WHERE celula_id = $1`, [celulaId]);
-      await pool.query(`DELETE FROM celula_membros WHERE celula_id = $1`, [celulaId]);
+    const celulaIds = [celulaId, celulaAlertaId].filter(Boolean);
+    if (celulaIds.length > 0) {
+      await pool.query(`DELETE FROM celula_reunioes WHERE celula_id = ANY($1::uuid[])`, [celulaIds]);
+      await pool.query(`DELETE FROM celula_membros WHERE celula_id = ANY($1::uuid[])`, [celulaIds]);
     }
     const userIds = [liderUsuarioId, adminUsuarioId].filter(Boolean);
     if (userIds.length > 0) {
       await pool.query(`DELETE FROM usuario_papeis WHERE usuario_id = ANY($1::uuid[])`, [userIds]);
       await pool.query(`DELETE FROM usuarios WHERE id = ANY($1::uuid[])`, [userIds]);
     }
-    const pessoaIds = [liderPessoaId, adminPessoaId, anivPessoaId].filter(Boolean);
+    const pessoaIds = [liderPessoaId, adminPessoaId, anivPessoaId, membroId].filter(Boolean);
     if (pessoaIds.length > 0) {
       await pool.query(`DELETE FROM pessoas WHERE id = ANY($1::uuid[])`, [pessoaIds]);
     }
-    if (celulaId) {
-      await pool.query(`DELETE FROM celulas WHERE id = $1`, [celulaId]);
+    if (celulaIds.length > 0) {
+      await pool.query(`DELETE FROM celulas WHERE id = ANY($1::uuid[])`, [celulaIds]);
     }
     await pool.end();
   });
@@ -261,7 +276,13 @@ describe('Fase 6 — Notificações Web Push (Ensino 10h-13h, Reuniões e Aniver
     await runAniversariantesJob(new Date('2026-12-16T12:00:00Z'), svc);
     const anivNotifs = await pool.query(
       `SELECT id FROM notificacoes
-       WHERE tipo = 'ANIVERSARIANTE_DIA' AND entidade_origem_id = $1 AND destinatario_usuario_id = $2`,
+       WHERE tipo = 'ANIVERSARIANTE_DIA'
+         AND entidade_origem_id = $1
+         AND destinatario_usuario_id = $2
+         AND (
+           metadados->>'data_referencia' = '2026-12-16'
+           OR (created_at AT TIME ZONE 'America/Sao_Paulo')::date = '2026-12-16'
+         )`,
       [anivPessoaId, liderUsuarioId]
     );
     expect(anivNotifs.rowCount).toBe(1);
@@ -285,7 +306,7 @@ describe('Fase 6 — Notificações Web Push (Ensino 10h-13h, Reuniões e Aniver
        ) RETURNING id`,
       [presbiterioId, igrejaId, `Culto Teste Lembrete ${ts}`]
     );
-    const eventoId = eventoRes.rows[0]!.id;
+    eventoId = eventoRes.rows[0]!.id;
 
     const refDate = new Date('2026-12-16T12:00:00Z');
     const run1 = await runAgendaLembretesJob(refDate, svc);
@@ -313,7 +334,7 @@ describe('Fase 6 — Notificações Web Push (Ensino 10h-13h, Reuniões e Aniver
        RETURNING id`,
       [igrejaId, `Grupo Alerta 23d ${ts}`]
     );
-    const celulaAlertaId = celulaAlertaRes.rows[0]!.id;
+    celulaAlertaId = celulaAlertaRes.rows[0]!.id;
 
     await pool.query(
       `INSERT INTO celula_membros (igreja_id, celula_id, pessoa_id, funcao, ativo)
@@ -326,7 +347,7 @@ describe('Fase 6 — Notificações Web Push (Ensino 10h-13h, Reuniões e Aniver
        VALUES ($1, $2, 'ATIVO') RETURNING id`,
       [igrejaId, `Membro Evasao ${ts}`]
     );
-    const membroId = membroRes.rows[0]!.id;
+    membroId = membroRes.rows[0]!.id;
 
     await pool.query(
       `INSERT INTO celula_membros (igreja_id, celula_id, pessoa_id, funcao, ativo)

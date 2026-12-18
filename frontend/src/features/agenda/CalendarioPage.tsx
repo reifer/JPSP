@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarPlus, Copy, Eye, Globe, Lock, Pencil, Trash2 } from 'lucide-react';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { useAuth } from '../../contexts/AuthContext';
-import { API_BASE_URL } from '../../lib/api-client';
+import { API_BASE_URL, apiFetch } from '../../lib/api-client';
+import { IgrejaResumo } from '../../types/auth';
 import {
   CalendarioItem,
   createAgendaCategoria,
@@ -16,10 +17,16 @@ import {
   updateAtividade,
 } from './agendaApi';
 
+function toLocalDateTimeInput(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export function CalendarioPage() {
   const { contextoAtivo } = useAuth();
   const qc = useQueryClient();
   const isGlobal = contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL';
+  const isPresbiterioMode = isGlobal && contextoAtivo?.modo === 'PRESBITERIO';
   const canManage = isGlobal || contextoAtivo?.papel_codigo === 'ADMIN_LOCAL';
 
   const formatOrigemLabel = (origem: string): string => {
@@ -35,11 +42,15 @@ export function CalendarioPage() {
     }
   };
 
+  const [incluirGrupos, setIncluirGrupos] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [titulo, setTitulo] = useState('');
-  const [inicio, setInicio] = useState(() => new Date().toISOString().slice(0, 16));
-  const [fim, setFim] = useState(() => new Date(Date.now() + 3600_000).toISOString().slice(0, 16));
+  const [inicio, setInicio] = useState(() => toLocalDateTimeInput(new Date()));
+  const [fim, setFim] = useState(() => toLocalDateTimeInput(new Date(Date.now() + 3600_000)));
   const [rrule, setRrule] = useState('');
+  const [escopoAtiv, setEscopoAtiv] = useState<'PRESBITERIO' | 'LOCAL'>('PRESBITERIO');
+  const [igrejaAtivId, setIgrejaAtivId] = useState('');
+  const [createError, setCreateError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   const [viewItem, setViewItem] = useState<CalendarioItem | null>(null);
@@ -54,8 +65,14 @@ export function CalendarioPage() {
   const rangeEnd = new Date(Date.now() + 30 * 86400_000).toISOString();
 
   const { data, isLoading } = useQuery({
-    queryKey: ['agenda', 'calendario'],
-    queryFn: () => getCalendario(rangeStart, rangeEnd),
+    queryKey: ['agenda', 'calendario', incluirGrupos],
+    queryFn: () => getCalendario(rangeStart, rangeEnd, { incluirCelulas: incluirGrupos }),
+  });
+
+  const { data: igrejasData } = useQuery({
+    queryKey: ['core', 'igrejas', 'agenda-modal'],
+    queryFn: () => apiFetch<{ data: IgrejaResumo[] }>('/igrejas?ativo=true'),
+    enabled: isPresbiterioMode,
   });
 
   const { data: catsData } = useQuery({
@@ -66,15 +83,26 @@ export function CalendarioPage() {
   const createMut = useMutation({
     mutationFn: () =>
       createAtividade({
-        titulo,
+        titulo: titulo.trim(),
         inicio_em: new Date(inicio).toISOString(),
         fim_em: new Date(fim).toISOString(),
-        rrule: rrule || null,
+        rrule: rrule.trim() || null,
+        ...(isPresbiterioMode
+          ? {
+              escopo: escopoAtiv,
+              igreja_id: escopoAtiv === 'LOCAL' ? igrejaAtivId || null : null,
+            }
+          : {}),
       }),
     onSuccess: () => {
       setModalOpen(false);
       setTitulo('');
+      setRrule('');
+      setCreateError(null);
       void qc.invalidateQueries({ queryKey: ['agenda', 'calendario'] });
+    },
+    onError: (err: Error) => {
+      setCreateError(err.message || 'Erro ao criar atividade.');
     },
   });
 
@@ -133,25 +161,59 @@ export function CalendarioPage() {
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    setCreateError(null);
+    if (titulo.trim().length < 2) {
+      setCreateError('Informe um título com pelo menos 2 caracteres.');
+      return;
+    }
+    const inicioDate = new Date(inicio);
+    const fimDate = new Date(fim);
+    if (Number.isNaN(inicioDate.getTime()) || Number.isNaN(fimDate.getTime())) {
+      setCreateError('Informe datas de início e término válidas.');
+      return;
+    }
+    if (fimDate < inicioDate) {
+      setCreateError('A data/hora de término deve ser maior ou igual à de início.');
+      return;
+    }
+    if (isPresbiterioMode && escopoAtiv === 'LOCAL' && !igrejaAtivId) {
+      setCreateError('Selecione uma igreja para a atividade local.');
+      return;
+    }
     createMut.mutate();
   }
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={handleCopyIcs}
-          className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700"
-        >
-          <Copy className="h-4 w-4" />
-          {copied ? 'Link .ics copiado!' : 'Assinar Calendário (.ics)'}
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={handleCopyIcs}
+            className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700"
+          >
+            <Copy className="h-4 w-4" />
+            {copied ? 'Link .ics copiado!' : 'Assinar Calendário (.ics)'}
+          </button>
+
+          <label className="min-h-[44px] inline-flex items-center gap-2 text-xs sm:text-sm text-slate-600 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={incluirGrupos}
+              onChange={(e) => setIncluirGrupos(e.target.checked)}
+              className="rounded border-slate-300 text-primary focus:ring-primary"
+            />
+            Mostrar grupos recorrentes
+          </label>
+        </div>
 
         {canManage && (
           <button
             type="button"
-            onClick={() => setModalOpen(true)}
+            onClick={() => {
+              setCreateError(null);
+              setModalOpen(true);
+            }}
             className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-primary px-4 text-sm font-medium text-white"
           >
             <CalendarPlus className="h-4 w-4" /> Nova Atividade
@@ -303,6 +365,14 @@ export function CalendarioPage() {
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
           <form onSubmit={handleSubmit} className="w-full max-w-md rounded-2xl bg-white p-5 space-y-3">
             <h3 className="font-semibold text-slate-900">Nova Atividade</h3>
+            {createError && (
+              <div
+                role="alert"
+                className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700"
+              >
+                {createError}
+              </div>
+            )}
             <input
               required
               value={titulo}
@@ -310,10 +380,45 @@ export function CalendarioPage() {
               placeholder="Título da atividade"
               className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
             />
+            {isPresbiterioMode && (
+              <div className="space-y-2">
+                <select
+                  aria-label="Escopo da atividade"
+                  value={escopoAtiv}
+                  onChange={(e) => setEscopoAtiv(e.target.value as 'PRESBITERIO' | 'LOCAL')}
+                  className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm bg-white"
+                >
+                  <option value="PRESBITERIO">Presbitério (Todas as igrejas)</option>
+                  <option value="LOCAL">Igreja Local específica</option>
+                </select>
+                {escopoAtiv === 'LOCAL' && (
+                  <select
+                    required
+                    aria-label="Igreja da atividade"
+                    value={igrejaAtivId}
+                    onChange={(e) => setIgrejaAtivId(e.target.value)}
+                    className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm bg-white"
+                  >
+                    <option value="">Selecione a igreja...</option>
+                    {(igrejasData?.data ?? []).map((ig) => (
+                      <option key={ig.id} value={ig.id}>
+                        {ig.nome_igreja || ig.nome_juventude}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            )}
             <input
               type="datetime-local"
               value={inicio}
-              onChange={(e) => setInicio(e.target.value)}
+              onChange={(e) => {
+                const val = e.target.value;
+                setInicio(val);
+                if (val && fim && new Date(val) > new Date(fim)) {
+                  setFim(toLocalDateTimeInput(new Date(new Date(val).getTime() + 3600_000)));
+                }
+              }}
               className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
             />
             <input

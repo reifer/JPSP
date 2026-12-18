@@ -42,6 +42,7 @@ export const CreateAtividadeSchema = z
     local: z.string().trim().max(255).optional().nullable(),
     descricao: z.string().trim().max(2000).optional().nullable(),
     escopo: EscopoRecursoSchema.optional(),
+    igreja_id: z.string().uuid().optional().nullable(),
   })
   .refine((d) => new Date(d.fim_em) >= new Date(d.inicio_em), {
     message: 'fim_em deve ser maior ou igual a inicio_em',

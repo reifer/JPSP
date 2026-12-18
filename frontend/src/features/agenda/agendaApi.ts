@@ -48,9 +48,14 @@ export interface MuralItem {
   expira_em: string | null;
 }
 
-export function getCalendario(inicio: string, fim: string) {
+export function getCalendario(
+  inicio: string,
+  fim: string,
+  options?: { incluirCelulas?: boolean }
+) {
+  const incluirCelulas = options?.incluirCelulas ? 'true' : 'false';
   return apiFetch<{ data: CalendarioItem[] }>(
-    `/agenda/calendario?inicio=${encodeURIComponent(inicio)}&fim=${encodeURIComponent(fim)}`
+    `/agenda/calendario?inicio=${encodeURIComponent(inicio)}&fim=${encodeURIComponent(fim)}&incluir_celulas=${incluirCelulas}`
   );
 }
 

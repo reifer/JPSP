@@ -177,10 +177,20 @@ export async function createAtividade(req: Request, input: CreateAtividadeInput)
     }
   }
 
+  const targetIgrejaId =
+    escopo === 'LOCAL' ? (req.tenantIgrejaId ?? input.igreja_id ?? null) : null;
+  if (escopo === 'LOCAL' && !targetIgrejaId) {
+    throw new AppError(
+      400,
+      'Selecione uma igreja para criar uma atividade local.',
+      'VALIDATION_ERROR'
+    );
+  }
+
   return calRepo.createAtividade({
     escopo,
     presbiterioId: req.presbiterioId ?? null,
-    igrejaId: req.tenantIgrejaId ?? null,
+    igrejaId: targetIgrejaId,
     input,
   });
 }

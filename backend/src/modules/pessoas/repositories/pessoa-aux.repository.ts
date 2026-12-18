@@ -330,7 +330,9 @@ export async function deleteVinculoFamiliar(pessoaId: string, vinculoId: string)
 
 export async function listTransferenciasByPessoa(pessoaId: string) {
   const res = await pool.query(
-    `SELECT pt.*, io.nome_juventude AS igreja_origem_nome, idest.nome_juventude AS igreja_destino_nome
+    `SELECT pt.*,
+            COALESCE(NULLIF(TRIM(io.nome_igreja), ''), io.nome_juventude) AS igreja_origem_nome,
+            COALESCE(NULLIF(TRIM(idest.nome_igreja), ''), idest.nome_juventude) AS igreja_destino_nome
      FROM pessoa_transferencias pt
      INNER JOIN igrejas_locais io ON io.id = pt.igreja_origem_id
      INNER JOIN igrejas_locais idest ON idest.id = pt.igreja_destino_id

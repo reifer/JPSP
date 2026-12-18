@@ -25,8 +25,9 @@ export async function transferirPessoa(
   }
 
   const result = await withTransaction(async (client) => {
-    const destRes = await client.query<{ id: string; nome_juventude: string }>(
-      `SELECT id, nome_juventude FROM igrejas_locais WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
+    const destRes = await client.query<{ id: string; igreja_nome: string }>(
+      `SELECT id, COALESCE(NULLIF(TRIM(nome_igreja), ''), nome_juventude) AS igreja_nome
+       FROM igrejas_locais WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
       [input.igreja_destino_id]
     );
     if (!destRes.rows[0]) {

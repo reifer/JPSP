@@ -1,3 +1,4 @@
+import { clientsClaim } from 'workbox-core';
 import { precacheAndRoute, cleanupOutdatedCaches, createHandlerBoundToURL, PrecacheEntry } from 'workbox-precaching';
 import { registerRoute, NavigationRoute } from 'workbox-routing';
 import { NetworkFirst, NetworkOnly, StaleWhileRevalidate } from 'workbox-strategies';
@@ -11,11 +12,19 @@ declare const self: {
     matchAll: (options?: { type?: 'window'; includeUncontrolled?: boolean }) => Promise<Array<{ focus?: () => Promise<unknown>; navigate?: (url: string) => Promise<unknown> }>>;
     openWindow: (url: string) => Promise<unknown>;
   };
+  skipWaiting: () => Promise<void>;
   addEventListener: (type: string, listener: (event: any) => void) => void;
 };
 
+clientsClaim();
 cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST);
+
+self.addEventListener('message', (event: { data?: { type?: string } }) => {
+  if (event.data?.type === 'SKIP_WAITING') {
+    void self.skipWaiting();
+  }
+});
 
 if (import.meta.env.PROD) {
   registerRoute(

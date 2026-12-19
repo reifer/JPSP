@@ -1,6 +1,6 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { apiFetch, setAuthHeadersState } from '../lib/api-client';
+import { apiFetch, refreshSessionSingleFlight, setAuthHeadersState } from '../lib/api-client';
 import {
   assinarDesafioWebAuthn,
   BiometriaDesafioResponse,
@@ -65,13 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    apiFetch<{
-      access_token: string;
-      usuario: UsuarioAuth;
-      presbiterio?: PresbiterioBranding | null;
-      celulas_lideradas?: CelulaLideradaResumo[];
-      contextos_disponiveis: ContextoDisponivel[];
-    }>('/auth/refresh', { method: 'POST' }, false)
+    refreshSessionSingleFlight()
       .then((data) => {
         if (!active) return;
         setAuthHeadersState({ accessToken: data.access_token });
@@ -275,13 +269,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshSession = useCallback(async () => {
-    const data = await apiFetch<{
-      access_token: string;
-      usuario: UsuarioAuth;
-      presbiterio?: PresbiterioBranding | null;
-      celulas_lideradas?: CelulaLideradaResumo[];
-      contextos_disponiveis: ContextoDisponivel[];
-    }>('/auth/refresh', { method: 'POST' }, false);
+    const data = await refreshSessionSingleFlight();
 
     setAuthHeadersState({ accessToken: data.access_token });
     setUsuario(data.usuario);

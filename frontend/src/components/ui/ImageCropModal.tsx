@@ -32,65 +32,105 @@ function canvasToBlob(
   });
 }
 
-async function cropAndCompressImage(
+export const AVATAR_MAX_DIMENSION = 1024;
+export const AVATAR_MAX_TARGET_BYTES = Math.floor(2.5 * 1024 * 1024);
+
+export async function cropAndCompressImage(
   imageSrc: string,
   pixelCrop: Area,
   categoria: 'avatars' | 'logos' | 'grupos',
   originalFile: File
 ): Promise<File> {
   const image = await loadImage(imageSrc);
-  const maxDimension = categoria === 'grupos' ? 1600 : 800;
-  const maxBytes = (categoria === 'grupos' ? 5 : 3) * 1024 * 1024;
+  const initialMaxDimension = categoria === 'grupos' ? 1600 : AVATAR_MAX_DIMENSION;
+  const targetMaxBytes =
+    categoria === 'grupos' ? Math.floor(4.5 * 1024 * 1024) : AVATAR_MAX_TARGET_BYTES;
+  const targetLabel = categoria === 'grupos' ? '4,5 MB' : '2,5 MB';
 
-  const scale = Math.min(1, maxDimension / Math.max(pixelCrop.width, pixelCrop.height, 1));
-  const targetWidth = Math.max(1, Math.round(pixelCrop.width * scale));
-  const targetHeight = Math.max(1, Math.round(pixelCrop.height * scale));
-
-  const canvas = document.createElement('canvas');
-  canvas.width = targetWidth;
-  canvas.height = targetHeight;
-
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    throw new Error('Contexto 2D indisponível para recorte.');
-  }
-
-  ctx.drawImage(
-    image,
-    pixelCrop.x,
-    pixelCrop.y,
-    pixelCrop.width,
-    pixelCrop.height,
-    0,
-    0,
-    targetWidth,
-    targetHeight
+  const baseScale = Math.min(
+    1,
+    initialMaxDimension / Math.max(pixelCrop.width, pixelCrop.height, 1)
   );
+  const scaleFactors = [1, 0.75, 0.55];
+  const qualities = [0.88, 0.78, 0.68, 0.56, 0.45];
 
-  // Preserva transparência de logos PNG quando dentro do limite de 3 MB
-  if (categoria === 'logos' && originalFile.type === 'image/png') {
-    const pngBlob = await canvasToBlob(canvas, 'image/png');
-    if (pngBlob && pngBlob.size <= maxBytes) {
-      return new File([pngBlob], 'logo.png', { type: 'image/png' });
+  // No iOS Safari, canvas.toBlob(..., 'image/webp') faz fallback silencioso para PNG.
+  // Para avatars, sempre exportamos JPEG real para garantir compatibilidade e magic bytes válidos.
+  const candidateMimes: ReadonlyArray<'image/webp' | 'image/jpeg'> =
+    categoria === 'avatars' ? ['image/jpeg'] : ['image/webp', 'image/jpeg'];
+
+  for (const factor of scaleFactors) {
+    const scale = baseScale * factor;
+    const targetWidth = Math.max(1, Math.round(pixelCrop.width * scale));
+    const targetHeight = Math.max(1, Math.round(pixelCrop.height * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetWidth;
+    canvas.height = targetHeight;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Contexto 2D indisponível para recorte.');
     }
-  }
 
-  const qualities = [0.85, 0.72, 0.58];
-  for (const mime of ['image/webp', 'image/jpeg'] as const) {
-    for (const q of qualities) {
-      const blob = await canvasToBlob(canvas, mime, q);
-      if (blob && blob.size <= maxBytes) {
-        const ext = mime === 'image/webp' ? 'webp' : 'jpg';
-        return new File([blob], `imagem.${ext}`, { type: mime });
+    // Preserva transparência de logos PNG quando dentro do limite seguro
+    if (factor === 1 && categoria === 'logos' && originalFile.type === 'image/png') {
+      ctx.drawImage(
+        image,
+        pixelCrop.x,
+        pixelCrop.y,
+        pixelCrop.width,
+        pixelCrop.height,
+        0,
+        0,
+        targetWidth,
+        targetHeight
+      );
+      const pngBlob = await canvasToBlob(canvas, 'image/png');
+      if (pngBlob && pngBlob.type === 'image/png' && pngBlob.size <= targetMaxBytes) {
+        return new File([pngBlob], 'logo.png', { type: 'image/png' });
+      }
+    }
+
+    for (const mime of candidateMimes) {
+      ctx.clearRect(0, 0, targetWidth, targetHeight);
+      if (mime === 'image/jpeg') {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, targetWidth, targetHeight);
+      }
+      ctx.drawImage(
+        image,
+        pixelCrop.x,
+        pixelCrop.y,
+        pixelCrop.width,
+        pixelCrop.height,
+        0,
+        0,
+        targetWidth,
+        targetHeight
+      );
+
+      for (const q of qualities) {
+        const blob = await canvasToBlob(canvas, mime, q);
+        if (!blob) continue;
+
+        const mimeMatches =
+          mime === 'image/jpeg'
+            ? blob.type === 'image/jpeg' || blob.type === ''
+            : blob.type === mime;
+
+        if (!mimeMatches) continue;
+        if (blob.size <= targetMaxBytes) {
+          const ext = mime === 'image/webp' ? 'webp' : 'jpg';
+          return new File([blob], `imagem.${ext}`, { type: mime });
+        }
       }
     }
   }
 
-  const fallbackBlob = await canvasToBlob(canvas, 'image/jpeg', 0.5);
-  if (!fallbackBlob) {
-    throw new Error('Não foi possível exportar a imagem recortada.');
-  }
-  return new File([fallbackBlob], 'imagem.jpg', { type: 'image/jpeg' });
+  throw new Error(
+    `A imagem recortada excede o limite permitido (${targetLabel}). Escolha uma foto menor ou ajuste o recorte.`
+  );
 }
 
 export function ImageCropModal({

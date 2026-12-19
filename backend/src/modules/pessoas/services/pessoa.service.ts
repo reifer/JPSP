@@ -3,14 +3,8 @@ import bcrypt from 'bcrypt';
 import { Request } from 'express';
 import { PoolClient } from 'pg';
 import { pool, withTransaction } from '../../../config/database';
-import { env } from '../../../config/env';
 import { AppError } from '../../../shared/errors/AppError';
 import { recordAuditLog } from '../../../shared/middlewares/audit-log.interceptor';
-import {
-  generateFirstAccessPassword,
-  resolvePrimaryGroupNameForPessoa,
-} from '../../auth/first-access-password';
-import { isEmailServiceMocked, sendFirstAccessEmail } from '../../auth/resend-email.service';
 import * as pessoaRepo from '../repositories/pessoa.repository';
 import * as auxRepo from '../repositories/pessoa-aux.repository';
 import {
@@ -148,17 +142,30 @@ async function provisionUserAccessForPessoa(
   }
 ): Promise<void> {
   const emailLogin = params.email.trim().toLowerCase();
-  const groupName = await resolvePrimaryGroupNameForPessoa(
-    client,
-    params.pessoaId,
-    params.celulaId ?? null
+  const dupEmail = await client.query<{ id: string }>(
+    `SELECT id FROM usuarios WHERE LOWER(TRIM(email_login)) = $1 LIMIT 1`,
+    [emailLogin]
   );
-  const rawPassword = params.senhaInicial ?? generateFirstAccessPassword(groupName);
+  if (dupEmail.rows[0]) {
+    throw new AppError(409, 'E-mail já utilizado por outro usuário.', 'EMAIL_ALREADY_IN_USE');
+  }
+
+  const rawPassword = params.senhaInicial ?? crypto.randomBytes(24).toString('base64url');
   const senhaHash = await bcrypt.hash(rawPassword, 10);
 
   const userRes = await client.query<{ id: string }>(
-    `INSERT INTO usuarios (pessoa_id, email_login, senha_hash, ativo, precisa_trocar_senha, primeiro_acesso_concluido, senha_redefinida_em)
-     VALUES ($1, $2, $3, TRUE, TRUE, FALSE, NOW())
+    `INSERT INTO usuarios (
+       pessoa_id,
+       email_login,
+       senha_hash,
+       ativo,
+       precisa_trocar_senha,
+       primeiro_acesso_concluido,
+       primeiro_acesso_concluido_em,
+       primeiro_acesso_solicitado_em,
+       senha_redefinida_em
+     )
+     VALUES ($1, $2, $3, TRUE, TRUE, FALSE, NULL, NULL, NULL)
      RETURNING id`,
     [params.pessoaId, emailLogin, senhaHash]
   );
@@ -190,14 +197,6 @@ async function provisionUserAccessForPessoa(
        SELECT $1, id, $2, TRUE FROM papeis WHERE codigo = $3`,
       [newUserId, params.targetIgrejaId, params.perfilAcesso]
     );
-  }
-
-  if (env.NODE_ENV !== 'test' || isEmailServiceMocked()) {
-    await sendFirstAccessEmail({
-      to: emailLogin,
-      nomeCompleto: params.nomeCompleto,
-      senhaInicial: rawPassword,
-    });
   }
 }
 
@@ -242,24 +241,54 @@ export async function getPessoaById(req: Request, id: string) {
          LEFT JOIN usuario_papeis up ON up.usuario_id = u.id AND up.ativo = TRUE
          LEFT JOIN papeis pa ON pa.id = up.papel_id
          WHERE u.pessoa_id = $1
+         ORDER BY
+           CASE pa.codigo
+             WHEN 'ADMIN_GLOBAL' THEN 1
+             WHEN 'ADMIN_LOCAL' THEN 2
+             WHEN 'LIDER_CELULA' THEN 3
+             WHEN 'MEMBRO' THEN 4
+             ELSE 5
+           END ASC,
+           up.id ASC
          LIMIT 1`,
         [id]
       ),
       pool.query<{ id: string; nome: string; funcao: string }>(
-        `SELECT c.id, c.nome, cm.funcao
-         FROM celula_membros cm
-         INNER JOIN celulas c ON c.id = cm.celula_id
-         WHERE cm.pessoa_id = $1
-           AND cm.ativo = TRUE
-           AND cm.funcao IN ('LIDER', 'CO_LIDER')
-           AND c.deleted_at IS NULL
-         ORDER BY c.nome ASC`,
+        `SELECT DISTINCT id, nome, funcao
+         FROM (
+           SELECT c.id, c.nome, cm.funcao::text AS funcao
+           FROM celula_membros cm
+           INNER JOIN celulas c ON c.id = cm.celula_id
+           WHERE cm.pessoa_id = $1
+             AND cm.ativo = TRUE
+             AND cm.funcao IN ('LIDER', 'CO_LIDER')
+             AND c.deleted_at IS NULL
+           UNION
+           SELECT c.id, c.nome, 'LIDER'::text AS funcao
+           FROM usuario_papeis up
+           INNER JOIN usuarios u ON u.id = up.usuario_id
+           INNER JOIN papeis pa ON pa.id = up.papel_id
+           INNER JOIN celulas c ON c.id = up.celula_id
+           WHERE u.pessoa_id = $1
+             AND up.ativo = TRUE
+             AND pa.codigo = 'LIDER_CELULA'
+             AND up.celula_id IS NOT NULL
+             AND c.deleted_at IS NULL
+         ) t
+         ORDER BY nome ASC`,
         [id]
       ),
     ]);
 
   const usuarioRow = usuarioRes.rows[0] ?? null;
-  const celulasLideradas = celulasLideradasRes.rows;
+  const celulasById = new Map<string, { id: string; nome: string; funcao: string }>();
+  for (const row of celulasLideradasRes.rows) {
+    const existing = celulasById.get(row.id);
+    if (!existing || (existing.funcao !== 'LIDER' && row.funcao === 'LIDER')) {
+      celulasById.set(row.id, row);
+    }
+  }
+  const celulasLideradas = Array.from(celulasById.values());
 
   return {
     ...sanitizePessoaForRole(pessoa, req),
@@ -610,6 +639,29 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
 
   const updated = await withTransaction(async (client) => {
     const p = await pessoaRepo.updatePessoaRecord(client, id, payload);
+
+    // Mantém usuarios.email_login sincronizado quando pessoas.email é atualizado
+    if (typeof payload.email === 'string' && payload.email.length > 0 && !grantAccessEmail) {
+      const linkedUser = await client.query<{ id: string; email_login: string }>(
+        `SELECT id, email_login FROM usuarios WHERE pessoa_id = $1 LIMIT 1`,
+        [id]
+      );
+      const u = linkedUser.rows[0];
+      if (u && u.email_login.trim().toLowerCase() !== payload.email) {
+        const dupEmail = await client.query<{ id: string }>(
+          `SELECT id FROM usuarios WHERE LOWER(TRIM(email_login)) = $1 AND id <> $2 LIMIT 1`,
+          [payload.email, u.id]
+        );
+        if (dupEmail.rows[0]) {
+          throw new AppError(409, 'E-mail já utilizado por outro usuário.', 'EMAIL_ALREADY_IN_USE');
+        }
+        await client.query(
+          `UPDATE usuarios SET email_login = $2, updated_at = NOW() WHERE id = $1`,
+          [u.id, payload.email]
+        );
+      }
+    }
+
     if ((isGlobal || isAdminLocal) && input.categoriaPessoa === 'TESOUREIRO' && before.igreja_id) {
       await client.query(
         `INSERT INTO igreja_designacoes (igreja_id, pessoa_id, tipo_designacao, ativo, atribuido_por_usuario_id)
@@ -629,6 +681,12 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
         celulaId: input.celula_id ?? targetCelulaIds?.[0] ?? null,
         senhaInicial: input.senha_inicial,
       });
+    }
+    if ((isGlobal || isAdminLocal) && input.categoria_ids !== undefined) {
+      await auxRepo.syncPessoaCategorias(client, id, input.categoria_ids);
+    }
+    if (input.cargo_ids !== undefined) {
+      await auxRepo.syncPessoaCargos(client, id, input.cargo_ids);
     }
     if ((isGlobal || isAdminLocal) && targetCelulaIds !== null) {
       await client.query(
@@ -756,12 +814,6 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
           );
         }
       }
-    }
-    if ((isGlobal || isAdminLocal) && input.categoria_ids) {
-      await auxRepo.syncPessoaCategorias(client, id, input.categoria_ids);
-    }
-    if (input.cargo_ids) {
-      await auxRepo.syncPessoaCargos(client, id, input.cargo_ids);
     }
     await recordAuditLog(
       {

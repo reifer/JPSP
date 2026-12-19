@@ -18,6 +18,7 @@ export async function getManifestController(req: Request, res: Response): Promis
       : undefined;
   const manifest = await coreService.getManifest(slug);
   res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
   res.status(200).json(manifest);
 }
 

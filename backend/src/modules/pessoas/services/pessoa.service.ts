@@ -6,7 +6,11 @@ import { pool, withTransaction } from '../../../config/database';
 import { env } from '../../../config/env';
 import { AppError } from '../../../shared/errors/AppError';
 import { recordAuditLog } from '../../../shared/middlewares/audit-log.interceptor';
-import { getEmailService, isEmailServiceMocked } from '../../auth/resend-email.service';
+import {
+  generateFirstAccessPassword,
+  resolvePrimaryGroupNameForPessoa,
+} from '../../auth/first-access-password';
+import { isEmailServiceMocked, sendFirstAccessEmail } from '../../auth/resend-email.service';
 import * as pessoaRepo from '../repositories/pessoa.repository';
 import * as auxRepo from '../repositories/pessoa-aux.repository';
 import {
@@ -144,12 +148,17 @@ async function provisionUserAccessForPessoa(
   }
 ): Promise<void> {
   const emailLogin = params.email.trim().toLowerCase();
-  const rawPassword = params.senhaInicial ?? generateSecureTemporaryPassword(14);
+  const groupName = await resolvePrimaryGroupNameForPessoa(
+    client,
+    params.pessoaId,
+    params.celulaId ?? null
+  );
+  const rawPassword = params.senhaInicial ?? generateFirstAccessPassword(groupName);
   const senhaHash = await bcrypt.hash(rawPassword, 10);
 
   const userRes = await client.query<{ id: string }>(
-    `INSERT INTO usuarios (pessoa_id, email_login, senha_hash, ativo, precisa_trocar_senha, senha_redefinida_em)
-     VALUES ($1, $2, $3, TRUE, TRUE, NOW())
+    `INSERT INTO usuarios (pessoa_id, email_login, senha_hash, ativo, precisa_trocar_senha, primeiro_acesso_concluido, senha_redefinida_em)
+     VALUES ($1, $2, $3, TRUE, TRUE, FALSE, NOW())
      RETURNING id`,
     [params.pessoaId, emailLogin, senhaHash]
   );
@@ -184,10 +193,10 @@ async function provisionUserAccessForPessoa(
   }
 
   if (env.NODE_ENV !== 'test' || isEmailServiceMocked()) {
-    await getEmailService().sendTemporaryPasswordEmail({
+    await sendFirstAccessEmail({
       to: emailLogin,
       nomeCompleto: params.nomeCompleto,
-      senhaProvisoria: rawPassword,
+      senhaInicial: rawPassword,
     });
   }
 }

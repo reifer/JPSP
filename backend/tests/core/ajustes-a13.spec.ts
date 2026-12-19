@@ -529,7 +529,9 @@ describe('Fase A13 — Testes Automatizados e Validação Final (T26–T30)', ()
       expect(grantRes.status).toBe(200);
       expect(sentEmails.length).toBe(1);
       expect(sentEmails[0]!.to).toBe(expectedEmail);
-      expect(sentEmails[0]!.senhaProvisoria.length).toBeGreaterThanOrEqual(14);
+      expect(sentEmails[0]!.senhaProvisoria).toMatch(
+        /^(Amplie1|Amplie2|Connect1|Connect2|Connect3|OnlyWay|Equipe)(Light|House)\d{2}$/
+      );
 
       const detailAfter = await request(app)
         .get(`/api/v1/pessoas/${pessoaId}`)

@@ -196,8 +196,11 @@ O `TenantGuard` executa obrigatoriamente **após** o `AuthMiddleware` e **antes*
 | **Método** | **Rota** | **Descrição** | **Papéis Permitidos** |
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/health` | Healthcheck da API e conexão PostgreSQL | Público |
-| `GET` | `/api/v1/public/manifest.webmanifest` | Manifesto PWA dinâmico por `?igreja_slug=` | Público |
+| `GET` | `/api/v1/public/manifest.webmanifest` | Manifesto PWA dinâmico por `?igreja_slug=` (`Cache-Control: no-store`, inclui `has_pending_first_access`) | Público |
 | `POST` | `/api/v1/auth/login` | Autentica credenciais e retorna JWT + `contextos_disponiveis` | Público |
+| `POST` | `/api/v1/auth/first-access` | Solicita senha inicial amigável (`<GrupoSlug><Light|House><00..99>`, hash `bcrypt`) para contas com `primeiro_acesso_concluido = FALSE` com resposta genérica `200 OK` (anti-enumeração) e rate limit dedicado | Público |
+| `POST` | `/api/v1/auth/forgot-password` | Recuperação de senha com senha provisória forte (14 caracteres), rate limit dedicado e resposta genérica `200 OK` | Público |
+| `POST` | `/api/v1/auth/change-password` | Troca a senha atual/provisória, limpa `precisa_trocar_senha` e marca `primeiro_acesso_concluido = TRUE` | Autenticado |
 | `POST` | `/api/v1/auth/refresh` | Renova `access_token` usando `refresh_token` (cookie HttpOnly) | Público (cookie válido) |
 | `POST` | `/api/v1/auth/logout` | Limpa cookie de refresh e registra saída em `audit_logs` | Autenticado |
 | `GET` | `/api/v1/auth/me` | Retorna pessoa logada, igreja ativa, células e permissões efetivas | Autenticado |

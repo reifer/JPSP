@@ -5,6 +5,7 @@ import sharp from 'sharp';
 import { AppError } from '../../shared/errors/AppError';
 import { recordAuditLog } from '../../shared/middlewares/audit-log.interceptor';
 import { getUploadsRootDir } from '../uploads/uploads.routes';
+import { hasPendingFirstAccess } from '../auth/auth.repository';
 import * as coreRepo from './core.repository';
 import {
   AtribuirDesignacaoInput,
@@ -86,9 +87,10 @@ export async function getPwaIconVariant(variante: string, igrejaSlug?: string): 
 }
 
 export async function getManifest(igrejaSlug?: string) {
-  const [igreja, presbiterio] = await Promise.all([
+  const [igreja, presbiterio, pendingFirstAccess] = await Promise.all([
     igrejaSlug ? coreRepo.findIgrejaBySlug(igrejaSlug) : Promise.resolve(null),
     coreRepo.getPresbiterioBranding(null),
+    hasPendingFirstAccess(),
   ]);
 
   const effectiveLogoUrl = igreja?.logo_url ?? presbiterio?.logo_url ?? null;
@@ -105,6 +107,7 @@ export async function getManifest(igrejaSlug?: string) {
       ? `${igreja.nome_igreja} — Lighthouse Sistema de Gestão Ministerial`
       : 'Lighthouse Sistema de Gestão Ministerial',
     logo_url: effectiveLogoUrl,
+    has_pending_first_access: pendingFirstAccess,
     presbiterio_nome: presbiterio?.nome_ministerio ?? 'Lighthouse Sistema de Gestão Ministerial',
     theme_color: igreja?.cor_primaria ?? '#1E3A8A',
     background_color: '#F8FAFC',

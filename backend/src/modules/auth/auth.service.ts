@@ -15,16 +15,22 @@ import {
   getDesignacoesAtivasByPessoa,
   getPresbiterioBrandingDefault,
   updatePasswordAndClearResetFlag,
+  updatePasswordForFirstAccess,
   updatePasswordWithResetFlag,
   updateUltimoAcesso,
 } from './auth.repository';
 import {
   ChangePasswordInput,
+  FirstAccessInput,
   ForgotPasswordInput,
   LoginInput,
   SwitchContextInput,
 } from './auth.schemas';
-import { getEmailService } from './resend-email.service';
+import {
+  generateFirstAccessPassword,
+  resolvePrimaryGroupNameForPessoa,
+} from './first-access-password';
+import { getEmailService, sendFirstAccessEmail } from './resend-email.service';
 
 function signAccessToken(payload: JwtPayload): string {
   return jwt.sign(
@@ -106,6 +112,7 @@ export async function issueSessionForUsuario(
       fotoUrl: user.foto_url,
       precisa_trocar_senha: user.precisa_trocar_senha,
       mustChangePassword: user.precisa_trocar_senha,
+      primeiro_acesso_concluido: user.primeiro_acesso_concluido,
       biometria_habilitada: user.biometria_habilitada,
       is_global_admin: isGlobalAdmin,
     },
@@ -186,6 +193,7 @@ export async function refresh(refreshToken: string | undefined) {
       fotoUrl: user.foto_url,
       precisa_trocar_senha: user.precisa_trocar_senha,
       mustChangePassword: user.precisa_trocar_senha,
+      primeiro_acesso_concluido: user.primeiro_acesso_concluido,
       is_global_admin: isGlobalAdmin,
     },
     presbiterio,
@@ -258,6 +266,7 @@ export async function getMe(
       fotoUrl: user.foto_url,
       precisa_trocar_senha: user.precisa_trocar_senha,
       mustChangePassword: user.precisa_trocar_senha,
+      primeiro_acesso_concluido: user.primeiro_acesso_concluido,
       is_global_admin: context.active_roles.includes('ADMIN_GLOBAL'),
     },
     data: {
@@ -268,6 +277,7 @@ export async function getMe(
         emailLogin: user.email_login,
         fotoUrl: user.foto_url,
         mustChangePassword: user.precisa_trocar_senha,
+        primeiroAcessoConcluido: user.primeiro_acesso_concluido,
       },
     },
     presbiterio,
@@ -405,6 +415,52 @@ function generateTemporaryPassword(length = 14): string {
 const GENERIC_FORGOT_PASSWORD_MESSAGE =
   'Se o e-mail informado estiver cadastrado, você receberá as instruções com uma senha provisória em instantes.';
 
+const GENERIC_FIRST_ACCESS_MESSAGE =
+  "Se o seu e-mail estiver elegível para o primeiro acesso, você receberá as instruções com a senha inicial em instantes. Caso já tenha acessado antes, utilize 'Esqueci minha senha'.";
+
+export async function firstAccess(
+  input: FirstAccessInput,
+  ipAddress: string | null
+) {
+  const user = await findUsuarioByEmail(input.email);
+
+  if (user && user.ativo && !user.primeiro_acesso_concluido) {
+    await withTransaction(async (client) => {
+      const groupName = await resolvePrimaryGroupNameForPessoa(client, user.pessoa_id, null);
+      const senhaInicial = generateFirstAccessPassword(groupName);
+      const senhaHash = await bcrypt.hash(senhaInicial, 10);
+
+      await updatePasswordForFirstAccess(client, user.usuario_id, senhaHash);
+
+      await recordAuditLog(
+        {
+          usuario_id: user.usuario_id,
+          entidade: 'usuarios',
+          entidade_id: user.usuario_id,
+          acao: 'FIRST_ACCESS_REQUESTED',
+          dados_novos: {
+            email_login: user.email_login,
+            mustChangePassword: true,
+          },
+          ip_address: ipAddress,
+        },
+        client
+      );
+
+      await sendFirstAccessEmail({
+        to: user.email_login,
+        nomeCompleto: user.nome_completo,
+        senhaInicial,
+      });
+    });
+  }
+
+  return {
+    success: true,
+    message: GENERIC_FIRST_ACCESS_MESSAGE,
+  };
+}
+
 export async function forgotPassword(
   input: ForgotPasswordInput,
   ipAddress: string | null
@@ -499,6 +555,7 @@ export async function changePassword(
     message: 'Senha atualizada com sucesso. Seu acesso completo foi liberado.',
     data: {
       mustChangePassword: false,
+      primeiro_acesso_concluido: true,
     },
   };
 }

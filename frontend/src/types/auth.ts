@@ -33,6 +33,7 @@ export interface UsuarioAuth {
   fotoUrl?: string | null;
   precisa_trocar_senha: boolean;
   mustChangePassword?: boolean;
+  primeiro_acesso_concluido?: boolean;
   biometria_habilitada?: boolean;
   is_global_admin: boolean;
 }

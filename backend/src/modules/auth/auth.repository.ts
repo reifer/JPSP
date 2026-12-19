@@ -9,6 +9,8 @@ export interface UsuarioAuthRow {
   senha_hash: string;
   ativo: boolean;
   precisa_trocar_senha: boolean;
+  primeiro_acesso_concluido: boolean;
+  primeiro_acesso_concluido_em: string | null;
   senha_redefinida_em: string | null;
   biometria_habilitada: boolean;
   credencial_biometria_id: string | null;
@@ -27,6 +29,8 @@ export async function findUsuarioByEmail(email: string): Promise<UsuarioAuthRow 
        u.senha_hash,
        u.ativo,
        u.precisa_trocar_senha,
+       u.primeiro_acesso_concluido,
+       u.primeiro_acesso_concluido_em::text,
        u.senha_redefinida_em::text,
        u.biometria_habilitada,
        u.credencial_biometria_id,
@@ -54,6 +58,8 @@ export async function findUsuarioByCredencialBiometriaId(
        u.senha_hash,
        u.ativo,
        u.precisa_trocar_senha,
+       u.primeiro_acesso_concluido,
+       u.primeiro_acesso_concluido_em::text,
        u.senha_redefinida_em::text,
        u.biometria_habilitada,
        u.credencial_biometria_id,
@@ -80,6 +86,8 @@ export async function findUsuarioById(usuarioId: string): Promise<UsuarioAuthRow
        u.senha_hash,
        u.ativo,
        u.precisa_trocar_senha,
+       u.primeiro_acesso_concluido,
+       u.primeiro_acesso_concluido_em::text,
        u.senha_redefinida_em::text,
        u.biometria_habilitada,
        u.credencial_biometria_id,
@@ -120,6 +128,42 @@ export async function updatePasswordWithResetFlag(
   );
 }
 
+export async function updatePasswordForFirstAccess(
+  client: PoolClient,
+  usuarioId: string,
+  senhaHash: string
+): Promise<void> {
+  await client.query(
+    `UPDATE usuarios
+     SET senha_hash = $2,
+         precisa_trocar_senha = TRUE,
+         primeiro_acesso_concluido = FALSE,
+         primeiro_acesso_solicitado_em = NOW(),
+         senha_redefinida_em = NOW(),
+         biometria_habilitada = FALSE,
+         credencial_biometria_id = NULL,
+         biometria_sign_count = 0,
+         versao_token = versao_token + 1,
+         updated_at = NOW()
+     WHERE id = $1`,
+    [usuarioId, senhaHash]
+  );
+}
+
+export async function hasPendingFirstAccess(): Promise<boolean> {
+  const result = await pool.query<{ has_pending: boolean }>(
+    `SELECT EXISTS (
+       SELECT 1
+       FROM usuarios u
+       INNER JOIN pessoas p ON p.id = u.pessoa_id
+       WHERE u.ativo = TRUE
+         AND u.primeiro_acesso_concluido = FALSE
+         AND p.deleted_at IS NULL
+     ) AS has_pending`
+  );
+  return Boolean(result.rows[0]?.has_pending);
+}
+
 export async function updatePasswordAndClearResetFlag(
   client: PoolClient,
   usuarioId: string,
@@ -129,6 +173,8 @@ export async function updatePasswordAndClearResetFlag(
     `UPDATE usuarios
      SET senha_hash = $2,
          precisa_trocar_senha = FALSE,
+         primeiro_acesso_concluido = TRUE,
+         primeiro_acesso_concluido_em = COALESCE(primeiro_acesso_concluido_em, NOW()),
          biometria_habilitada = FALSE,
          credencial_biometria_id = NULL,
          biometria_sign_count = 0,

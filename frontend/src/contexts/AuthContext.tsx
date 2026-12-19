@@ -43,6 +43,24 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+export const FIRST_ACCESS_DONE_STORAGE_KEY = 'lighthouse_first_access_done';
+
+export function markFirstAccessDoneOnDevice(): void {
+  try {
+    window.localStorage.setItem(FIRST_ACCESS_DONE_STORAGE_KEY, '1');
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function isFirstAccessDoneOnDevice(): boolean {
+  try {
+    return window.localStorage.getItem(FIRST_ACCESS_DONE_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [usuario, setUsuario] = useState<UsuarioAuth | null>(null);
@@ -70,6 +88,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!active) return;
         setAuthHeadersState({ accessToken: data.access_token });
         setUsuario(data.usuario);
+        if (data.usuario?.primeiro_acesso_concluido === true) {
+          markFirstAccessDoneOnDevice();
+        }
         setPresbiterio(data.presbiterio ?? null);
         setCelulasLideradas(data.celulas_lideradas ?? []);
         setContextosDisponiveis(data.contextos_disponiveis);
@@ -108,6 +129,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       setAuthHeadersState({ accessToken: data.access_token });
       setUsuario(data.usuario);
+      if (data.usuario?.primeiro_acesso_concluido === true) {
+        markFirstAccessDoneOnDevice();
+      }
       setPresbiterio(data.presbiterio ?? null);
       setCelulasLideradas(data.celulas_lideradas ?? []);
       setContextosDisponiveis(data.contextos_disponiveis);
@@ -175,6 +199,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       setAuthHeadersState({ accessToken: data.access_token });
       setUsuario(data.usuario);
+      if (data.usuario?.primeiro_acesso_concluido === true) {
+        markFirstAccessDoneOnDevice();
+      }
       setPresbiterio(data.presbiterio ?? null);
       setCelulasLideradas(data.celulas_lideradas ?? []);
       setContextosDisponiveis(data.contextos_disponiveis);
@@ -248,12 +275,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const markPasswordChanged = useCallback(() => {
     clearBiometriaLocal();
+    markFirstAccessDoneOnDevice();
     setUsuario((prev) =>
       prev
         ? {
             ...prev,
             precisa_trocar_senha: false,
             mustChangePassword: false,
+            primeiro_acesso_concluido: true,
             biometria_habilitada: false,
           }
         : prev
@@ -273,6 +302,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     setAuthHeadersState({ accessToken: data.access_token });
     setUsuario(data.usuario);
+    if (data.usuario?.primeiro_acesso_concluido === true) {
+      markFirstAccessDoneOnDevice();
+    }
     setPresbiterio(data.presbiterio ?? null);
     setCelulasLideradas(data.celulas_lideradas ?? []);
     setContextosDisponiveis(data.contextos_disponiveis);

@@ -17,6 +17,10 @@ export const forgotPasswordSchema = z.object({
   email: z.string().trim().email('E-mail inválido'),
 });
 
+export const firstAccessSchema = z.object({
+  email: z.string().trim().email('E-mail inválido'),
+});
+
 export const changePasswordSchema = z
   .object({
     currentPassword: z.string().min(1, 'Senha atual é obrigatória'),
@@ -35,4 +39,5 @@ export const changePasswordSchema = z
 export type LoginInput = z.infer<typeof loginSchema>;
 export type SwitchContextInput = z.infer<typeof switchContextSchema>;
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+export type FirstAccessInput = z.infer<typeof firstAccessSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

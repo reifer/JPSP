@@ -1,4 +1,18 @@
-import { ContextModo } from '../types/auth';
+import {
+  CelulaLideradaResumo,
+  ContextModo,
+  ContextoDisponivel,
+  PresbiterioBranding,
+  UsuarioAuth,
+} from '../types/auth';
+
+export interface RefreshSessionResponse {
+  access_token: string;
+  usuario: UsuarioAuth;
+  presbiterio?: PresbiterioBranding | null;
+  celulas_lideradas?: CelulaLideradaResumo[];
+  contextos_disponiveis: ContextoDisponivel[];
+}
 
 export const API_BASE_URL =
   import.meta.env.VITE_API_URL ||
@@ -7,7 +21,7 @@ export const API_BASE_URL =
 let accessTokenMemory: string | null = null;
 let contextModoMemory: ContextModo = 'LOCAL';
 let contextIgrejaIdMemory: string | null = null;
-let refreshPromise: Promise<string | null> | null = null;
+let refreshSessionPromise: Promise<RefreshSessionResponse> | null = null;
 
 export function setAuthHeadersState(params: {
   accessToken?: string | null;
@@ -29,24 +43,35 @@ export function getAccessToken(): string | null {
   return accessTokenMemory;
 }
 
-async function tryRefreshToken(): Promise<string | null> {
-  if (!refreshPromise) {
-    refreshPromise = fetch(`${API_BASE_URL}/auth/refresh`, {
+export function refreshSessionSingleFlight(): Promise<RefreshSessionResponse> {
+  if (!refreshSessionPromise) {
+    refreshSessionPromise = fetch(`${API_BASE_URL}/auth/refresh`, {
       method: 'POST',
       credentials: 'include',
     })
       .then(async (res) => {
-        if (!res.ok) return null;
-        const data = (await res.json()) as { access_token?: string };
+        if (!res.ok) {
+          const errorBody = await res.json().catch(() => ({ message: res.statusText }));
+          throw new Error(errorBody.message ?? `Erro HTTP ${res.status}`);
+        }
+        const data = (await res.json()) as RefreshSessionResponse;
         accessTokenMemory = data.access_token ?? null;
-        return accessTokenMemory;
+        return data;
       })
-      .catch(() => null)
       .finally(() => {
-        refreshPromise = null;
+        refreshSessionPromise = null;
       });
   }
-  return refreshPromise;
+  return refreshSessionPromise;
+}
+
+async function tryRefreshToken(): Promise<string | null> {
+  try {
+    const data = await refreshSessionSingleFlight();
+    return data.access_token ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export async function apiFetch<T>(

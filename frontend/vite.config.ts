@@ -11,6 +11,9 @@ export default defineConfig({
       srcDir: 'src',
       filename: 'sw.ts',
       registerType: 'prompt',
+      injectManifest: {
+        globIgnores: ['**/heic2any*.js'],
+      },
       devOptions: {
         enabled: true,
         type: 'module',

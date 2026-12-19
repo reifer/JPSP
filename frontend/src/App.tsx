@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell } from './components/layout/AppShell';
+import { PwaUpdatePrompt } from './components/pwa/PwaUpdatePrompt';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { TenantThemeProvider } from './contexts/TenantThemeContext';
 import { ForceChangePasswordPage } from './features/auth/ForceChangePasswordPage';
@@ -289,6 +290,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         </Suspense>
+        <PwaUpdatePrompt />
       </TenantThemeProvider>
     </AuthProvider>
   );

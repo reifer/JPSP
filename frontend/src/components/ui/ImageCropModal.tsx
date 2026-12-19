@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Cropper, { Area } from 'react-easy-crop';
 import { X } from 'lucide-react';
+import { convertHeicToJpeg, isHeicFile } from '../../lib/heic-converter';
 
 interface ImageCropModalProps {
   file: File | null;
@@ -102,6 +103,8 @@ export function ImageCropModal({
   onConfirm,
 }: ImageCropModalProps) {
   const [imageSrc, setImageSrc] = useState<string | null>(null);
+  const [preparedFile, setPreparedFile] = useState<File | null>(null);
+  const [converting, setConverting] = useState(false);
   const [crop, setCrop] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
   const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(null);
@@ -111,15 +114,70 @@ export function ImageCropModal({
   useEffect(() => {
     if (!file) {
       setImageSrc(null);
+      setPreparedFile(null);
+      setConverting(false);
+      setError(null);
       return;
     }
-    const url = URL.createObjectURL(file);
-    setImageSrc(url);
-    setCrop({ x: 0, y: 0 });
-    setZoom(1);
-    setError(null);
+
+    let cancelled = false;
+    let objectUrl: string | null = null;
+
+    async function prepare() {
+      setImageSrc(null);
+      setPreparedFile(null);
+      setCroppedAreaPixels(null);
+      setCrop({ x: 0, y: 0 });
+      setZoom(1);
+      setError(null);
+
+      let readyFile = file!;
+      if (isHeicFile(readyFile)) {
+        setConverting(true);
+        try {
+          readyFile = await convertHeicToJpeg(readyFile);
+        } catch {
+          if (!cancelled) {
+            setError(
+              'Não foi possível converter a imagem HEIC/HEIF. Tente selecionar uma foto em JPEG, PNG ou WebP.'
+            );
+            setConverting(false);
+          }
+          return;
+        } finally {
+          if (!cancelled) {
+            setConverting(false);
+          }
+        }
+      }
+
+      if (cancelled) return;
+
+      objectUrl = URL.createObjectURL(readyFile);
+      setPreparedFile(readyFile);
+      setImageSrc(objectUrl);
+
+      void loadImage(objectUrl).catch(() => {
+        if (cancelled) return;
+        if (objectUrl) {
+          URL.revokeObjectURL(objectUrl);
+          objectUrl = null;
+        }
+        setImageSrc(null);
+        setPreparedFile(null);
+        setError(
+          'Falha ao carregar a imagem para recorte. Tente selecionar outro arquivo em JPEG, PNG ou WebP.'
+        );
+      });
+    }
+
+    void prepare();
+
     return () => {
-      URL.revokeObjectURL(url);
+      cancelled = true;
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
     };
   }, [file]);
 
@@ -127,7 +185,7 @@ export function ImageCropModal({
     setCroppedAreaPixels(croppedPixels);
   }, []);
 
-  if (!file || !imageSrc) return null;
+  if (!file) return null;
 
   const maxMb = categoria === 'grupos' ? 5 : 3;
 
@@ -136,7 +194,12 @@ export function ImageCropModal({
     setProcessing(true);
     setError(null);
     try {
-      const croppedFile = await cropAndCompressImage(imageSrc, croppedAreaPixels, categoria, file);
+      const croppedFile = await cropAndCompressImage(
+        imageSrc,
+        croppedAreaPixels,
+        categoria,
+        preparedFile ?? file
+      );
       onConfirm(croppedFile);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao recortar imagem.');
@@ -170,17 +233,25 @@ export function ImageCropModal({
           </button>
         </div>
 
-        <div className="relative w-full h-60 sm:h-72 rounded-xl overflow-hidden bg-slate-900">
-          <Cropper
-            image={imageSrc}
-            crop={crop}
-            zoom={zoom}
-            aspect={aspect}
-            cropShape={cropShape}
-            onCropChange={setCrop}
-            onZoomChange={setZoom}
-            onCropComplete={onCropComplete}
-          />
+        <div className="relative w-full h-60 sm:h-72 rounded-xl overflow-hidden bg-slate-900 flex items-center justify-center">
+          {converting ? (
+            <p className="text-sm font-medium text-white">Convertendo imagem...</p>
+          ) : imageSrc ? (
+            <Cropper
+              image={imageSrc}
+              crop={crop}
+              zoom={zoom}
+              aspect={aspect}
+              cropShape={cropShape}
+              onCropChange={setCrop}
+              onZoomChange={setZoom}
+              onCropComplete={onCropComplete}
+            />
+          ) : (
+            <p className="px-4 text-center text-xs text-slate-300">
+              Não foi possível exibir a pré-visualização da imagem.
+            </p>
+          )}
         </div>
 
         <div className="space-y-1">
@@ -194,13 +265,17 @@ export function ImageCropModal({
             max={3}
             step={0.05}
             value={zoom}
+            disabled={processing || converting || !imageSrc}
             onChange={(e) => setZoom(Number(e.target.value))}
-            className="w-full accent-primary"
+            className="w-full accent-primary disabled:opacity-50"
           />
         </div>
 
         {error && (
-          <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+          <p
+            role="alert"
+            className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2"
+          >
             {error}
           </p>
         )}
@@ -217,7 +292,7 @@ export function ImageCropModal({
           <button
             type="button"
             onClick={() => void handleConfirm()}
-            disabled={processing}
+            disabled={processing || converting || !imageSrc || !croppedAreaPixels}
             className="min-h-[44px] rounded-xl bg-primary px-4 text-sm font-medium text-white hover:opacity-95 disabled:opacity-60"
           >
             {processing ? 'Processando...' : 'Aplicar recorte'}

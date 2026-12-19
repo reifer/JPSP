@@ -3,10 +3,14 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { app } from '../../src/app';
 import { pool } from '../../src/config/database';
-import { NotificationService } from '../../src/modules/notificacoes/services/notification.service';
+import {
+  getDatePartsInSaoPaulo,
+  NotificationService,
+} from '../../src/modules/notificacoes/services/notification.service';
 import { runAniversariantesJob } from '../../src/modules/pessoas/jobs/aniversariantes.cron';
 
 describe('Módulo Pessoas (MDM Global, LGPD, Transferência, Deduplicação e Cron)', () => {
+  const birthdayRefDate = new Date();
   let igrejaAId: string;
   let igrejaBId: string;
   let celulaAId: string;
@@ -92,9 +96,9 @@ describe('Módulo Pessoas (MDM Global, LGPD, Transferência, Deduplicação e Cr
       [liderAUserId, igrejaAId, celulaAId]
     );
 
-    // MEMBRO A (aniversariante hoje)
-    const today = new Date();
-    const dob = `2000-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    // MEMBRO A (aniversariante hoje em America/Sao_Paulo)
+    const { month, day } = getDatePartsInSaoPaulo(birthdayRefDate);
+    const dob = `2000-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     const pM = await pool.query<{ id: string }>(
       `INSERT INTO pessoas (igreja_id, nome_completo, email, data_nascimento, anotacoes_privadas, genero, status, lgpd_consent)
        VALUES ($1, 'Membro Aniversariante A', 'membro.p.a@teste.org', $2, 'Nota pastoral secreta', 'NAO_INFORMADO', 'ATIVO', TRUE) RETURNING id`,
@@ -232,7 +236,7 @@ describe('Módulo Pessoas (MDM Global, LGPD, Transferência, Deduplicação e Cr
 
   it('deve disparar runAniversariantesJob notificando liderança e gravando BIRTHDAY_PUSH_SENT', async () => {
     const mockNotif = new NotificationService(async () => ({ ok: true }));
-    const count = await runAniversariantesJob(new Date(), mockNotif);
+    const count = await runAniversariantesJob(birthdayRefDate, mockNotif);
     expect(count).toBeGreaterThanOrEqual(1);
 
     const auditRes = await pool.query(

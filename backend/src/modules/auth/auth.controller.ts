@@ -6,6 +6,7 @@ import * as authService from './auth.service';
 import * as biometriaService from './biometria.service';
 import {
   ChangePasswordInput,
+  FirstAccessInput,
   ForgotPasswordInput,
   LoginInput,
   SwitchContextInput,
@@ -47,6 +48,7 @@ export async function loginController(req: Request, res: Response): Promise<void
         emailLogin: result.usuario.email_login,
         fotoUrl: result.usuario.foto_url,
         mustChangePassword: result.usuario.mustChangePassword,
+        primeiroAcessoConcluido: result.usuario.primeiro_acesso_concluido,
       },
       contextosDisponiveis: result.contextos_disponiveis,
     },
@@ -91,6 +93,12 @@ export async function switchContextController(req: Request, res: Response): Prom
 export async function forgotPasswordController(req: Request, res: Response): Promise<void> {
   const input = req.body as ForgotPasswordInput;
   const result = await authService.forgotPassword(input, req.ip ?? null);
+  res.status(200).json(result);
+}
+
+export async function firstAccessController(req: Request, res: Response): Promise<void> {
+  const input = req.body as FirstAccessInput;
+  const result = await authService.firstAccess(input, req.ip ?? null);
   res.status(200).json(result);
 }
 

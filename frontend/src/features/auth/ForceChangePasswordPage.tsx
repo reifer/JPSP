@@ -5,7 +5,8 @@ import { useAuth } from '../../contexts/AuthContext';
 import { apiFetch } from '../../lib/api-client';
 
 export function ForceChangePasswordPage() {
-  const { markPasswordChanged, logout } = useAuth();
+  const { usuario, markPasswordChanged, logout } = useAuth();
+  const isFirstAccess = usuario?.primeiro_acesso_concluido === false;
   const navigate = useNavigate();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -51,9 +52,13 @@ export function ForceChangePasswordPage() {
             <KeyRound className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-lg font-semibold text-slate-900">Troca Obrigatória de Senha</h1>
+            <h1 className="text-lg font-semibold text-slate-900">
+              {isFirstAccess ? 'Concluir Primeiro Acesso' : 'Troca Obrigatória de Senha'}
+            </h1>
             <p className="text-sm text-slate-500">
-              Por segurança, defina uma nova senha pessoal para continuar.
+              {isFirstAccess
+                ? 'Você entrou com sua senha inicial temporária. Defina agora sua senha pessoal para liberar o acesso completo.'
+                : 'Por segurança, defina uma nova senha pessoal para continuar.'}
             </p>
           </div>
         </div>
@@ -66,7 +71,7 @@ export function ForceChangePasswordPage() {
 
         <div className="space-y-1.5">
           <label htmlFor="current-pw" className="block text-sm font-medium text-slate-700">
-            Senha atual / provisória
+            {isFirstAccess ? 'Senha inicial (temporária)' : 'Senha atual / provisória'}
           </label>
           <input
             id="current-pw"

@@ -9,6 +9,7 @@ import {
   biometriaRevogarController,
   biometriaVerificarController,
   changePasswordController,
+  firstAccessController,
   forgotPasswordController,
   loginController,
   logoutController,
@@ -18,6 +19,7 @@ import {
 } from './auth.controller';
 import {
   changePasswordSchema,
+  firstAccessSchema,
   forgotPasswordSchema,
   loginSchema,
   switchContextSchema,
@@ -28,6 +30,7 @@ import {
   biometriaVerificarSchema,
 } from './biometria.schemas';
 import { biometriaRateLimit } from './biometria-rate-limit';
+import { firstAccessRateLimit } from './first-access-rate-limit';
 import { forgotPasswordRateLimit } from './forgot-password-rate-limit';
 
 export const authRouter = Router();
@@ -38,6 +41,12 @@ authRouter.post(
   forgotPasswordRateLimit,
   validateDto({ body: forgotPasswordSchema }),
   asyncHandler(forgotPasswordController)
+);
+authRouter.post(
+  '/first-access',
+  firstAccessRateLimit,
+  validateDto({ body: firstAccessSchema }),
+  asyncHandler(firstAccessController)
 );
 authRouter.post(
   '/change-password',

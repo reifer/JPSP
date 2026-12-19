@@ -7,6 +7,7 @@ import { TenantThemeProvider } from './contexts/TenantThemeContext';
 import { ForceChangePasswordPage } from './features/auth/ForceChangePasswordPage';
 import { ForgotPasswordPage } from './features/auth/ForgotPasswordPage';
 import { LoginPage } from './features/auth/LoginPage';
+import { PrimeiroAcessoPage } from './features/auth/PrimeiroAcessoPage';
 
 const IgrejasAdminPage = lazy(() =>
   import('./features/core/IgrejasAdminPage').then((m) => ({ default: m.IgrejasAdminPage }))
@@ -205,6 +206,7 @@ export default function App() {
           <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/esqueci-minha-senha" element={<ForgotPasswordPage />} />
+          <Route path="/primeiro-acesso" element={<PrimeiroAcessoPage />} />
           <Route
             path="/alterar-senha-obrigatoria"
             element={

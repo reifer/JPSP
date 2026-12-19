@@ -34,10 +34,10 @@ if (import.meta.env.PROD) {
   );
 }
 
-// Nunca cachear rotas sensíveis/autenticadas
+// Nunca cachear rotas sensíveis/autenticadas nem manifest dinâmico
 registerRoute(
   ({ url }) =>
-    /^\/api\/v1\/(auth|financeiro|pessoas|presbiterio|uploads|audit-logs)(\/.*)?$/.test(
+    /^\/api\/v1\/(auth|financeiro|pessoas|presbiterio|uploads|audit-logs|public\/manifest(\.webmanifest)?)(\/.*)?$/.test(
       url.pathname
     ),
   new NetworkOnly()

@@ -353,6 +353,9 @@ CREATE TABLE usuarios (
     credencial_biometria_id VARCHAR(512),
     biometria_sign_count BIGINT NOT NULL DEFAULT 0,
     versao_token INTEGER NOT NULL DEFAULT 1,
+    primeiro_acesso_concluido BOOLEAN NOT NULL DEFAULT FALSE,
+    primeiro_acesso_concluido_em TIMESTAMPTZ,
+    primeiro_acesso_solicitado_em TIMESTAMPTZ,
     ultimo_acesso TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -361,6 +364,10 @@ CREATE TABLE usuarios (
 CREATE UNIQUE INDEX uq_usuarios_credencial_biometria_id
     ON usuarios (credencial_biometria_id)
     WHERE credencial_biometria_id IS NOT NULL;
+
+CREATE INDEX idx_usuarios_primeiro_acesso_pendente
+    ON usuarios (id)
+    WHERE ativo = TRUE AND primeiro_acesso_concluido = FALSE;
 
 CREATE TABLE pessoa_transferencias (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

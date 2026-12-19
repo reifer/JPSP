@@ -121,6 +121,35 @@ export function resolveAssetUrl(url: string | null | undefined): string | null {
   return url;
 }
 
+const STRICT_IMAGE_DATA_URL_REGEX =
+  /^data:(image\/(?:jpeg|png|webp|svg\+xml));base64,([A-Za-z0-9+/=]+)$/;
+
+export function normalizeImageDataUrl(rawDataUrl: string, fallbackMime: string): string {
+  const trimmed = rawDataUrl.trim();
+  const commaIdx = trimmed.indexOf(',');
+  if (commaIdx === -1) {
+    throw new Error('Formato de imagem inválido para envio.');
+  }
+
+  const header = trimmed.slice(0, commaIdx);
+  const rawBase64 = trimmed.slice(commaIdx + 1).replace(/\s+/g, '');
+
+  const mimeMatch = /^data:([^;,]+)/i.exec(header);
+  const extractedMime = (mimeMatch?.[1] ?? fallbackMime).toLowerCase();
+  const normalized = `data:${extractedMime};base64,${rawBase64}`;
+
+  if (!STRICT_IMAGE_DATA_URL_REGEX.test(normalized)) {
+    throw new Error('Formato inválido. Use apenas imagens JPEG, PNG, WebP ou SVG.');
+  }
+
+  return normalized;
+}
+
+function estimateBase64Bytes(base64: string): number {
+  const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
+  return Math.max(0, Math.floor((base64.length * 3) / 4) - padding);
+}
+
 export async function uploadImagem(
   file: File,
   categoria: 'avatars' | 'logos' | 'grupos' = 'avatars'
@@ -137,16 +166,23 @@ export async function uploadImagem(
     );
   }
   const maxMb = categoria === 'grupos' ? 5 : 3;
-  if (file.size > maxMb * 1024 * 1024) {
+  const maxBytes = maxMb * 1024 * 1024;
+  if (file.size > maxBytes) {
     throw new Error(`A imagem deve ter no máximo ${maxMb} MB.`);
   }
 
-  const dataUrl = await new Promise<string>((resolve, reject) => {
+  const rawDataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
     reader.onerror = () => reject(new Error('Falha ao ler o arquivo de imagem.'));
     reader.readAsDataURL(file);
   });
+
+  const dataUrl = normalizeImageDataUrl(rawDataUrl, file.type);
+  const base64Part = dataUrl.slice(dataUrl.indexOf(',') + 1);
+  if (estimateBase64Bytes(base64Part) > maxBytes) {
+    throw new Error(`A imagem deve ter no máximo ${maxMb} MB.`);
+  }
 
   return apiFetch<{ data: { url: string; mimeType: string; size: number } }>('/uploads/imagem', {
     method: 'POST',

@@ -1,4 +1,4 @@
-import { ChangeEvent, FormEvent, useEffect, useState } from 'react';
+import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Camera, Save, Trash2, X } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -42,6 +42,7 @@ export function CelulaFormPage() {
   const [liderQuery, setLiderQuery] = useState('');
   const [selectedLideres, setSelectedLideres] = useState<Array<{ id: string; nome: string }>>([]);
   const [error, setError] = useState<string | null>(null);
+  const initializedIdRef = useRef<string | null>(null);
 
   const effectiveIgrejaId = isGlobalAdmin ? igrejaId : (contextoAtivo?.igreja_id ?? '');
 
@@ -55,6 +56,7 @@ export function CelulaFormPage() {
     queryKey: ['celulas', 'detail', id],
     queryFn: () => getCelulaDetail(id!),
     enabled: isEditing,
+    refetchOnWindowFocus: false,
   });
 
   const { data: categoriasData } = useQuery({
@@ -63,8 +65,10 @@ export function CelulaFormPage() {
   });
 
   useEffect(() => {
-    if (detailData?.data) {
-      const c = detailData.data;
+    if (!detailData?.data) return;
+    if (initializedIdRef.current === detailData.data.id) return;
+    initializedIdRef.current = detailData.data.id;
+    const c = detailData.data;
       setIgrejaId(c.igreja_id);
       setNome(c.nome);
       setDescricao(c.descricao ?? '');
@@ -82,7 +86,6 @@ export function CelulaFormPage() {
           .filter((m) => m.funcao === 'LIDER')
           .map((m) => ({ id: m.pessoa_id, nome: m.nome_completo }))
       );
-    }
   }, [detailData]);
 
   const { data: pessoasData } = useQuery({

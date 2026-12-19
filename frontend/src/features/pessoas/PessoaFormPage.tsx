@@ -77,8 +77,24 @@ export function PessoaFormPage() {
   const [photoStatusMsg, setPhotoStatusMsg] = useState<string | null>(null);
   const [cropFile, setCropFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [isHydrated, setIsHydrated] = useState(!isEdit);
   const initializedIdRef = useRef<string | null>(null);
+  const initialSnapshotRef = useRef<{
+    categoria_ids: string[];
+    celulas_lideradas_ids: string[];
+    perfilAcesso: string;
+  }>({
+    categoria_ids: [],
+    celulas_lideradas_ids: [],
+    perfilAcesso: 'MEMBRO',
+  });
   const errorRef = useRef<HTMLParagraphElement | null>(null);
+
+  function sameIdSet(a: string[], b: string[]): boolean {
+    if (a.length !== b.length) return false;
+    const setB = new Set(b);
+    return a.every((item) => setB.has(item));
+  }
 
   useEffect(() => {
     if (error) {
@@ -121,17 +137,25 @@ export function PessoaFormPage() {
   const possuiUsuario = Boolean(
     pessoaData?.data?.possuiUsuario ?? pessoaData?.data?.possui_usuario
   );
-  const canGrantAccess =
-    isGlobalAdmin || contextoAtivo?.papel_codigo === 'ADMIN_LOCAL' || isLiderCelula;
+  const canGrantAccess = canSeePrivate;
 
   useEffect(() => {
     if (!pessoaData?.data) return;
     if (initializedIdRef.current === pessoaData.data.id) return;
     initializedIdRef.current = pessoaData.data.id;
     const p = pessoaData.data;
-      setSelectedCategoriaIds(p.categoria_ids ?? []);
-      setCelulasLideradasIds(p.celulas_lideradas_ids ?? []);
-      setPerfilAcesso(p.perfilAcesso ?? p.perfil_acesso ?? 'MEMBRO');
+    const initialCategorias = p.categoria_ids ?? [];
+    const initialCelulas = p.celulas_lideradas_ids ?? [];
+    const initialPerfil = p.perfilAcesso ?? p.perfil_acesso ?? 'MEMBRO';
+    initialSnapshotRef.current = {
+      categoria_ids: initialCategorias,
+      celulas_lideradas_ids: initialCelulas,
+      perfilAcesso: initialPerfil,
+    };
+    setCriarAcesso(false);
+    setSelectedCategoriaIds(initialCategorias);
+    setCelulasLideradasIds(initialCelulas);
+    setPerfilAcesso(initialPerfil);
       setForm({
         foto_url: p.foto_url ?? '',
         nome_completo: p.nome_completo ?? '',
@@ -161,6 +185,7 @@ export function PessoaFormPage() {
         anotacoes_privadas: p.anotacoes_privadas ?? '',
         lgpd_consent: true,
       });
+    setIsHydrated(true);
   }, [pessoaData]);
 
   async function handleCepBlur() {
@@ -193,6 +218,11 @@ export function PessoaFormPage() {
     mutationFn: () => {
       const isCasado = form.estado_civil === 'CASADO';
       const isBatizado = form.batizado === 'true';
+      const initial = initialSnapshotRef.current;
+      const categoriasChanged = !sameIdSet(selectedCategoriaIds, initial.categoria_ids);
+      const celulasChanged = !sameIdSet(celulasLideradasIds, initial.celulas_lideradas_ids);
+      const perfilChanged = perfilAcesso !== initial.perfilAcesso;
+
       const payload: Record<string, unknown> = {
         ...form,
         foto_url: form.foto_url || null,
@@ -209,15 +239,23 @@ export function PessoaFormPage() {
         batizado: form.batizado === '' ? null : isBatizado,
         data_batismo: isBatizado ? (form.data_batismo || null) : null,
         local_batismo: isBatizado ? (form.local_batismo || null) : null,
-        ...(isEdit && !canSeePrivate ? {} : { categoria_ids: selectedCategoriaIds }),
+        ...(!isEdit
+          ? { categoria_ids: selectedCategoriaIds }
+          : canSeePrivate && categoriasChanged
+          ? { categoria_ids: selectedCategoriaIds }
+          : {}),
       };
       if (isEdit && !canSeePrivate) {
         delete payload.anotacoes_privadas;
       } else if (isEdit && canSeePrivate) {
-        payload.celulas_lideradas_ids = celulasLideradasIds;
-        if (possuiUsuario) {
+        const shouldSendCelulas =
+          celulasChanged || ((perfilChanged || (!possuiUsuario && criarAcesso)) && perfilAcesso === 'LIDER_CELULA');
+        if (shouldSendCelulas) {
+          payload.celulas_lideradas_ids = celulasLideradasIds;
+        }
+        if (possuiUsuario && perfilChanged) {
           payload.perfilAcesso = perfilAcesso;
-        } else if (criarAcesso) {
+        } else if (!possuiUsuario && criarAcesso) {
           payload.criarAcesso = true;
           payload.perfilAcesso = perfilAcesso;
         }
@@ -294,11 +332,15 @@ export function PessoaFormPage() {
       setError('Informe um e-mail válido para conceder acesso ao sistema.');
       return;
     }
+    const initial = initialSnapshotRef.current;
+    const celulasChanged = !sameIdSet(celulasLideradasIds, initial.celulas_lideradas_ids);
+    const perfilChanged = perfilAcesso !== initial.perfilAcesso;
+    const grantingLeaderAccess = criarAcesso && !possuiUsuario && perfilAcesso === 'LIDER_CELULA';
     if (
       isEdit &&
       canSeePrivate &&
-      (possuiUsuario || criarAcesso) &&
-      perfilAcesso === 'LIDER_CELULA' &&
+      (grantingLeaderAccess ||
+        (possuiUsuario && (perfilChanged || celulasChanged) && perfilAcesso === 'LIDER_CELULA')) &&
       celulasLideradasIds.length === 0
     ) {
       setError('Selecione ao menos um grupo para vincular à liderança.');
@@ -453,6 +495,7 @@ export function PessoaFormPage() {
                 <input
                   type="checkbox"
                   checked={criarAcesso}
+                  disabled={isEdit && !isHydrated}
                   onChange={(e) => setCriarAcesso(e.target.checked)}
                   className="h-5 w-5"
                 />
@@ -511,6 +554,11 @@ export function PessoaFormPage() {
             onChange={(e) => setForm({ ...form, email: e.target.value })}
             className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
           />
+          {isEdit && possuiUsuario && (
+            <p className="mt-1 text-xs text-slate-500">
+              Alterar este e-mail também atualiza o e-mail de login do usuário.
+            </p>
+          )}
         </div>
         <div>
           <label className="block text-sm font-medium text-slate-700 mb-1">Telefone (E.164)</label>
@@ -720,13 +768,19 @@ export function PessoaFormPage() {
                 <input
                   type="checkbox"
                   checked={criarAcesso}
+                  disabled={isEdit && !isHydrated}
                   onChange={(e) => setCriarAcesso(e.target.checked)}
                   className="h-5 w-5"
                 />
-                Conceder acesso ao sistema (envia senha provisória por e-mail)
+                Conceder acesso ao sistema (libera o Primeiro Acesso pelo e-mail cadastrado)
               </label>
               {criarAcesso && (
-                <div className="max-w-xs">
+                <div className="max-w-xs space-y-2">
+                  {!form.email.trim() && (
+                    <p className="text-xs text-amber-700">
+                      Preencha o campo E-mail acima para habilitar o acesso.
+                    </p>
+                  )}
                   <label className="block text-xs font-medium text-slate-600 mb-1">
                     Perfil de Acesso
                   </label>
@@ -907,11 +961,17 @@ export function PessoaFormPage() {
         </button>
         <button
           type="submit"
-          disabled={saveMut.isPending || uploadingPhoto}
+          disabled={saveMut.isPending || uploadingPhoto || (isEdit && !isHydrated)}
           className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-primary px-5 text-sm font-medium text-white disabled:opacity-60"
         >
           <Save className="h-4 w-4" />{' '}
-          {uploadingPhoto ? 'Enviando foto...' : saveMut.isPending ? 'Salvando...' : 'Salvar'}
+          {isEdit && !isHydrated
+            ? 'Carregando...'
+            : uploadingPhoto
+            ? 'Enviando foto...'
+            : saveMut.isPending
+            ? 'Salvando...'
+            : 'Salvar'}
         </button>
       </div>
       <ImageCropModal

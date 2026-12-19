@@ -453,41 +453,44 @@ describe('Fase A13 — Testes Automatizados e Validação Final (T26–T30)', ()
     const sentEmails: Array<{ to: string; senhaProvisoria: string }> = [];
 
     try {
-      // 1. Falha no Resend deve fazer rollback completo na criação com acesso
+      // 1. Provisionamento com criarAcesso=true NÃO dispara e-mail (mesmo com Resend indisponível)
       setEmailServiceForTests({
         async sendTemporaryPasswordEmail() {
           throw new Error('Resend unavailable');
         },
+        async sendFirstAccessPasswordEmail() {
+          throw new Error('Resend unavailable');
+        },
       });
 
-      const emailRollback = `  Rollback.User.${ts}@JovensPSP.ORG.BR `;
-      const failCreate = await request(app)
+      const emailCreateNoSend = `  NoSend.User.${ts}@JovensPSP.ORG.BR `;
+      const createWithAccess = await request(app)
         .post('/api/v1/pessoas')
         .set('Authorization', `Bearer ${adminLocal1Token}`)
         .set('X-Context-Modo', 'LOCAL')
         .set('X-Context-Igreja-Id', igreja1Id)
         .send({
           categoriaPessoa: 'MEMBRO',
-          nomeCompleto: 'Pessoa Rollback Resend',
-          email: emailRollback,
+          nomeCompleto: 'Pessoa Sem Envio No Cadastro',
+          email: emailCreateNoSend,
           criarAcesso: true,
           perfilAcesso: 'MEMBRO',
           lgpdConsent: true,
         });
-      expect(failCreate.status).toBe(500);
+      expect(createWithAccess.status).toBe(201);
+      createdPessoaIds.push(createWithAccess.body.data.id as string);
 
-      const checkRollback = await pool.query(
-        `SELECT id FROM pessoas WHERE LOWER(TRIM(email)) = LOWER(TRIM($1))`,
-        [emailRollback]
-      );
-      expect(checkRollback.rowCount).toBe(0);
-
-      // 2. Sucesso: cria pessoa sem usuário, depois concede acesso via PATCH
+      // 2. Cria pessoa sem usuário, depois concede acesso via PATCH (sem disparar e-mail)
+      const sendFirstAccessSpy = async (params: { to: string; senhaInicial: string }) => {
+        sentEmails.push({ to: params.to, senhaProvisoria: params.senhaInicial });
+        return { id: 'mock-msg-id' };
+      };
       setEmailServiceForTests({
         async sendTemporaryPasswordEmail(params) {
           sentEmails.push({ to: params.to, senhaProvisoria: params.senhaProvisoria });
           return { id: 'mock-msg-id' };
         },
+        sendFirstAccessPasswordEmail: sendFirstAccessSpy,
       });
 
       const rawEmail = `  Conceder.Acesso.${ts}@JovensPSP.ORG.BR  `;
@@ -527,11 +530,7 @@ describe('Fase A13 — Testes Automatizados e Validação Final (T26–T30)', ()
           perfilAcesso: 'LIDER_CELULA',
         });
       expect(grantRes.status).toBe(200);
-      expect(sentEmails.length).toBe(1);
-      expect(sentEmails[0]!.to).toBe(expectedEmail);
-      expect(sentEmails[0]!.senhaProvisoria).toMatch(
-        /^(Amplie1|Amplie2|Connect1|Connect2|Connect3|OnlyWay|Equipe)(Light|House)\d{2}$/
-      );
+      expect(sentEmails.length).toBe(0);
 
       const detailAfter = await request(app)
         .get(`/api/v1/pessoas/${pessoaId}`)
@@ -542,7 +541,18 @@ describe('Fase A13 — Testes Automatizados e Validação Final (T26–T30)', ()
       expect(detailAfter.body.data.possuiUsuario).toBe(true);
       expect(detailAfter.body.data.usuarioEmail).toBe(expectedEmail);
 
-      // 3. Login com espaços e maiúsculas deve funcionar via LOWER(TRIM(...))
+      // 3. E-mail de senha inicial é enviado somente via POST /api/v1/auth/first-access
+      const firstAccessRes = await request(app)
+        .post('/api/v1/auth/first-access')
+        .send({ email: rawEmail });
+      expect(firstAccessRes.status).toBe(200);
+      expect(sentEmails.length).toBe(1);
+      expect(sentEmails[0]!.to).toBe(expectedEmail);
+      expect(sentEmails[0]!.senhaProvisoria).toMatch(
+        /^(Amplie1|Amplie2|Connect1|Connect2|Connect3|OnlyWay|Equipe)(Light|House)\d{2}$/
+      );
+
+      // 4. Login com espaços e maiúsculas deve funcionar via LOWER(TRIM(...))
       const loginRes = await request(app).post('/api/v1/auth/login').send({
         email_login: `  ${expectedEmail.toUpperCase()}  `,
         senha: sentEmails[0]!.senhaProvisoria,

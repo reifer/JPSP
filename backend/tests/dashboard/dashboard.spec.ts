@@ -7,7 +7,9 @@ import { pool } from '../../src/config/database';
 
 describe('Módulo Dashboards & Sync Offline (Assiduidade, Ranking, Evasão, Idempotência e RBAC)', () => {
   let igrejaAId: string;
+  let adminGlobalToken: string;
   let adminAToken: string;
+  let financeiroAToken: string;
   let liderAToken: string;
   let membroAToken: string;
 
@@ -20,6 +22,8 @@ describe('Módulo Dashboards & Sync Offline (Assiduidade, Ranking, Evasão, Idem
   const createdPessoaIds: string[] = [];
   const createdUserIds: string[] = [];
   const createdCelulaIds: string[] = [];
+  const createdEscolaIds: string[] = [];
+  const createdTurmaIds: string[] = [];
 
   beforeAll(async () => {
     const igRes = await pool.query<{ id: string }>(
@@ -55,10 +59,17 @@ describe('Módulo Dashboards & Sync Offline (Assiduidade, Ranking, Evasão, Idem
     };
 
     await createUser('Admin Dash A', 'dash.admin.a@teste.org', 'ADMIN_LOCAL');
+    const financeiro = await createUser('Financeiro Dash A', 'dash.fin.a@teste.org', 'MEMBRO');
+    await pool.query(
+      `INSERT INTO igreja_designacoes (igreja_id, pessoa_id, tipo_designacao, ativo)
+       VALUES ($1, $2, 'FINANCEIRO', TRUE)`,
+      [igrejaAId, financeiro.pessoaId]
+    );
     const lider = await createUser('Lider Dash A', 'dash.lider.a@teste.org', 'LIDER_CELULA');
     await createUser('Membro Dash A', 'dash.membro.a@teste.org', 'MEMBRO');
 
     // Criar 3 jovens para testar Radar de Evasão (3 faltas, 5 faltas, recuperado)
+    const jovensIds: string[] = [];
     for (const nome of ['Jovem Atenção 3', 'Jovem Crítico 5', 'Jovem Recuperado']) {
       const p = await pool.query<{ id: string }>(
         `INSERT INTO pessoas (igreja_id, nome_completo, telefone, genero, status, lgpd_consent)
@@ -66,10 +77,11 @@ describe('Módulo Dashboards & Sync Offline (Assiduidade, Ranking, Evasão, Idem
         [igrejaAId, nome]
       );
       createdPessoaIds.push(p.rows[0]!.id);
+      jovensIds.push(p.rows[0]!.id);
     }
-    pessoaAtencaoId = createdPessoaIds[3]!;
-    pessoaCriticoId = createdPessoaIds[4]!;
-    pessoaRecuperadaId = createdPessoaIds[5]!;
+    pessoaAtencaoId = jovensIds[0]!;
+    pessoaCriticoId = jovensIds[1]!;
+    pessoaRecuperadaId = jovensIds[2]!;
 
     // Criar 2 células; líder lidera apenas celula1Id
     const c1 = await pool.query<{ id: string }>(
@@ -96,18 +108,29 @@ describe('Módulo Dashboards & Sync Offline (Assiduidade, Ranking, Evasão, Idem
       [igrejaAId, celula1Id, lider.pessoaId, pessoaAtencaoId, pessoaCriticoId, pessoaRecuperadaId]
     );
 
-    const [lA, lL, lM] = await Promise.all([
+    const [lG, lA, lF, lL, lM] = await Promise.all([
+      request(app).post('/api/v1/auth/login').send({ email_login: 'admin@jovenspsp.org.br', senha: 'Admin@JPSP2026' }),
       request(app).post('/api/v1/auth/login').send({ email_login: 'dash.admin.a@teste.org', senha: 'Dash@12345' }),
+      request(app).post('/api/v1/auth/login').send({ email_login: 'dash.fin.a@teste.org', senha: 'Dash@12345' }),
       request(app).post('/api/v1/auth/login').send({ email_login: 'dash.lider.a@teste.org', senha: 'Dash@12345' }),
       request(app).post('/api/v1/auth/login').send({ email_login: 'dash.membro.a@teste.org', senha: 'Dash@12345' }),
     ]);
 
+    adminGlobalToken = lG.body.access_token;
     adminAToken = lA.body.access_token;
+    financeiroAToken = lF.body.access_token;
     liderAToken = lL.body.access_token;
     membroAToken = lM.body.access_token;
   });
 
   afterAll(async () => {
+    if (createdTurmaIds.length > 0) {
+      await pool.query(`DELETE FROM ensino_turma_matriculas WHERE turma_id = ANY($1::uuid[])`, [createdTurmaIds]);
+      await pool.query(`DELETE FROM ensino_turmas WHERE id = ANY($1::uuid[])`, [createdTurmaIds]);
+    }
+    if (createdEscolaIds.length > 0) {
+      await pool.query(`DELETE FROM ensino_escolas WHERE id = ANY($1::uuid[])`, [createdEscolaIds]);
+    }
     if (createdCelulaIds.length > 0) {
       await pool.query(`DELETE FROM celula_reunioes WHERE celula_id = ANY($1::uuid[])`, [createdCelulaIds]);
       await pool.query(`DELETE FROM celula_membros WHERE celula_id = ANY($1::uuid[])`, [createdCelulaIds]);
@@ -119,6 +142,7 @@ describe('Módulo Dashboards & Sync Offline (Assiduidade, Ranking, Evasão, Idem
       await pool.query(`DELETE FROM usuarios WHERE id = ANY($1::uuid[])`, [createdUserIds]);
     }
     if (createdPessoaIds.length > 0) {
+      await pool.query(`DELETE FROM igreja_designacoes WHERE pessoa_id = ANY($1::uuid[])`, [createdPessoaIds]);
       await pool.query(`DELETE FROM pessoas WHERE id = ANY($1::uuid[])`, [createdPessoaIds]);
     }
     await pool.end();
@@ -276,5 +300,94 @@ describe('Módulo Dashboards & Sync Offline (Assiduidade, Ranking, Evasão, Idem
     expect(crit.nivel_alerta).toBe('CRITICO');
     expect(aten.faltas_consecutivas).toBe(3);
     expect(aten.nivel_alerta).toBe('ATENCAO');
+  });
+
+  it('API-01: deve retornar 200 OK em GET /dashboard/igreja para ADMIN_LOCAL, FINANCEIRO e ADMIN_GLOBAL (LOCAL) com alunos_ensino_ativos alinhado ao status_turma_enum', async () => {
+    const baselineRes = await request(app)
+      .get('/api/v1/dashboard/igreja?periodo=30d')
+      .set('Authorization', `Bearer ${adminAToken}`);
+    expect(baselineRes.status).toBe(200);
+    const baselineAlunos = Number(baselineRes.body.data.kpis.alunos_ensino_ativos);
+
+    const escolaRes = await pool.query<{ id: string }>(
+      `INSERT INTO ensino_escolas (escopo, igreja_id, nome)
+       VALUES ('LOCAL', $1, 'Escola Dash API-01') RETURNING id`,
+      [igrejaAId]
+    );
+    const escolaId = escolaRes.rows[0]!.id;
+    createdEscolaIds.push(escolaId);
+
+    const [tPrep, tAnd, tFin, tDel] = await Promise.all([
+      pool.query<{ id: string }>(
+        `INSERT INTO ensino_turmas (escopo, igreja_id, escola_id, nome, status)
+         VALUES ('LOCAL', $1, $2, 'Turma Preparando', 'PREPARANDO') RETURNING id`,
+        [igrejaAId, escolaId]
+      ),
+      pool.query<{ id: string }>(
+        `INSERT INTO ensino_turmas (escopo, igreja_id, escola_id, nome, status)
+         VALUES ('LOCAL', $1, $2, 'Turma Em Andamento', 'EM_ANDAMENTO') RETURNING id`,
+        [igrejaAId, escolaId]
+      ),
+      pool.query<{ id: string }>(
+        `INSERT INTO ensino_turmas (escopo, igreja_id, escola_id, nome, status)
+         VALUES ('LOCAL', $1, $2, 'Turma Finalizada', 'FINALIZADA') RETURNING id`,
+        [igrejaAId, escolaId]
+      ),
+      pool.query<{ id: string }>(
+        `INSERT INTO ensino_turmas (escopo, igreja_id, escola_id, nome, status, deleted_at)
+         VALUES ('LOCAL', $1, $2, 'Turma Deletada', 'EM_ANDAMENTO', NOW()) RETURNING id`,
+        [igrejaAId, escolaId]
+      ),
+    ]);
+    const turmaPrepId = tPrep.rows[0]!.id;
+    const turmaAndId = tAnd.rows[0]!.id;
+    const turmaFinId = tFin.rows[0]!.id;
+    const turmaDelId = tDel.rows[0]!.id;
+    createdTurmaIds.push(turmaPrepId, turmaAndId, turmaFinId, turmaDelId);
+
+    // Matrículas:
+    // - pessoaAtencaoId: ATIVO em PREPARANDO (conta +1)
+    // - pessoaCriticoId: ATIVO em EM_ANDAMENTO (conta +1)
+    // - pessoaRecuperadaId: EVADIDO em EM_ANDAMENTO + ATIVO em FINALIZADA + ATIVO em deletada (não conta)
+    await pool.query(
+      `INSERT INTO ensino_turma_matriculas (turma_id, pessoa_id, igreja_id, papel, status_matricula)
+       VALUES ($1, $5, $8, 'ALUNO', 'ATIVO'),
+              ($2, $6, $8, 'ALUNO', 'ATIVO'),
+              ($2, $7, $8, 'ALUNO', 'EVADIDO'),
+              ($3, $7, $8, 'ALUNO', 'ATIVO'),
+              ($4, $7, $8, 'ALUNO', 'ATIVO')`,
+      [
+        turmaPrepId,
+        turmaAndId,
+        turmaFinId,
+        turmaDelId,
+        pessoaAtencaoId,
+        pessoaCriticoId,
+        pessoaRecuperadaId,
+        igrejaAId,
+      ]
+    );
+
+    const [adminRes, finRes, globalLocalRes] = await Promise.all([
+      request(app)
+        .get('/api/v1/dashboard/igreja?periodo=30d')
+        .set('Authorization', `Bearer ${adminAToken}`),
+      request(app)
+        .get('/api/v1/dashboard/igreja?periodo=30d')
+        .set('Authorization', `Bearer ${financeiroAToken}`),
+      request(app)
+        .get('/api/v1/dashboard/igreja?periodo=30d')
+        .set('Authorization', `Bearer ${adminGlobalToken}`)
+        .set('X-Context-Modo', 'LOCAL')
+        .set('X-Context-Igreja-Id', igrejaAId),
+    ]);
+
+    expect(adminRes.status).toBe(200);
+    expect(finRes.status).toBe(200);
+    expect(globalLocalRes.status).toBe(200);
+
+    expect(adminRes.body.data.kpis.alunos_ensino_ativos).toBe(baselineAlunos + 2);
+    expect(finRes.body.data.kpis.alunos_ensino_ativos).toBe(baselineAlunos + 2);
+    expect(globalLocalRes.body.data.kpis.alunos_ensino_ativos).toBe(baselineAlunos + 2);
   });
 });

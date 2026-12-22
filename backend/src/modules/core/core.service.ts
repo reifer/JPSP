@@ -345,6 +345,48 @@ export async function atribuirPapel(
     throw new AppError(403, 'Acesso negado para atribuir papel em outra igreja.', 'FORBIDDEN_TENANT');
   }
 
+  const igreja = await coreRepo.findIgrejaById(igrejaId);
+  if (!igreja) {
+    throw new AppError(404, 'Igreja local não encontrada.', 'NOT_FOUND');
+  }
+
+  const targetUser = await coreRepo.findUsuarioTargetForPapel(input.usuario_id);
+  if (!targetUser || targetUser.deleted_at !== null) {
+    throw new AppError(404, 'Usuário não encontrado.', 'NOT_FOUND');
+  }
+  if (targetUser.igreja_id !== igrejaId) {
+    throw new AppError(
+      403,
+      'Não é permitido atribuir papel a usuário de outra igreja.',
+      'FORBIDDEN_TENANT'
+    );
+  }
+
+  if (input.celula_id) {
+    const celula = await coreRepo.findCelulaTargetForPapel(input.celula_id);
+    if (!celula) {
+      throw new AppError(404, 'Grupo informado não encontrado.', 'NOT_FOUND');
+    }
+    if (celula.igreja_id !== igrejaId) {
+      throw new AppError(403, 'O grupo informado pertence a outra igreja.', 'FORBIDDEN_TENANT');
+    }
+  }
+
+  const effectiveCelulaId = input.papel_codigo === 'LIDER_CELULA' ? (input.celula_id ?? null) : null;
+  const existingRole = await coreRepo.findActiveUsuarioPapel({
+    usuarioId: input.usuario_id,
+    papelCodigo: input.papel_codigo,
+    igrejaId,
+    celulaId: effectiveCelulaId,
+  });
+  if (existingRole) {
+    throw new AppError(
+      409,
+      'Este usuário já possui este papel ativo neste escopo.',
+      'ROLE_ALREADY_ASSIGNED'
+    );
+  }
+
   const created = await coreRepo.atribuirPapel(igrejaId, req.user!.id, input);
   if (!created) {
     throw new AppError(400, 'Papel informado não encontrado.', 'INVALID_ROLE');

@@ -137,7 +137,10 @@ agendaRouter.delete(
 );
 agendaRouter.get(
   '/eventos/:id/inscricoes',
-  roleOrDesignacaoGuard({ roles: ['ADMIN_GLOBAL', 'ADMIN_LOCAL'], designacoes: ['FINANCEIRO'] }),
+  roleOrDesignacaoGuard({
+    roles: ['ADMIN_GLOBAL', 'ADMIN_LOCAL', 'LIDER_CELULA'],
+    designacoes: ['FINANCEIRO'],
+  }),
   validateDto({ params: UuidParamSchema }),
   asyncHandler(listInscricoesController)
 );

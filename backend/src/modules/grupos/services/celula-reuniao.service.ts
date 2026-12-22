@@ -147,6 +147,7 @@ export async function atualizarReuniao(
       client,
       reuniaoId,
       celulaId,
+      celula.igreja_id,
       input
     );
     await recordAuditLog(

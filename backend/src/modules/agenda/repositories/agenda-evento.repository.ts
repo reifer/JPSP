@@ -205,6 +205,30 @@ export async function listInscricoesByEvento(
   return res.rows;
 }
 
+export async function findInscricaoByIdForUpdate(
+  client: PoolClient,
+  eventoId: string,
+  inscricaoId: string
+) {
+  const res = await client.query<{
+    id: string;
+    evento_id: string;
+    igreja_id: string;
+    pessoa_id: string | null;
+    status_inscricao: string;
+    evento_escopo: 'PRESBITERIO' | 'LOCAL';
+    evento_igreja_id: string | null;
+  }>(
+    `SELECT i.*, e.escopo AS evento_escopo, e.igreja_id AS evento_igreja_id
+     FROM agenda_evento_inscricoes i
+     INNER JOIN agenda_eventos e ON e.id = i.evento_id AND e.deleted_at IS NULL
+     WHERE i.id = $1 AND i.evento_id = $2
+     FOR UPDATE OF i`,
+    [inscricaoId, eventoId]
+  );
+  return res.rows[0] ?? null;
+}
+
 export async function cancelarInscricao(
   client: PoolClient,
   eventoId: string,

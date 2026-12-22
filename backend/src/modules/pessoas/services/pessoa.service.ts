@@ -75,6 +75,66 @@ function isLiderCelulaOnly(req: Request): boolean {
   );
 }
 
+async function assertConjugeSameIgreja(
+  conjugePessoaId: string,
+  igrejaId: string,
+  db: typeof pool | PoolClient = pool
+): Promise<void> {
+  const res = await db.query<{ id: string; igreja_id: string | null }>(
+    `SELECT id, igreja_id FROM pessoas WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
+    [conjugePessoaId]
+  );
+  const row = res.rows[0];
+  if (!row) {
+    throw new AppError(404, 'Pessoa informada como cônjuge não encontrada.', 'NOT_FOUND');
+  }
+  if (row.igreja_id !== igrejaId) {
+    throw new AppError(403, 'Cônjuge informado pertence a outra igreja.', 'FORBIDDEN_TENANT');
+  }
+}
+
+async function assertPessoaCategoriasScope(
+  categoriaIds: string[],
+  targetIgrejaId: string
+): Promise<void> {
+  const uniqueIds = Array.from(new Set(categoriaIds));
+  if (uniqueIds.length === 0) return;
+
+  const res = await pool.query<{ id: string; escopo: string; igreja_id: string | null }>(
+    `SELECT id, escopo::text AS escopo, igreja_id
+     FROM pessoa_categorias
+     WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL`,
+    [uniqueIds]
+  );
+  if (res.rows.length !== uniqueIds.length) {
+    throw new AppError(404, 'Uma ou mais categorias informadas não foram encontradas.', 'NOT_FOUND');
+  }
+  if (res.rows.some((r) => r.escopo === 'LOCAL' && r.igreja_id !== targetIgrejaId)) {
+    throw new AppError(403, 'Categoria informada pertence a outra igreja.', 'FORBIDDEN_TENANT');
+  }
+}
+
+async function assertPessoaCargosScope(
+  cargoIds: string[],
+  targetIgrejaId: string
+): Promise<void> {
+  const uniqueIds = Array.from(new Set(cargoIds));
+  if (uniqueIds.length === 0) return;
+
+  const res = await pool.query<{ id: string; escopo: string; igreja_id: string | null }>(
+    `SELECT id, escopo::text AS escopo, igreja_id
+     FROM pessoa_cargos
+     WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL`,
+    [uniqueIds]
+  );
+  if (res.rows.length !== uniqueIds.length) {
+    throw new AppError(404, 'Um ou mais cargos informados não foram encontrados.', 'NOT_FOUND');
+  }
+  if (res.rows.some((r) => r.escopo === 'LOCAL' && r.igreja_id !== targetIgrejaId)) {
+    throw new AppError(403, 'Cargo informado pertence a outra igreja.', 'FORBIDDEN_TENANT');
+  }
+}
+
 export function sanitizePessoaForRole(
   pessoa: pessoaRepo.PessoaRow,
   req: Request
@@ -343,6 +403,10 @@ export async function createPessoa(req: Request, input: CreatePessoaInput) {
   }
 
   // 2. Validar Hierarquia RBAC antes de qualquer persistência
+  if (liderOnly && input.cargo_ids.length > 0) {
+    throw new AppError(403, 'Apenas administradores podem atribuir cargos.', 'FORBIDDEN_ROLE');
+  }
+
   const perfilAcessoEfetivo = input.perfilAcesso ?? (input.criar_usuario ? 'MEMBRO' : undefined);
   if (perfilAcessoEfetivo) {
     await assertCanAssignPerfilAcesso(req, perfilAcessoEfetivo, targetIgrejaId);
@@ -373,7 +437,20 @@ export async function createPessoa(req: Request, input: CreatePessoaInput) {
         'CROSS_TENANT_FORBIDDEN'
       );
     }
+    if (liderOnly && !(req.allowedCelulaIds ?? []).includes(input.celula_id)) {
+      throw new AppError(
+        403,
+        'Você só pode vincular pessoas a grupos sob sua liderança.',
+        'FORBIDDEN_CELULA'
+      );
+    }
   }
+
+  if (input.estado_civil === 'CASADO' && input.conjuge_pessoa_id) {
+    await assertConjugeSameIgreja(input.conjuge_pessoa_id, targetIgrejaId);
+  }
+  await assertPessoaCategoriasScope(input.categoria_ids, targetIgrejaId);
+  await assertPessoaCargosScope(input.cargo_ids, targetIgrejaId);
 
   const created = await withTransaction(async (client) => {
     const normalizedEmail = input.email ? input.email.trim().toLowerCase() : null;
@@ -479,9 +556,31 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
     throw new AppError(403, 'Acesso negado a pessoa de outra igreja.', 'FORBIDDEN_TENANT');
   }
 
+  const isSelf = before.id === req.user!.pessoa_id;
+  const currentEmail = before.email ? before.email.trim().toLowerCase() : null;
+  const nextEmail =
+    input.email !== undefined
+      ? input.email
+        ? input.email.trim().toLowerCase()
+        : null
+      : currentEmail;
+  const emailChanged = input.email !== undefined && nextEmail !== currentEmail;
+
+  const currentCpf = before.cpf ? before.cpf.replace(/\D/g, '') : null;
+  const nextCpf =
+    input.cpf !== undefined ? (input.cpf ? input.cpf.replace(/\D/g, '') : null) : currentCpf;
+  const cpfChanged = input.cpf !== undefined && nextCpf !== currentCpf;
+
   let payload: Record<string, unknown> = { ...input };
   if (!isGlobal && !isAdminLocal) {
-    const isSelf = before.id === req.user!.pessoa_id;
+    if (input.cargo_ids !== undefined) {
+      throw new AppError(
+        403,
+        'Apenas administradores podem atribuir ou alterar cargos.',
+        'FORBIDDEN_ROLE'
+      );
+    }
+
     if (isSelf) {
       if (
         input.celula_id !== undefined ||
@@ -494,6 +593,37 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
           'FORBIDDEN'
         );
       }
+      if (input.perfilAcesso !== undefined || input.criar_usuario === true) {
+        throw new AppError(
+          403,
+          'Não é permitido alterar o próprio papel ou acesso na autoedição.',
+          'FORBIDDEN_ROLE'
+        );
+      }
+      if (emailChanged || cpfChanged) {
+        if (!input.senha_atual) {
+          throw new AppError(
+            403,
+            'Confirmação de senha atual obrigatória para alterar e-mail ou CPF.',
+            'FORBIDDEN_ROLE'
+          );
+        }
+        const userAuthRes = await pool.query<{ senha_hash: string }>(
+          `SELECT senha_hash FROM usuarios WHERE id = $1 LIMIT 1`,
+          [req.user!.id]
+        );
+        const userAuth = userAuthRes.rows[0];
+        const validPassword = userAuth
+          ? await bcrypt.compare(input.senha_atual, userAuth.senha_hash)
+          : false;
+        if (!validPassword) {
+          throw new AppError(
+            403,
+            'Senha atual inválida para alterar e-mail ou CPF.',
+            'FORBIDDEN_ROLE'
+          );
+        }
+      }
     } else if (isLiderCelulaOnly(req)) {
       const inCelula = await pessoaRepo.isPessoaInCelulas(id, req.allowedCelulaIds ?? []);
       if (!inCelula) {
@@ -501,6 +631,36 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
           403,
           'Sem permissão para editar pessoa fora dos seus grupos.',
           'FORBIDDEN_CELULA'
+        );
+      }
+      const targetAdminRes = await pool.query(
+        `SELECT 1
+         FROM usuarios u
+         INNER JOIN usuario_papeis up ON up.usuario_id = u.id AND up.ativo = TRUE
+         INNER JOIN papeis p ON p.id = up.papel_id
+         WHERE u.pessoa_id = $1 AND p.codigo IN ('ADMIN_GLOBAL', 'ADMIN_LOCAL')
+         LIMIT 1`,
+        [id]
+      );
+      if ((targetAdminRes.rowCount ?? 0) > 0) {
+        throw new AppError(
+          403,
+          'Líder de grupo não possui permissão para editar cadastro de administradores.',
+          'FORBIDDEN_ROLE'
+        );
+      }
+      if (emailChanged) {
+        throw new AppError(
+          403,
+          'Apenas administradores podem alterar o e-mail de terceiros.',
+          'FORBIDDEN_ROLE'
+        );
+      }
+      if (cpfChanged) {
+        throw new AppError(
+          403,
+          'Apenas administradores podem alterar o CPF de terceiros.',
+          'FORBIDDEN_ROLE'
         );
       }
     } else {
@@ -512,9 +672,8 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
       foto_url: input.foto_url,
       nome_completo: input.nome_completo,
       nome_social: input.nome_social,
-      cpf: input.cpf,
+      ...(isSelf ? { cpf: input.cpf, email: input.email } : {}),
       documento_2: input.documento_2,
-      email: input.email,
       telefone: input.telefone,
       telefone_2: input.telefone_2,
       data_nascimento: input.data_nascimento,
@@ -545,6 +704,17 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
     payload.nome_conjuge = null;
     payload.conjuge_convertido = null;
     payload.conjuge_pessoa_id = null;
+  } else if (typeof payload.conjuge_pessoa_id === 'string' && before.igreja_id) {
+    await assertConjugeSameIgreja(payload.conjuge_pessoa_id, before.igreja_id);
+  }
+
+  if ((isGlobal || isAdminLocal) && before.igreja_id) {
+    if (input.categoria_ids !== undefined) {
+      await assertPessoaCategoriasScope(input.categoria_ids, before.igreja_id);
+    }
+    if (input.cargo_ids !== undefined) {
+      await assertPessoaCargosScope(input.cargo_ids, before.igreja_id);
+    }
   }
 
   const effectiveBatizado =
@@ -640,8 +810,13 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
   const updated = await withTransaction(async (client) => {
     const p = await pessoaRepo.updatePessoaRecord(client, id, payload);
 
-    // Mantém usuarios.email_login sincronizado quando pessoas.email é atualizado
-    if (typeof payload.email === 'string' && payload.email.length > 0 && !grantAccessEmail) {
+    // Mantém usuarios.email_login sincronizado quando pessoas.email é atualizado (somente admin ou autoedição autenticada)
+    if (
+      (isGlobal || isAdminLocal || isSelf) &&
+      typeof payload.email === 'string' &&
+      payload.email.length > 0 &&
+      !grantAccessEmail
+    ) {
       const linkedUser = await client.query<{ id: string; email_login: string }>(
         `SELECT id, email_login FROM usuarios WHERE pessoa_id = $1 LIMIT 1`,
         [id]
@@ -685,7 +860,7 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
     if ((isGlobal || isAdminLocal) && input.categoria_ids !== undefined) {
       await auxRepo.syncPessoaCategorias(client, id, input.categoria_ids);
     }
-    if (input.cargo_ids !== undefined) {
+    if ((isGlobal || isAdminLocal) && input.cargo_ids !== undefined) {
       await auxRepo.syncPessoaCargos(client, id, input.cargo_ids);
     }
     if ((isGlobal || isAdminLocal) && targetCelulaIds !== null) {
@@ -1052,13 +1227,48 @@ export async function transferirCelula(
 }
 
 export async function batchPessoas(req: Request, input: BatchPessoasInput) {
+  const isGlobal = Boolean(req.activeRoles?.includes('ADMIN_GLOBAL'));
+
+  let refScope: { escopo: string; igreja_id: string | null } | null = null;
+  if (input.acao === 'ATRIBUIR_CATEGORIA' || input.acao === 'ATRIBUIR_CARGO') {
+    if (!input.referencia_id) {
+      throw new AppError(400, 'referencia_id é obrigatório para esta ação em lote.', 'VALIDATION_ERROR');
+    }
+    if (input.acao === 'ATRIBUIR_CATEGORIA') {
+      const cat = await auxRepo.findCategoriaById(input.referencia_id);
+      if (!cat) throw new AppError(404, 'Categoria não encontrada.', 'NOT_FOUND');
+      if (!isGlobal && cat.escopo === 'LOCAL' && cat.igreja_id !== req.tenantIgrejaId) {
+        throw new AppError(403, 'Categoria pertence a outra igreja.', 'FORBIDDEN_TENANT');
+      }
+      refScope = { escopo: cat.escopo, igreja_id: cat.igreja_id };
+    } else {
+      const cargo = await auxRepo.findCargoById(input.referencia_id);
+      if (!cargo) throw new AppError(404, 'Cargo não encontrado.', 'NOT_FOUND');
+      if (!isGlobal && cargo.escopo === 'LOCAL' && cargo.igreja_id !== req.tenantIgrejaId) {
+        throw new AppError(403, 'Cargo pertence a outra igreja.', 'FORBIDDEN_TENANT');
+      }
+      refScope = { escopo: cargo.escopo, igreja_id: cargo.igreja_id };
+    }
+  }
+
   let processados = 0;
   await withTransaction(async (client) => {
     for (const pessoaId of input.pessoa_ids) {
-      const p = await pessoaRepo.findPessoaById(pessoaId);
+      const pRes = await client.query<{ id: string; igreja_id: string | null }>(
+        `SELECT id, igreja_id FROM pessoas WHERE id = $1 LIMIT 1`,
+        [pessoaId]
+      );
+      const p = pRes.rows[0];
       if (!p) continue;
-      if (!req.activeRoles?.includes('ADMIN_GLOBAL') && p.igreja_id !== req.tenantIgrejaId) {
-        continue;
+      if (!isGlobal && p.igreja_id !== req.tenantIgrejaId) {
+        throw new AppError(403, 'Acesso negado a pessoa de outra igreja.', 'FORBIDDEN_TENANT');
+      }
+      if (refScope && refScope.escopo === 'LOCAL' && p.igreja_id !== refScope.igreja_id) {
+        throw new AppError(
+          403,
+          'Taxonomia local não pertence à mesma igreja da pessoa.',
+          'FORBIDDEN_TENANT'
+        );
       }
       if (input.acao === 'ARQUIVAR') {
         await pessoaRepo.archiveOrRestorePessoa(client, pessoaId, true);

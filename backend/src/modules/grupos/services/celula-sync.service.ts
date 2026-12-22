@@ -6,6 +6,7 @@ import {
   INotificationService,
   notificationService as defaultNotificationService,
 } from '../../notificacoes/services/notification.service';
+import { assertReuniaoReferenciasSameTenant } from '../repositories/celula-reuniao.repository';
 import { assertCelulaAccess } from './celula.service';
 
 export async function syncReunioesOffline(
@@ -44,6 +45,10 @@ export async function syncReunioesOffline(
     }
 
     const created = await withTransaction(async (client) => {
+      await assertReuniaoReferenciasSameTenant(client, celula.igreja_id, {
+        presencaPessoaIds: item.presencas.map((p) => p.pessoa_id),
+      });
+
       const rRes = await client.query<{ id: string; data_reuniao: string }>(
         `INSERT INTO celula_reunioes (
            igreja_id, celula_id, data_reuniao, qtd_visitantes, tema,

@@ -205,4 +205,132 @@ describe('Módulo Ensino (Escopo Híbrido, Matrículas, Transferência, Acompanh
     expect(conclRes.status).toBe(200);
     expect(conclRes.body.data.status).toBe('CONCLUIDO');
   });
+
+  it('PR-02 (API-03, API-13): bloqueia createTurma/updateMatricula/deleteMatricula e acompanhamentos cross-tenant ou fora da célula (403)', async () => {
+    const ts = Date.now();
+    const senhaHash = await bcrypt.hash('EnsPr02@123', 10);
+
+    // Criar escola LOCAL na Igreja B
+    const escBRes = await pool.query<{ id: string }>(
+      `INSERT INTO ensino_escolas (escopo, igreja_id, nome) VALUES ('LOCAL', $1, $2) RETURNING id`,
+      [igrejaBId, `Escola Local B ${ts}`]
+    );
+    const escolaLocalBId = escBRes.rows[0]!.id;
+
+    // Criar turma PRESBITERIO aberta e matricular jovem B (Igreja B) via ADMIN_GLOBAL
+    const turPresb2 = await request(app)
+      .post('/api/v1/ensino/turmas')
+      .set('Authorization', `Bearer ${adminGlobalToken}`)
+      .set('X-Context-Modo', 'PRESBITERIO')
+      .send({
+        escopo: 'PRESBITERIO',
+        escola_id: escolaGlobalId,
+        nome: `Turma Presb PR02 ${ts}`,
+        status: 'EM_ANDAMENTO',
+      });
+    expect(turPresb2.status).toBe(201);
+    const turmaPresb2Id = turPresb2.body.data.id as string;
+
+    const matBGlobal = await request(app)
+      .post(`/api/v1/ensino/turmas/${turmaPresb2Id}/matriculas`)
+      .set('Authorization', `Bearer ${adminGlobalToken}`)
+      .set('X-Context-Modo', 'PRESBITERIO')
+      .send({ pessoa_id: jovemBPessoaId, papel: 'ALUNO' });
+    expect(matBGlobal.status).toBe(201);
+
+    // Criar 2 células na Igreja A e 1 LIDER_CELULA da célula 1
+    const c1 = await pool.query<{ id: string }>(
+      `INSERT INTO celulas (igreja_id, nome) VALUES ($1, $2) RETURNING id`,
+      [igrejaAId, `Cel Ens 1 ${ts}`]
+    );
+    const c2 = await pool.query<{ id: string }>(
+      `INSERT INTO celulas (igreja_id, nome) VALUES ($1, $2) RETURNING id`,
+      [igrejaAId, `Cel Ens 2 ${ts}`]
+    );
+    const cel1Id = c1.rows[0]!.id;
+    const cel2Id = c2.rows[0]!.id;
+
+    const pLider = await pool.query<{ id: string }>(
+      `INSERT INTO pessoas (igreja_id, nome_completo, email, genero, status, lgpd_consent)
+       VALUES ($1, 'Lider Ensino A', $2, 'NAO_INFORMADO', 'ATIVO', TRUE) RETURNING id`,
+      [igrejaAId, `lider.ens.${ts}@teste.org`]
+    );
+    const liderPessoaId = pLider.rows[0]!.id;
+    const uLider = await pool.query<{ id: string }>(
+      `INSERT INTO usuarios (pessoa_id, email_login, senha_hash, ativo)
+       VALUES ($1, $2, $3, TRUE) RETURNING id`,
+      [liderPessoaId, `lider.ens.${ts}@teste.org`, senhaHash]
+    );
+    const liderUserId = uLider.rows[0]!.id;
+    await pool.query(
+      `INSERT INTO usuario_papeis (usuario_id, papel_id, igreja_id, celula_id, ativo)
+       SELECT $1, id, $2, $3, TRUE FROM papeis WHERE codigo = 'LIDER_CELULA'`,
+      [liderUserId, igrejaAId, cel1Id]
+    );
+
+    const liderLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email_login: `lider.ens.${ts}@teste.org`, senha: 'EnsPr02@123' });
+    const liderToken = liderLogin.body.access_token as string;
+
+    try {
+      // 1. ADMIN_LOCAL A tentando criar turma usando escola_id LOCAL da Igreja B -> 403 FORBIDDEN_TENANT
+      const crossTurma = await request(app)
+        .post('/api/v1/ensino/turmas')
+        .set('Authorization', `Bearer ${adminAToken}`)
+        .send({
+          escopo: 'LOCAL',
+          escola_id: escolaLocalBId,
+          nome: 'Turma Cross Tenant',
+        });
+      expect(crossTurma.status).toBe(403);
+      expect(crossTurma.body.error).toBe('FORBIDDEN_TENANT');
+
+      // 2. ADMIN_LOCAL A tentando PATCH na matrícula de jovem da Igreja B em turma PRESBITERIO -> 403 FORBIDDEN_TENANT
+      const patchMatCross = await request(app)
+        .patch(`/api/v1/ensino/turmas/${turmaPresb2Id}/matriculas/${jovemBPessoaId}`)
+        .set('Authorization', `Bearer ${adminAToken}`)
+        .send({ papel: 'PROFESSOR' });
+      expect(patchMatCross.status).toBe(403);
+      expect(patchMatCross.body.error).toBe('FORBIDDEN_TENANT');
+
+      // 3. ADMIN_LOCAL A tentando DELETE na matrícula de jovem da Igreja B em turma PRESBITERIO -> 403 FORBIDDEN_TENANT
+      const delMatCross = await request(app)
+        .delete(`/api/v1/ensino/turmas/${turmaPresb2Id}/matriculas/${jovemBPessoaId}`)
+        .set('Authorization', `Bearer ${adminAToken}`);
+      expect(delMatCross.status).toBe(403);
+      expect(delMatCross.body.error).toBe('FORBIDDEN_TENANT');
+
+      // 4. LIDER_CELULA tentando criar acompanhamento em célula que não lidera -> 403 FORBIDDEN_CELULA
+      const acompWrongCel = await request(app)
+        .post('/api/v1/ensino/acompanhamentos')
+        .set('Authorization', `Bearer ${liderToken}`)
+        .send({
+          celula_id: cel2Id,
+          titulo: 'Acompanhamento Indevido',
+          participantes: [{ pessoa_id: liderPessoaId, papel: 'MEMBRO' }],
+        });
+      expect(acompWrongCel.status).toBe(403);
+      expect(acompWrongCel.body.error).toBe('FORBIDDEN_CELULA');
+
+      // 5. ADMIN_LOCAL A tentando criar acompanhamento com participante de outra igreja -> 403 FORBIDDEN_TENANT
+      const acompCrossPart = await request(app)
+        .post('/api/v1/ensino/acompanhamentos')
+        .set('Authorization', `Bearer ${adminAToken}`)
+        .send({
+          titulo: 'Acompanhamento Cross Participante',
+          participantes: [{ pessoa_id: jovemBPessoaId, papel: 'MEMBRO' }],
+        });
+      expect(acompCrossPart.status).toBe(403);
+      expect(acompCrossPart.body.error).toBe('FORBIDDEN_TENANT');
+    } finally {
+      await pool.query(`DELETE FROM ensino_turmas WHERE id = $1`, [turmaPresb2Id]);
+      await pool.query(`DELETE FROM ensino_escolas WHERE id = $1`, [escolaLocalBId]);
+      await pool.query(`DELETE FROM audit_logs WHERE usuario_id = $1`, [liderUserId]);
+      await pool.query(`DELETE FROM usuario_papeis WHERE usuario_id = $1`, [liderUserId]);
+      await pool.query(`DELETE FROM usuarios WHERE id = $1`, [liderUserId]);
+      await pool.query(`DELETE FROM pessoas WHERE id = $1`, [liderPessoaId]);
+      await pool.query(`DELETE FROM celulas WHERE id = ANY($1::uuid[])`, [[cel1Id, cel2Id]]);
+    }
+  });
 });

@@ -121,6 +121,7 @@ const normalizePessoaBody = (val: unknown) => {
     sem_celula: obj.sem_celula ?? obj.semCelula,
     celulas_lideradas_ids:
       obj.celulas_lideradas_ids ?? obj.celulasLideradasIds ?? obj.liderar_celula_ids,
+    senha_atual: obj.senha_atual ?? obj.senhaAtual,
   };
 };
 
@@ -234,7 +235,12 @@ export const createPessoaSchema = z
   });
 
 export const updatePessoaSchema = z
-  .preprocess(normalizePessoaBody, createPessoaBaseSchema.partial())
+  .preprocess(
+    normalizePessoaBody,
+    createPessoaBaseSchema.partial().extend({
+      senha_atual: z.string().min(1).optional(),
+    })
+  )
   .superRefine((data, ctx) => {
     if (
       data.batizado === true &&

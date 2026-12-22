@@ -234,26 +234,47 @@ export async function createMatricula(
   return res.rows[0]!;
 }
 
+export async function findMatricula(turmaId: string, pessoaId: string) {
+  const res = await pool.query<{
+    turma_id: string;
+    pessoa_id: string;
+    igreja_id: string;
+    papel: string;
+    status_matricula: string;
+  }>(
+    `SELECT * FROM ensino_turma_matriculas WHERE turma_id = $1 AND pessoa_id = $2 LIMIT 1`,
+    [turmaId, pessoaId]
+  );
+  return res.rows[0] ?? null;
+}
+
 export async function updateMatricula(
   turmaId: string,
   pessoaId: string,
-  input: UpdateMatriculaInput
+  input: UpdateMatriculaInput,
+  tenantIgrejaId: string | null = null
 ) {
   const res = await pool.query(
     `UPDATE ensino_turma_matriculas
      SET papel = COALESCE($3::papel_turma_enum, papel),
          status_matricula = COALESCE($4::status_matricula_enum, status_matricula)
-     WHERE turma_id = $1 AND pessoa_id = $2
+     WHERE turma_id = $1 AND pessoa_id = $2 AND ($5::uuid IS NULL OR igreja_id = $5)
      RETURNING *`,
-    [turmaId, pessoaId, input.papel ?? null, input.status_matricula ?? null]
+    [turmaId, pessoaId, input.papel ?? null, input.status_matricula ?? null, tenantIgrejaId]
   );
   return res.rows[0] ?? null;
 }
 
-export async function deleteMatricula(turmaId: string, pessoaId: string) {
+export async function deleteMatricula(
+  turmaId: string,
+  pessoaId: string,
+  tenantIgrejaId: string | null = null
+) {
   const res = await pool.query(
-    `DELETE FROM ensino_turma_matriculas WHERE turma_id = $1 AND pessoa_id = $2 RETURNING turma_id`,
-    [turmaId, pessoaId]
+    `DELETE FROM ensino_turma_matriculas
+     WHERE turma_id = $1 AND pessoa_id = $2 AND ($3::uuid IS NULL OR igreja_id = $3)
+     RETURNING turma_id`,
+    [turmaId, pessoaId, tenantIgrejaId]
   );
   return (res.rowCount ?? 0) > 0;
 }

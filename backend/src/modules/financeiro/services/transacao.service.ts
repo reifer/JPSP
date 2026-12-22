@@ -20,6 +20,7 @@ async function validateForeignKeysScope(
     centro_custo_id?: string | null;
     contato_id?: string | null;
     celula_id?: string | null;
+    pessoa_id?: string | null;
   }
 ) {
   if (refs.conta_id) {
@@ -50,6 +51,16 @@ async function validateForeignKeysScope(
     if (!celRes.rows[0]) throw new AppError(404, 'Grupo não encontrado.', 'NOT_FOUND');
     if (celRes.rows[0].igreja_id !== scope.igrejaId) {
       throw new AppError(403, 'Grupo não pertence à igreja ativa.', 'FORBIDDEN_TENANT');
+    }
+  }
+  if (refs.pessoa_id) {
+    const pesRes = await pool.query<{ id: string; igreja_id: string | null }>(
+      `SELECT id, igreja_id FROM pessoas WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
+      [refs.pessoa_id]
+    );
+    if (!pesRes.rows[0]) throw new AppError(404, 'Pessoa não encontrada.', 'NOT_FOUND');
+    if (scope.escopo === 'LOCAL' && pesRes.rows[0].igreja_id !== scope.igrejaId) {
+      throw new AppError(403, 'Pessoa não pertence à igreja ativa.', 'FORBIDDEN_TENANT');
     }
   }
 }
@@ -100,6 +111,39 @@ export async function createTransacao(req: Request, input: CreateTransacaoInput)
   await validateForeignKeysScope(scope, input);
 
   return withTransaction(async (client) => {
+    if (input.inscricao_evento_id) {
+      const inscRes = await client.query<{
+        id: string;
+        igreja_id: string;
+        status_inscricao: string;
+      }>(
+        `SELECT i.id, i.igreja_id, i.status_inscricao::text AS status_inscricao
+         FROM agenda_evento_inscricoes i
+         INNER JOIN agenda_eventos e ON e.id = i.evento_id AND e.deleted_at IS NULL
+         WHERE i.id = $1
+         FOR UPDATE OF i`,
+        [input.inscricao_evento_id]
+      );
+      const insc = inscRes.rows[0];
+      if (!insc) {
+        throw new AppError(404, 'Inscrição de evento não encontrada.', 'NOT_FOUND');
+      }
+      if (scope.escopo === 'LOCAL' && insc.igreja_id !== scope.igrejaId) {
+        throw new AppError(
+          403,
+          'Inscrição de evento pertence a outra igreja.',
+          'FORBIDDEN_TENANT'
+        );
+      }
+      if (insc.status_inscricao === 'CANCELADA') {
+        throw new AppError(
+          409,
+          'Não é possível liquidar inscrição cancelada.',
+          'INSCRIPTION_CANCELED'
+        );
+      }
+    }
+
     const res = await client.query(
       `INSERT INTO financeiro_transacoes (
          escopo, presbiterio_id, igreja_id, celula_id, conta_id, categoria_id,
@@ -132,9 +176,15 @@ export async function createTransacao(req: Request, input: CreateTransacaoInput)
       await client.query(
         `UPDATE agenda_evento_inscricoes
          SET transacao_financeira_id = $1,
-             status_inscricao = CASE WHEN $2 = 'PAGO' THEN 'CONFIRMADA'::status_inscricao_enum ELSE status_inscricao END
-         WHERE id = $3`,
-        [created.id, input.status, input.inscricao_evento_id]
+             status_inscricao = CASE
+               WHEN $2 = 'PAGO' AND status_inscricao <> 'CANCELADA' THEN 'CONFIRMADA'::status_inscricao_enum
+               ELSE status_inscricao
+             END,
+             updated_at = NOW()
+         WHERE id = $3
+           AND ($4::uuid IS NULL OR igreja_id = $4)
+           AND status_inscricao <> 'CANCELADA'`,
+        [created.id, input.status, input.inscricao_evento_id, scope.igrejaId]
       );
     }
 

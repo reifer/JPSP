@@ -53,9 +53,9 @@ describe('Fase A4 — Pessoas: Categoria, Igreja, Célula Obrigatória e Hierarq
       );
       createdUserIds.push(u.rows[0]!.id);
       await pool.query(
-        `INSERT INTO usuario_papeis (usuario_id, papel_id, igreja_id, ativo)
-         SELECT $1, id, $2, TRUE FROM papeis WHERE codigo = $3`,
-        [u.rows[0]!.id, igrejaAId, papel]
+        `INSERT INTO usuario_papeis (usuario_id, papel_id, igreja_id, celula_id, ativo)
+         SELECT $1, id, $2, $3, TRUE FROM papeis WHERE codigo = $4`,
+        [u.rows[0]!.id, igrejaAId, papel === 'LIDER_CELULA' ? celulaAId : null, papel]
       );
     };
 
@@ -231,6 +231,27 @@ describe('Fase A4 — Pessoas: Categoria, Igreja, Célula Obrigatória e Hierarq
     );
     expect(vinculo.rows).toHaveLength(1);
     expect(vinculo.rows[0]!.ativo).toBe(true);
+
+    // API-13: LIDER_CELULA tentando cadastrar pessoa em outro grupo da mesma igreja que não lidera -> 403 FORBIDDEN_CELULA
+    const outraCelA = await pool.query<{ id: string }>(
+      `INSERT INTO celulas (igreja_id, nome, status) VALUES ($1, 'Célula A4 Outra', 'ATIVO') RETURNING id`,
+      [igrejaAId]
+    );
+    const outraCelAId = outraCelA.rows[0]!.id;
+    createdCelulaIds.push(outraCelAId);
+
+    const forbiddenCelLider = await request(app)
+      .post('/api/v1/pessoas')
+      .set('Authorization', `Bearer ${liderAToken}`)
+      .send({
+        nomeCompleto: 'Membro Fora Do Grupo Do Lider',
+        categoriaPessoa: 'MEMBRO',
+        perfilAcesso: 'MEMBRO',
+        celulaId: outraCelAId,
+        lgpdConsent: true,
+      });
+    expect(forbiddenCelLider.status).toBe(403);
+    expect(forbiddenCelLider.body.error).toBe('FORBIDDEN_CELULA');
   });
 
   it('T06: ADMIN_GLOBAL cria usuários Admin Global, Admin Local, Líder e Membro (201)', async () => {

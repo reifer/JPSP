@@ -320,10 +320,31 @@ export async function createVinculoFamiliar(params: {
   return res.rows[0]!;
 }
 
-export async function deleteVinculoFamiliar(pessoaId: string, vinculoId: string) {
-  const res = await pool.query(
-    `DELETE FROM pessoa_vinculos_familiares WHERE id = $1 AND pessoa_id = $2 RETURNING id`,
+export async function findVinculoFamiliarById(pessoaId: string, vinculoId: string) {
+  const res = await pool.query<{
+    id: string;
+    igreja_id: string;
+    pessoa_id: string;
+    pessoa_relacionada_id: string;
+    tipo_vinculo: string;
+    created_at: Date;
+  }>(
+    `SELECT * FROM pessoa_vinculos_familiares WHERE id = $1 AND pessoa_id = $2 LIMIT 1`,
     [vinculoId, pessoaId]
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function deleteVinculoFamiliar(
+  pessoaId: string,
+  vinculoId: string,
+  tenantIgrejaId: string | null = null
+) {
+  const res = await pool.query(
+    `DELETE FROM pessoa_vinculos_familiares
+     WHERE id = $1 AND pessoa_id = $2 AND ($3::uuid IS NULL OR igreja_id = $3)
+     RETURNING id`,
+    [vinculoId, pessoaId, tenantIgrejaId]
   );
   return (res.rowCount ?? 0) > 0;
 }

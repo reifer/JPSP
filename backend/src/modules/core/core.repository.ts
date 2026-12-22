@@ -232,6 +232,53 @@ export async function listPapeisByIgreja(igrejaId: string) {
   return res.rows;
 }
 
+export async function findUsuarioTargetForPapel(usuarioId: string) {
+  const res = await pool.query<{
+    id: string;
+    ativo: boolean;
+    pessoa_id: string;
+    igreja_id: string | null;
+    deleted_at: Date | null;
+  }>(
+    `SELECT u.id, u.ativo, p.id AS pessoa_id, p.igreja_id, p.deleted_at
+     FROM usuarios u
+     INNER JOIN pessoas p ON p.id = u.pessoa_id
+     WHERE u.id = $1
+     LIMIT 1`,
+    [usuarioId]
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function findCelulaTargetForPapel(celulaId: string) {
+  const res = await pool.query<{ id: string; igreja_id: string }>(
+    `SELECT id, igreja_id FROM celulas WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
+    [celulaId]
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function findActiveUsuarioPapel(params: {
+  usuarioId: string;
+  papelCodigo: string;
+  igrejaId: string;
+  celulaId: string | null;
+}) {
+  const res = await pool.query<{ id: string }>(
+    `SELECT up.id
+     FROM usuario_papeis up
+     INNER JOIN papeis p ON p.id = up.papel_id
+     WHERE up.usuario_id = $1
+       AND p.codigo = $2
+       AND up.igreja_id = $3
+       AND up.celula_id IS NOT DISTINCT FROM $4
+       AND up.ativo = TRUE
+     LIMIT 1`,
+    [params.usuarioId, params.papelCodigo, params.igrejaId, params.celulaId]
+  );
+  return res.rows[0] ?? null;
+}
+
 export async function atribuirPapel(
   igrejaId: string,
   atribuidoPorUsuarioId: string,

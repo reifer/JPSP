@@ -2,6 +2,7 @@ import { Request } from 'express';
 import { AppError } from '../../../shared/errors/AppError';
 import { recordAuditLog } from '../../../shared/middlewares/audit-log.interceptor';
 import { assertSameFinanceiroScope, resolveFinanceiroScope } from '../financeiro-scope';
+import * as cadastrosRepo from '../repositories/cadastros.repository';
 import * as orcamentoRepo from '../repositories/orcamento.repository';
 import {
   CreateOrcamentoInput,
@@ -87,6 +88,32 @@ export async function upsertOrcamentoLinhas(
       'Orçamento com status ENCERRADO não pode ter linhas alteradas.',
       'CONFLICT'
     );
+  }
+
+  const uniqueCategoriaIds = Array.from(
+    new Set(
+      input.linhas
+        .map((l) => l.categoria_id)
+        .filter((v): v is string => Boolean(v))
+    )
+  );
+  for (const catId of uniqueCategoriaIds) {
+    const cat = await cadastrosRepo.findCategoriaByIdRaw(catId);
+    if (!cat) throw new AppError(404, 'Categoria financeira não encontrada.', 'NOT_FOUND');
+    assertSameFinanceiroScope(cat, scope);
+  }
+
+  const uniqueCentroCustoIds = Array.from(
+    new Set(
+      input.linhas
+        .map((l) => l.centro_custo_id)
+        .filter((v): v is string => Boolean(v))
+    )
+  );
+  for (const ccId of uniqueCentroCustoIds) {
+    const cc = await cadastrosRepo.findCentroCustoByIdRaw(ccId);
+    if (!cc) throw new AppError(404, 'Centro de custo não encontrado.', 'NOT_FOUND');
+    assertSameFinanceiroScope(cc, scope);
   }
 
   await orcamentoRepo.replaceOrcamentoLinhas(id, input.linhas);

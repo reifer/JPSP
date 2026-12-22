@@ -254,4 +254,65 @@ describe('Módulo Grupos / Células (Isolamento, Multiplicação, 30 Dias e Noti
     expect(relRes.status).toBe(200);
     expect(Array.isArray(relRes.body.data)).toBe(true);
   });
+
+  it('PR-02 (DB-08, API-13): bloqueia presenças/visitantes/sync e membros_iniciais cross-tenant (403 FORBIDDEN_TENANT)', async () => {
+    // 1. POST /celulas com membros_iniciais de outra igreja -> 403 FORBIDDEN_TENANT
+    const crossMembroInicial = await request(app)
+      .post('/api/v1/celulas')
+      .set('Authorization', `Bearer ${adminAToken}`)
+      .send({
+        nome: 'Célula Cross Membro Inicial',
+        dia_semana: 'QUARTA',
+        perfil_genero: 'AMBOS',
+        membros_iniciais: [{ pessoa_id: adminBPessoaId, funcao: 'MEMBRO' }],
+      });
+    expect(crossMembroInicial.status).toBe(403);
+    expect(crossMembroInicial.body.error).toBe('FORBIDDEN_TENANT');
+
+    // 2. POST /celulas/:id/reunioes com pessoa de outra igreja em presencas -> 403 FORBIDDEN_TENANT
+    const crossPresenca = await request(app)
+      .post(`/api/v1/celulas/${celula1Id}/reunioes`)
+      .set('Authorization', `Bearer ${lider1Token}`)
+      .send({
+        data_reuniao: '2026-12-07',
+        tema: 'Reunião Cross Tenant',
+        qtd_visitantes: 0,
+        presencas: [{ pessoa_id: adminBPessoaId, presente: true }],
+        recepcao_descricao: 'Ok',
+        recepcao_nota: 8,
+        quebra_gelo_descricao: 'Ok',
+        quebra_gelo_nota: 8,
+        musica_descricao: 'Ok',
+        musica_nota: 8,
+        mensagem_descricao: 'Ok',
+        mensagem_nota: 8,
+        comunhao_descricao: 'Ok',
+        comunhao_nota: 8,
+        avaliacao_grupo_nota: 8,
+        avaliacao_lider_nota: 8,
+        nota_geral: 8,
+        observacoes: 'Ok',
+      });
+    expect(crossPresenca.status).toBe(403);
+    expect(crossPresenca.body.error).toBe('FORBIDDEN_TENANT');
+
+    // 3. POST /celulas/:id/reunioes/sync com pessoa de outra igreja em presencas -> 403 FORBIDDEN_TENANT
+    const crossSync = await request(app)
+      .post(`/api/v1/celulas/${celula1Id}/reunioes/sync`)
+      .set('Authorization', `Bearer ${lider1Token}`)
+      .send({
+        reunioes: [
+          {
+            local_id: '00000000-0000-4000-8000-000000000999',
+            data_reuniao: '2026-12-08',
+            tema: 'Sync Cross',
+            qtd_visitantes: 0,
+            presencas: [{ pessoa_id: adminBPessoaId, presente: true }],
+            criado_em: new Date().toISOString(),
+          },
+        ],
+      });
+    expect(crossSync.status).toBe(403);
+    expect(crossSync.body.error).toBe('FORBIDDEN_TENANT');
+  });
 });

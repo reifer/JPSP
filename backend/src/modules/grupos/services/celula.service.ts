@@ -31,6 +31,34 @@ function isMembroOnly(req: Request): boolean {
   );
 }
 
+async function assertCelulaCategoriasScope(
+  categoriaIds: string[],
+  igrejaId: string
+): Promise<void> {
+  const uniqueIds = Array.from(new Set(categoriaIds));
+  if (uniqueIds.length === 0) return;
+
+  const res = await pool.query<{
+    id: string;
+    is_sistema: boolean;
+    presbiterio_id: string | null;
+    igreja_id: string | null;
+  }>(
+    `SELECT id, is_sistema, presbiterio_id, igreja_id
+     FROM celula_categorias
+     WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL`,
+    [uniqueIds]
+  );
+  if (res.rows.length !== uniqueIds.length) {
+    throw new AppError(404, 'Uma ou mais categorias de grupo não foram encontradas.', 'NOT_FOUND');
+  }
+  if (
+    res.rows.some((r) => !r.is_sistema && r.presbiterio_id === null && r.igreja_id !== igrejaId)
+  ) {
+    throw new AppError(403, 'Categoria de grupo pertence a outra igreja.', 'FORBIDDEN_TENANT');
+  }
+}
+
 export async function assertCelulaAccess(req: Request, celulaId: string): Promise<celulaRepo.CelulaRow> {
   const celula = await celulaRepo.findCelulaById(celulaId);
   if (!celula) {
@@ -171,6 +199,30 @@ export async function createCelula(req: Request, input: CreateCelulaInput) {
     }
   }
 
+  const requestedMembroIds = Array.from(new Set(input.membros_iniciais.map((m) => m.pessoa_id)));
+  if (requestedMembroIds.length > 0) {
+    const membrosRes = await pool.query<{ id: string; igreja_id: string | null }>(
+      `SELECT id, igreja_id FROM pessoas WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL`,
+      [requestedMembroIds]
+    );
+    if (membrosRes.rows.length !== requestedMembroIds.length) {
+      throw new AppError(
+        404,
+        'Um ou mais membros iniciais informados não foram encontrados.',
+        'NOT_FOUND'
+      );
+    }
+    if (membrosRes.rows.some((m) => m.igreja_id !== igrejaId)) {
+      throw new AppError(
+        403,
+        'Todos os membros iniciais devem pertencer à mesma igreja do grupo.',
+        'FORBIDDEN_TENANT'
+      );
+    }
+  }
+
+  await assertCelulaCategoriasScope(input.categoria_ids, igrejaId);
+
   return withTransaction(async (client) => {
     const celula = await celulaRepo.createCelula(client, igrejaId, input);
     if (input.categoria_ids.length > 0) {
@@ -260,6 +312,10 @@ export async function updateCelula(req: Request, id: string, input: UpdateCelula
         'MULTIPLICATION_CYCLE'
       );
     }
+  }
+
+  if (input.categoria_ids && input.categoria_ids.length > 0) {
+    await assertCelulaCategoriasScope(input.categoria_ids, before.igreja_id);
   }
 
   return withTransaction(async (client) => {

@@ -1,9 +1,7 @@
 import { clientsClaim } from 'workbox-core';
 import { precacheAndRoute, cleanupOutdatedCaches, createHandlerBoundToURL, PrecacheEntry } from 'workbox-precaching';
 import { registerRoute, NavigationRoute } from 'workbox-routing';
-import { NetworkFirst, NetworkOnly, StaleWhileRevalidate } from 'workbox-strategies';
-import { ExpirationPlugin } from 'workbox-expiration';
-import { CacheableResponsePlugin } from 'workbox-cacheable-response';
+import { NetworkOnly } from 'workbox-strategies';
 
 declare const self: {
   __WB_MANIFEST: Array<PrecacheEntry | string>;
@@ -16,9 +14,20 @@ declare const self: {
   addEventListener: (type: string, listener: (event: any) => void) => void;
 };
 
+const LEGACY_API_CACHES = [
+  'jpsp-celulas-cache',
+  'jpsp-agenda-cache',
+  'jpsp-analytics-agenda-cache',
+];
+
 clientsClaim();
 cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST);
+
+self.addEventListener('activate', (event: { waitUntil: (p: Promise<unknown>) => void }) => {
+  if (typeof caches === 'undefined') return;
+  event.waitUntil(Promise.all(LEGACY_API_CACHES.map((name) => caches.delete(name))));
+});
 
 self.addEventListener('message', (event: { data?: { type?: string } }) => {
   if (event.data?.type === 'SKIP_WAITING') {
@@ -34,48 +43,10 @@ if (import.meta.env.PROD) {
   );
 }
 
-// Nunca cachear rotas sensíveis/autenticadas nem manifest dinâmico
+// Nunca cachear rotas /api/v1/* no Service Worker para impedir vazamento cross-tenant/cross-user
 registerRoute(
-  ({ url }) =>
-    /^\/api\/v1\/(auth|financeiro|pessoas|presbiterio|uploads|audit-logs|public\/manifest(\.webmanifest)?)(\/.*)?$/.test(
-      url.pathname
-    ),
+  ({ url }) => url.pathname.startsWith('/api/v1/'),
   new NetworkOnly()
-);
-
-registerRoute(
-  ({ url }) => /^\/api\/v1\/celulas(\/.*)?$/.test(url.pathname),
-  new NetworkFirst({
-    cacheName: 'jpsp-celulas-cache',
-    networkTimeoutSeconds: 4,
-    plugins: [
-      new CacheableResponsePlugin({ statuses: [0, 200] }),
-      new ExpirationPlugin({ maxEntries: 60, maxAgeSeconds: 60 * 60 * 24 * 7 }),
-    ],
-  })
-);
-
-registerRoute(
-  ({ url }) => /^\/api\/v1\/agenda(\/.*)?$/.test(url.pathname),
-  new NetworkFirst({
-    cacheName: 'jpsp-agenda-cache',
-    networkTimeoutSeconds: 4,
-    plugins: [
-      new CacheableResponsePlugin({ statuses: [0, 200] }),
-      new ExpirationPlugin({ maxEntries: 40, maxAgeSeconds: 60 * 60 * 24 }),
-    ],
-  })
-);
-
-registerRoute(
-  ({ url }) => /^\/api\/v1\/dashboard\/.*$/.test(url.pathname),
-  new StaleWhileRevalidate({
-    cacheName: 'jpsp-analytics-agenda-cache',
-    plugins: [
-      new CacheableResponsePlugin({ statuses: [0, 200] }),
-      new ExpirationPlugin({ maxEntries: 40, maxAgeSeconds: 60 * 60 * 24 }),
-    ],
-  })
 );
 
 self.addEventListener('push', (event: { data?: { json: () => { title: string; body: string; url?: string; icon?: string; tag?: string } }; waitUntil: (p: Promise<unknown>) => void }) => {

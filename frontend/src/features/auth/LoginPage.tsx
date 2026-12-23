@@ -14,8 +14,7 @@ import {
 export function LoginPage() {
   const { login, loginWithBiometria } = useAuth();
   const navigate = useNavigate();
-  const biometriaLocal = getBiometriaLocal();
-  const [email, setEmail] = useState(biometriaLocal?.email ?? '');
+  const [email, setEmail] = useState(() => getBiometriaLocal()?.email ?? '');
   const [senha, setSenha] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -67,7 +66,7 @@ export function LoginPage() {
   }
 
   async function handleBiometriaLogin() {
-    const targetEmail = email.trim() || biometriaLocal?.email || undefined;
+    const targetEmail = email.trim() || undefined;
     setError(null);
     setBiometriaLoading(true);
     try {

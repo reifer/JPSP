@@ -1,6 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Minus, Plus, Trash2, UserPlus, X } from 'lucide-react';
+import { enqueueChamadaOffline } from '../../lib/offline-db';
 import { listEstudos } from '../ensino/ensinoApi';
 import {
   CelulaMembroItem,
@@ -19,6 +20,10 @@ function isNotaValida(val: string): boolean {
   if (!/^\d+$/.test(trimmed)) return false;
   const num = Number(trimmed);
   return Number.isInteger(num) && num >= 0 && num <= 10;
+}
+
+function isOfflineOrNetworkError(err?: unknown): boolean {
+  return (typeof navigator !== 'undefined' && !navigator.onLine) || err instanceof TypeError;
 }
 
 const MAX_AVALIACAO_CHARS = 2000;
@@ -102,7 +107,7 @@ export function CelulaChamadaDrawer({
   });
 
   const saveMut = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       const payload = {
         data_reuniao: dataReuniao,
         tema: tema.trim() || null,
@@ -129,9 +134,32 @@ export function CelulaChamadaDrawer({
         nota_geral: Number(notaGeral),
         observacoes: observacoes.trim(),
       };
-      return reuniaoInicial
-        ? updateReuniao(celulaId, reuniaoInicial.id, payload)
-        : createReuniao(celulaId, payload);
+      if (reuniaoInicial) {
+        return updateReuniao(celulaId, reuniaoInicial.id, payload);
+      }
+
+      const enqueueOffline = async () => {
+        await enqueueChamadaOffline({
+          local_id: crypto.randomUUID(),
+          celula_id: celulaId,
+          ...payload,
+          criado_em: new Date().toISOString(),
+        });
+        return { offline: true as const };
+      };
+
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        return enqueueOffline();
+      }
+
+      try {
+        return await createReuniao(celulaId, payload);
+      } catch (err) {
+        if (isOfflineOrNetworkError(err)) {
+          return enqueueOffline();
+        }
+        throw err;
+      }
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['celulas'] });

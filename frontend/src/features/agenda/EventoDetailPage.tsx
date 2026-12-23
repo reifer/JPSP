@@ -6,7 +6,8 @@ import {
   clearSyncedCheckins,
   enqueueOfflineCheckin,
   listPendingCheckinsByEvento,
-} from '../../lib/offline-checkin-db';
+  OFFLINE_QUEUE_CHANGED_EVENT,
+} from '../../lib/offline-db';
 import {
   checkinOnline,
   getEvento,
@@ -35,13 +36,27 @@ export function EventoDetailPage() {
 
   async function refreshPending() {
     if (!id) return;
-    const list = await listPendingCheckinsByEvento(id);
-    setPendingCount(list.length);
+    try {
+      const list = await listPendingCheckinsByEvento(id);
+      setPendingCount(list.length);
+    } catch {
+      setPendingCount(0);
+    }
   }
 
   useEffect(() => {
     void refreshPending();
-  }, [id]);
+    const onQueueChanged = () => {
+      void refreshPending();
+      if (id) {
+        void qc.invalidateQueries({ queryKey: ['agenda', 'inscricoes', id] });
+      }
+    };
+    window.addEventListener(OFFLINE_QUEUE_CHANGED_EVENT, onQueueChanged);
+    return () => {
+      window.removeEventListener(OFFLINE_QUEUE_CHANGED_EVENT, onQueueChanged);
+    };
+  }, [id, qc]);
 
   const syncMut = useMutation({
     mutationFn: async () => {
@@ -65,26 +80,42 @@ export function EventoDetailPage() {
 
   async function handleCheckin() {
     if (!codigoInput.trim() || !id) return;
+    const codigo = codigoInput.trim();
     setFeedback(null);
+
+    const saveOfflineCheckin = async () => {
+      try {
+        await enqueueOfflineCheckin({
+          local_id: crypto.randomUUID(),
+          evento_id: id,
+          codigo_checkin: codigo,
+          checkin_em: new Date().toISOString(),
+        });
+        setCodigoInput('');
+        setFeedback('Sem internet: check-in salvo na fila offline (IndexedDB).');
+        await refreshPending();
+      } catch (err) {
+        setFeedback(
+          err instanceof Error ? err.message : 'Erro ao salvar check-in na fila offline.'
+        );
+      }
+    };
+
     if (!navigator.onLine) {
-      await enqueueOfflineCheckin({
-        local_id: crypto.randomUUID(),
-        evento_id: id,
-        codigo_checkin: codigoInput.trim(),
-        checkin_em: new Date().toISOString(),
-      });
-      setCodigoInput('');
-      setFeedback('Sem internet: check-in salvo na fila offline (IndexedDB).');
-      await refreshPending();
+      await saveOfflineCheckin();
       return;
     }
 
     try {
-      await checkinOnline(id, codigoInput.trim());
+      await checkinOnline(id, codigo);
       setCodigoInput('');
       setFeedback('Check-in confirmado!');
       void qc.invalidateQueries({ queryKey: ['agenda', 'inscricoes', id] });
     } catch (err) {
+      if (!navigator.onLine || err instanceof TypeError) {
+        await saveOfflineCheckin();
+        return;
+      }
       setFeedback(err instanceof Error ? err.message : 'Erro no check-in');
     }
   }

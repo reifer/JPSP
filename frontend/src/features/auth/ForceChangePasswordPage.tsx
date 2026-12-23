@@ -5,7 +5,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { apiFetch } from '../../lib/api-client';
 
 export function ForceChangePasswordPage() {
-  const { usuario, markPasswordChanged, logout } = useAuth();
+  const { usuario, login, markPasswordChanged, logout } = useAuth();
   const isFirstAccess = usuario?.primeiro_acesso_concluido === false;
   const navigate = useNavigate();
   const [currentPassword, setCurrentPassword] = useState('');
@@ -23,6 +23,10 @@ export function ForceChangePasswordPage() {
       return;
     }
     setSubmitting(true);
+    const wasMandatoryChange = Boolean(
+      usuario?.mustChangePassword ?? usuario?.precisa_trocar_senha
+    );
+    const emailLogin = usuario?.email_login;
     try {
       await apiFetch('/auth/change-password', {
         method: 'POST',
@@ -33,6 +37,21 @@ export function ForceChangePasswordPage() {
         }),
       });
       markPasswordChanged();
+      if (!wasMandatoryChange) {
+        if (emailLogin) {
+          try {
+            await login(emailLogin, newPassword);
+          } catch {
+            await logout();
+            navigate('/login', { replace: true });
+            return;
+          }
+        } else {
+          await logout();
+          navigate('/login', { replace: true });
+          return;
+        }
+      }
       navigate('/', { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao atualizar senha.');

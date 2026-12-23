@@ -1,7 +1,7 @@
 export const BIOMETRIA_STORAGE_KEY = 'lighthouse_biometria_dispositivo';
 
 export interface BiometriaDispositivoLocal {
-  email: string;
+  email?: string;
   credencial_id: string;
   modo_dev?: boolean;
 }
@@ -38,9 +38,12 @@ export function getBiometriaLocal(): BiometriaDispositivoLocal | null {
     const raw = window.localStorage.getItem(BIOMETRIA_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<BiometriaDispositivoLocal>;
-    if (typeof parsed.email === 'string' && typeof parsed.credencial_id === 'string') {
+    if (typeof parsed.credencial_id === 'string' && parsed.credencial_id.length > 0) {
       return {
-        email: parsed.email,
+        email:
+          typeof parsed.email === 'string' && parsed.email.trim().length > 0
+            ? parsed.email.trim()
+            : undefined,
         credencial_id: parsed.credencial_id,
         modo_dev: Boolean(parsed.modo_dev),
       };
@@ -53,7 +56,11 @@ export function getBiometriaLocal(): BiometriaDispositivoLocal | null {
 
 export function saveBiometriaLocal(data: BiometriaDispositivoLocal): void {
   try {
-    window.localStorage.setItem(BIOMETRIA_STORAGE_KEY, JSON.stringify(data));
+    const opaquePayload: { credencial_id: string; modo_dev?: boolean } = {
+      credencial_id: data.credencial_id,
+      ...(data.modo_dev ? { modo_dev: true } : {}),
+    };
+    window.localStorage.setItem(BIOMETRIA_STORAGE_KEY, JSON.stringify(opaquePayload));
   } catch {
     // ignore storage quota/privacy errors
   }

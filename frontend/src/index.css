@@ -4,6 +4,22 @@
 
 :root {
   --color-primary: #1E3A8A;
+  --color-primary-rgb: 30 58 138;
+  --color-on-primary: #FFFFFF;
+  --color-primary-text: #1E3A8A;
+  --color-primary-text-rgb: 30 58 138;
+}
+
+.bg-primary.text-white {
+  color: var(--color-on-primary, #FFFFFF);
+}
+
+.text-primary {
+  color: rgb(var(--color-primary-text-rgb, var(--color-primary-rgb, 30 58 138)) / var(--tw-text-opacity, 1));
+}
+
+.hover\:text-primary:hover {
+  color: rgb(var(--color-primary-text-rgb, var(--color-primary-rgb, 30 58 138)) / var(--tw-text-opacity, 1));
 }
 
 html,

@@ -3,11 +3,13 @@ import { MessageCircle } from 'lucide-react';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { useTenantTheme } from '../../contexts/TenantThemeContext';
 import { apiFetch } from '../../lib/api-client';
 import { formatDateOnlyPtBr } from '../../lib/formatDate';
 import { dashboardApi, PeriodoDashboard } from './dashboardApi';
 
 export function DashboardCelulaPage() {
+  const { corPrimaria } = useTenantTheme();
   const { id: paramCelulaId } = useParams<{ id: string }>();
   const [periodo, setPeriodo] = useState<PeriodoDashboard>('30d');
   const [selectedCelulaId, setSelectedCelulaId] = useState<string>(paramCelulaId ?? '');
@@ -106,7 +108,7 @@ export function DashboardCelulaPage() {
               />
               <YAxis fontSize={11} />
               <Tooltip labelFormatter={(label) => formatDateOnlyPtBr(String(label))} />
-              <Bar dataKey="presentes" name="Presentes" stackId="a" fill="#1E3A8A" />
+              <Bar dataKey="presentes" name="Presentes" stackId="a" fill={corPrimaria || '#1E3A8A'} />
               <Bar dataKey="visitantes" name="Visitantes" stackId="a" fill="#10B981" />
             </BarChart>
           </ResponsiveContainer>

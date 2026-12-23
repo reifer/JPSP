@@ -10,10 +10,12 @@ import {
   YAxis,
 } from 'recharts';
 import { useAuth } from '../../contexts/AuthContext';
+import { useTenantTheme } from '../../contexts/TenantThemeContext';
 import { dashboardApi, PeriodoDashboard } from './dashboardApi';
 
 export function DashboardPresbiterioPage() {
   const { switchContext } = useAuth();
+  const { corPrimaria } = useTenantTheme();
   const [periodo, setPeriodo] = useState<PeriodoDashboard>('30d');
 
   const query = useQuery({
@@ -71,7 +73,7 @@ export function DashboardPresbiterioPage() {
               <XAxis dataKey="nome_igreja" fontSize={11} />
               <YAxis domain={[0, 100]} fontSize={11} />
               <Tooltip />
-              <Bar dataKey="assiduidade_pct" name="Assiduidade %" fill="#1E3A8A" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="assiduidade_pct" name="Assiduidade %" fill={corPrimaria || '#1E3A8A'} radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>

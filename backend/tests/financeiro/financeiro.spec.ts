@@ -3,6 +3,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { app } from '../../src/app';
 import { pool } from '../../src/config/database';
+import { formatRelatorioPdfBuffer } from '../../src/modules/financeiro/services/relatorios.service';
 
 describe('Módulo Financeiro (Segregação de Caixas, RBAC, Transferências e Orçamentos)', () => {
   let igrejaAId: string;
@@ -534,5 +535,57 @@ describe('Módulo Financeiro (Segregação de Caixas, RBAC, Transferências e Or
       await pool.query(`DELETE FROM financeiro_categorias WHERE id = $1`, [catFinBId]);
       await pool.query(`DELETE FROM financeiro_contato_categorias WHERE id = $1`, [catConBId]);
     }
+  });
+
+  it('PR-05 (API-18): gera PDF multipágina válido (> 50 linhas) com acentuação WinAnsi e tabela xref alinhada', async () => {
+    const linhas = Array.from({ length: 60 }, (_, idx) => ({
+      indice: idx + 1,
+      descricao: `Lançamento nº ${idx + 1} — Doação Missões (áéíóúçãõ ÁÉÍÓÚÇÃÕ)`,
+      valor: `${(idx + 1) * 10}.00`,
+    }));
+
+    const pdfBuf = formatRelatorioPdfBuffer(
+      'Relatório de Doações & Ações',
+      ['indice', 'descricao', 'valor'],
+      linhas
+    );
+    const pdfStr = pdfBuf.toString('ascii');
+
+    expect(pdfStr.startsWith('%PDF-1.4\n')).toBe(true);
+    expect(pdfStr.trimEnd().endsWith('%%EOF')).toBe(true);
+    expect(pdfStr).toContain('/Encoding /WinAnsiEncoding');
+    // 60 linhas com 42 linhas/página => 2 páginas sem truncar na linha 45
+    expect(pdfStr).toContain('/Count 2');
+    expect(pdfStr.match(/\/Type \/Page\b/g)?.length).toBe(2);
+    expect(pdfStr).toContain('60 | Lan\\347amento n\\272 60');
+    // Verifica acentos em WinAnsi octal: á=\341 é=\351 í=\355 ó=\363 ú=\372 ç=\347 ã=\343 õ=\365
+    expect(pdfStr).toContain('\\341\\351\\355\\363\\372\\347\\343\\365');
+
+    // Valida startxref e todos os offsets da tabela xref
+    const startXrefMatch = /startxref\n(\d+)\n%%EOF/.exec(pdfStr);
+    expect(startXrefMatch).not.toBeNull();
+    const startXref = Number(startXrefMatch![1]);
+    expect(pdfBuf.subarray(startXref, startXref + 4).toString('ascii')).toBe('xref');
+
+    const xrefSection = pdfStr.slice(startXref, pdfStr.indexOf('trailer', startXref));
+    const xrefLines = xrefSection.trim().split('\n');
+    const entries = xrefLines.slice(3); // pula "xref", "0 N", "0000000000 65535 f"
+    expect(entries.length).toBeGreaterThanOrEqual(8);
+    entries.forEach((entry, idx) => {
+      const objId = idx + 1;
+      const objOffset = Number(entry.slice(0, 10));
+      const actualPrefix = pdfBuf
+        .subarray(objOffset, objOffset + `${objId} 0 obj`.length)
+        .toString('ascii');
+      expect(actualPrefix).toBe(`${objId} 0 obj`);
+    });
+
+    // Valida também o endpoint HTTP autenticado ?formato=pdf
+    const httpPdf = await request(app)
+      .get('/api/v1/financeiro/relatorios/fluxo-caixa-mensal?formato=pdf')
+      .set('Authorization', `Bearer ${tesoureiroAToken}`);
+    expect(httpPdf.status).toBe(200);
+    expect(httpPdf.headers['content-type']).toContain('application/pdf');
+    expect(httpPdf.headers['content-disposition']).toContain('fluxo-caixa-mensal.pdf');
   });
 });

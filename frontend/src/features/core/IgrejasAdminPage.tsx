@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, Camera, Edit2, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { AlertTriangle, Building2, Camera, Edit2, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { ChangeEvent, FormEvent, useEffect, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { ImageCropModal } from '../../components/ui/ImageCropModal';
 import { apiFetch, resolveAssetUrl, uploadImagem } from '../../lib/api-client';
+import { DEFAULT_PRIMARY_HEX, evaluatePrimaryColorContrast } from '../../lib/theme-colors';
 import { IgrejaResumo, PresbiterioBranding } from '../../types/auth';
 import { DesignacoesPanel } from './DesignacoesPanel';
 
@@ -101,6 +102,7 @@ export function IgrejasAdminPage() {
       setNomeJuventude('');
       setSlug('');
       setLogoUrl('');
+      setCorPrimaria(DEFAULT_PRIMARY_HEX);
       setCidade('');
       setBairro('');
       setError(null);
@@ -176,9 +178,17 @@ export function IgrejasAdminPage() {
     setCropLogoState({ file, target: 'igreja' });
   }
 
+  const colorEval = evaluatePrimaryColorContrast(corPrimaria);
+
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    if (!colorEval.meetsAAButton) {
+      setError(
+        'A cor primária escolhida não atinge o contraste mínimo WCAG AA (4.5:1). Ajuste a cor antes de salvar.'
+      );
+      return;
+    }
     saveMut.mutate();
   }
 
@@ -468,14 +478,59 @@ export function IgrejasAdminPage() {
             className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm"
           />
         </div>
-        <div className="flex items-center gap-2">
-          <label className="text-xs text-slate-600">Cor primária:</label>
-          <input
-            type="color"
-            value={corPrimaria}
-            onChange={(e) => setCorPrimaria(e.target.value)}
-            className="h-10 w-14 rounded border border-slate-200"
-          />
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="igreja-cor-primaria" className="text-xs font-medium text-slate-700">
+              Cor primária:
+            </label>
+            <input
+              id="igreja-cor-primaria"
+              type="color"
+              value={corPrimaria}
+              onChange={(e) => {
+                setCorPrimaria(e.target.value);
+                setError(null);
+              }}
+              className="h-10 w-14 rounded border border-slate-200 cursor-pointer"
+            />
+            <span className="text-xs font-mono text-slate-600">{colorEval.hex}</span>
+            <span
+              className="inline-flex items-center rounded-lg px-2.5 py-1 text-xs font-medium border border-slate-200"
+              style={{ backgroundColor: colorEval.hex, color: colorEval.onPrimary }}
+            >
+              Prévia
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-500">
+            Contraste WCAG: {colorEval.contrastWithOnPrimary.toFixed(2)}:1 no botão ·{' '}
+            {colorEval.contrastOnWhite.toFixed(2)}:1 no fundo claro
+          </p>
+          {!colorEval.meetsAAOnWhite && (
+            <div
+              role="status"
+              data-testid="cor-primaria-contrast-warning"
+              className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 space-y-2"
+            >
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-700" aria-hidden="true" />
+                <span>
+                  {!colorEval.meetsAAButton
+                    ? `Contraste insuficiente (${colorEval.contrastWithOnPrimary.toFixed(2)}:1, mínimo WCAG AA: 4.5:1). Ajuste para um tom mais escuro antes de salvar.`
+                    : `Cor clara (${colorEval.contrastOnWhite.toFixed(2)}:1 sobre fundo branco, abaixo de 4.5:1 WCAG AA). Os botões usarão texto escuro (${colorEval.onPrimary}) automaticamente, ou você pode aplicar o tom ajustado.`}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setCorPrimaria(colorEval.accessibleTextHex);
+                  setError(null);
+                }}
+                className="min-h-[36px] inline-flex items-center rounded-lg border border-amber-300 bg-white px-2.5 text-xs font-medium text-amber-900 hover:bg-amber-100"
+              >
+                Ajustar para contraste AA ({colorEval.accessibleTextHex})
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="flex gap-2">
@@ -488,6 +543,8 @@ export function IgrejasAdminPage() {
                 setNomeJuventude('');
                 setSlug('');
                 setLogoUrl('');
+                setCorPrimaria(DEFAULT_PRIMARY_HEX);
+                setError(null);
               }}
               className="min-h-[44px] flex-1 rounded-xl border border-slate-200 text-sm"
             >

@@ -331,38 +331,163 @@ export function formatRelatorioXlsxXml(
 </Workbook>`;
 }
 
+const WIN_ANSI_SPECIAL_MAP: Record<number, number> = {
+  0x20ac: 0x80, // €
+  0x201a: 0x82, // ‚
+  0x0192: 0x83, // ƒ
+  0x201e: 0x84, // „
+  0x2026: 0x85, // …
+  0x2020: 0x86, // †
+  0x2021: 0x87, // ‡
+  0x02c6: 0x88, // ˆ
+  0x2030: 0x89, // ‰
+  0x0160: 0x8a, // Š
+  0x2039: 0x8b, // ‹
+  0x0152: 0x8c, // Œ
+  0x017d: 0x8e, // Ž
+  0x2018: 0x91, // ‘
+  0x2019: 0x92, // ’
+  0x201c: 0x93, // “
+  0x201d: 0x94, // ”
+  0x2022: 0x95, // •
+  0x2013: 0x96, // –
+  0x2014: 0x97, // —
+  0x02dc: 0x98, // ˜
+  0x2122: 0x99, // ™
+  0x0161: 0x9a, // š
+  0x203a: 0x9b, // ›
+  0x0153: 0x9c, // œ
+  0x017e: 0x9e, // ž
+  0x0178: 0x9f, // Ÿ
+};
+
+function encodePdfWinAnsiLiteral(text: string): string {
+  const normalized = text.replace(/\r?\n/g, ' ');
+  let out = '';
+  for (const ch of normalized) {
+    const code = ch.codePointAt(0) ?? 0x20;
+    let byte: number | null = null;
+    if (code >= 0x20 && code <= 0x7e) {
+      byte = code;
+    } else if (code >= 0xa0 && code <= 0xff) {
+      byte = code;
+    } else if (WIN_ANSI_SPECIAL_MAP[code] !== undefined) {
+      byte = WIN_ANSI_SPECIAL_MAP[code]!;
+    } else {
+      const stripped = ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const fallbackCode = stripped.codePointAt(0);
+      if (fallbackCode !== undefined && fallbackCode >= 0x20 && fallbackCode <= 0x7e) {
+        byte = fallbackCode;
+      } else {
+        byte = 0x3f; // '?'
+      }
+    }
+
+    if (byte === 0x28 || byte === 0x29 || byte === 0x5c) {
+      out += `\\${String.fromCharCode(byte)}`;
+    } else if (byte >= 0x20 && byte <= 0x7e) {
+      out += String.fromCharCode(byte);
+    } else {
+      out += `\\${byte.toString(8).padStart(3, '0')}`;
+    }
+  }
+  return out;
+}
+
 export function formatRelatorioPdfBuffer(
   titulo: string,
   colunas: string[],
   linhas: Array<Record<string, unknown>>
 ): Buffer {
-  const textLines = [
-    `Lighthouse Sistema de Gestão Ministerial - ${titulo}`,
-    colunas.join(' | '),
-    ...linhas.slice(0, 45).map((r) => colunas.map((c) => String(r[c] ?? '')).join(' | ')),
+  const ROWS_PER_PAGE = 42;
+  const formattedRows =
+    linhas.length > 0
+      ? linhas.map((r) => colunas.map((c) => String(r[c] ?? '')).join(' | '))
+      : ['Nenhum registro encontrado no período.'];
+
+  const totalPages = Math.max(1, Math.ceil(formattedRows.length / ROWS_PER_PAGE));
+  const pageStreams: string[] = [];
+
+  for (let pageIdx = 0; pageIdx < totalPages; pageIdx += 1) {
+    const pageRows = formattedRows.slice(
+      pageIdx * ROWS_PER_PAGE,
+      (pageIdx + 1) * ROWS_PER_PAGE
+    );
+    const ops: string[] = [];
+    const headerTitle = `Lighthouse Sistema de Gestão Ministerial - ${titulo}`;
+    const pageLabel = `Página ${pageIdx + 1} de ${totalPages}`;
+    const colHeader = colunas.join(' | ');
+
+    ops.push(`BT /F2 11 Tf 40 800 Td (${encodePdfWinAnsiLiteral(headerTitle)}) Tj ET`);
+    ops.push(`BT /F1 9 Tf 480 800 Td (${encodePdfWinAnsiLiteral(pageLabel)}) Tj ET`);
+    ops.push(`BT /F2 9 Tf 40 778 Td (${encodePdfWinAnsiLiteral(colHeader)}) Tj ET`);
+
+    pageRows.forEach((rowText, rowIdx) => {
+      const y = 758 - rowIdx * 16;
+      ops.push(`BT /F1 9 Tf 40 ${y} Td (${encodePdfWinAnsiLiteral(rowText)}) Tj ET`);
+    });
+
+    pageStreams.push(ops.join('\n'));
+  }
+
+  // Object layout:
+  // 1: Catalog, 2: Pages, 3: Font F1 (Helvetica WinAnsi), 4: Font F2 (Helvetica-Bold WinAnsi)
+  // For page i (0..totalPages-1): pageObjId = 5 + i*2, contentObjId = 6 + i*2
+  const pageObjIds = pageStreams.map((_, i) => 5 + i * 2);
+  const objects: Array<{ id: number; body: string }> = [
+    { id: 1, body: '<< /Type /Catalog /Pages 2 0 R >>' },
+    {
+      id: 2,
+      body: `<< /Type /Pages /Kids [${pageObjIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${totalPages} >>`,
+    },
+    {
+      id: 3,
+      body: '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+    },
+    {
+      id: 4,
+      body: '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
+    },
   ];
-  const escaped = textLines
-    .map((line, idx) => `BT /F1 10 Tf 40 ${780 - idx * 15} Td (${line.replace(/[()\\]/g, '')}) Tj ET`)
-    .join('\n');
-  const stream = escaped;
-  const pdf = `%PDF-1.4
-1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
-2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
-3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj
-4 0 obj << /Length ${Buffer.byteLength(stream)} >> stream
-${stream}
-endstream endobj
-5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj
-xref
-0 6
-0000000000 65535 f 
-0000000009 00000 n 
-0000000058 00000 n 
-0000000115 00000 n 
-0000000241 00000 n 
-trailer << /Size 6 /Root 1 0 R >>
-startxref
-${320 + Buffer.byteLength(stream)}
-%%EOF`;
-  return Buffer.from(pdf, 'utf-8');
+
+  pageStreams.forEach((stream, i) => {
+    const pageObjId = 5 + i * 2;
+    const contentObjId = 6 + i * 2;
+    const streamLen = Buffer.byteLength(stream, 'ascii');
+    objects.push({
+      id: pageObjId,
+      body: `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ${contentObjId} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>`,
+    });
+    objects.push({
+      id: contentObjId,
+      body: `<< /Length ${streamLen} >>\nstream\n${stream}\nendstream`,
+    });
+  });
+
+  const chunks: Buffer[] = [];
+  let offset = 0;
+  const pushAscii = (str: string) => {
+    const buf = Buffer.from(str, 'ascii');
+    chunks.push(buf);
+    offset += buf.length;
+  };
+
+  pushAscii('%PDF-1.4\n');
+  const offsets: number[] = [0];
+
+  for (const obj of objects) {
+    offsets[obj.id] = offset;
+    pushAscii(`${obj.id} 0 obj\n${obj.body}\nendobj\n`);
+  }
+
+  const xrefOffset = offset;
+  const totalObjects = objects.length;
+  pushAscii(`xref\n0 ${totalObjects + 1}\n`);
+  pushAscii('0000000000 65535 f \n');
+  for (let id = 1; id <= totalObjects; id += 1) {
+    pushAscii(`${String(offsets[id]!).padStart(10, '0')} 00000 n \n`);
+  }
+  pushAscii(`trailer\n<< /Size ${totalObjects + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`);
+
+  return Buffer.concat(chunks);
 }

@@ -300,6 +300,8 @@ export async function findPossiveisDuplicatas(params: {
   nomeCompleto: string;
   email?: string | null;
   telefone?: string | null;
+  excludePessoaId?: string | null;
+  excludePendentes?: boolean;
 }) {
   const res = await pool.query<{
     id: string;
@@ -311,13 +313,22 @@ export async function findPossiveisDuplicatas(params: {
     `SELECT id, nome_completo, email, telefone, status::text AS status
      FROM pessoas
      WHERE igreja_id = $1 AND deleted_at IS NULL
+       AND ($5::uuid IS NULL OR id <> $5)
+       AND ($6::boolean IS FALSE OR status <> 'PENDENTE_REVISAO')
        AND (
          LOWER(nome_completo) = LOWER($2)
          OR ($3::text IS NOT NULL AND LOWER(email) = LOWER($3))
          OR ($4::text IS NOT NULL AND telefone = $4)
        )
      LIMIT 5`,
-    [params.igrejaId, params.nomeCompleto, params.email ?? null, params.telefone ?? null]
+    [
+      params.igrejaId,
+      params.nomeCompleto,
+      params.email ?? null,
+      params.telefone ?? null,
+      params.excludePessoaId ?? null,
+      Boolean(params.excludePendentes),
+    ]
   );
   return res.rows;
 }

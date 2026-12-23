@@ -1,9 +1,11 @@
 import { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { AppShell } from './components/layout/AppShell';
 import { PwaUpdatePrompt } from './components/pwa/PwaUpdatePrompt';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { TenantThemeProvider } from './contexts/TenantThemeContext';
+import { getLedCelulaIds, hasFinanceiroAccess } from './lib/rbac';
+import { DesignacaoTipo, PapelCodigo } from './types/auth';
 import { ForceChangePasswordPage } from './features/auth/ForceChangePasswordPage';
 import { ForgotPasswordPage } from './features/auth/ForgotPasswordPage';
 import { LoginPage } from './features/auth/LoginPage';
@@ -180,11 +182,56 @@ function ProtectedRoute({ children }: { children: JSX.Element }) {
   return children;
 }
 
+export interface RoleRouteProps {
+  allowedRoles: PapelCodigo[];
+  allowedDesignacoes?: DesignacaoTipo[];
+  allowSelfPessoaParam?: boolean;
+  requireLedCelulaParamForLider?: boolean;
+  redirectTo?: string;
+  children: JSX.Element;
+}
+
+export function RoleRoute({
+  allowedRoles,
+  allowedDesignacoes,
+  allowSelfPessoaParam = false,
+  requireLedCelulaParamForLider = false,
+  redirectTo = '/',
+  children,
+}: RoleRouteProps) {
+  const { contextoAtivo, usuario, celulasLideradas } = useAuth();
+  const params = useParams();
+  const papel = contextoAtivo?.papel_codigo ?? 'MEMBRO';
+  const designacoes = contextoAtivo?.designacoes ?? [];
+
+  if (
+    allowSelfPessoaParam &&
+    Boolean(params.id) &&
+    Boolean(usuario?.pessoa_id) &&
+    params.id === usuario?.pessoa_id
+  ) {
+    return children;
+  }
+
+  const hasRole = allowedRoles.includes(papel);
+  const hasDesignacao = Boolean(allowedDesignacoes?.some((d) => designacoes.includes(d)));
+  if (!hasRole && !hasDesignacao) {
+    return <Navigate to={redirectTo} replace />;
+  }
+
+  if (requireLedCelulaParamForLider && papel === 'LIDER_CELULA' && params.id) {
+    const ledIds = getLedCelulaIds(celulasLideradas, contextoAtivo?.celula_id);
+    if (!ledIds.has(params.id)) {
+      return <Navigate to="/celulas" replace />;
+    }
+  }
+
+  return children;
+}
+
 function FinanceiroRoute({ children }: { children: JSX.Element }) {
   const { contextoAtivo } = useAuth();
-  const papel = contextoAtivo?.papel_codigo;
-  const designacoes = contextoAtivo?.designacoes ?? [];
-  if (papel !== 'ADMIN_LOCAL' && !designacoes.includes('FINANCEIRO')) {
+  if (!hasFinanceiroAccess(contextoAtivo?.papel_codigo, contextoAtivo?.designacoes)) {
     return <Navigate to="/" replace />;
   }
   return children;
@@ -227,44 +274,131 @@ export default function App() {
             <Route index element={<DashboardRouterPage />} />
             <Route path="dashboard/celula/:id" element={<DashboardCelulaPage />} />
             <Route path="pessoas" element={<PessoasLayout />}>
-              <Route index element={<PessoasListPage />} />
-              <Route path="novo" element={<PessoaFormPage />} />
-              <Route path=":id" element={<PessoaDetailPage />} />
-              <Route path=":id/editar" element={<PessoaFormPage />} />
-              <Route path="aniversariantes" element={<AniversariantesPage />} />
-              <Route path="taxonomias" element={<PessoaTaxonomiasPage />} />
-              <Route path="relatorios" element={<PessoaRelatoriosPage />} />
-              <Route path="historico" element={<PessoaHistoricoPage />} />
-              <Route path="igrejas" element={<IgrejasAdminPage />} />
-            <Route path="designacoes" element={<DesignacoesPage />} />
-          </Route>
+              <Route
+                index
+                element={
+                  <RoleRoute allowedRoles={['ADMIN_GLOBAL', 'ADMIN_LOCAL', 'LIDER_CELULA']}>
+                    <PessoasListPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path="novo"
+                element={
+                  <RoleRoute allowedRoles={['ADMIN_GLOBAL', 'ADMIN_LOCAL', 'LIDER_CELULA']}>
+                    <PessoaFormPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path=":id"
+                element={
+                  <RoleRoute
+                    allowedRoles={['ADMIN_GLOBAL', 'ADMIN_LOCAL', 'LIDER_CELULA']}
+                    allowSelfPessoaParam
+                  >
+                    <PessoaDetailPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path=":id/editar"
+                element={
+                  <RoleRoute
+                    allowedRoles={['ADMIN_GLOBAL', 'ADMIN_LOCAL', 'LIDER_CELULA']}
+                    allowSelfPessoaParam
+                  >
+                    <PessoaFormPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path="aniversariantes"
+                element={
+                  <RoleRoute allowedRoles={['ADMIN_GLOBAL', 'ADMIN_LOCAL', 'LIDER_CELULA']}>
+                    <AniversariantesPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path="taxonomias"
+                element={
+                  <RoleRoute allowedRoles={['ADMIN_GLOBAL', 'ADMIN_LOCAL']}>
+                    <PessoaTaxonomiasPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path="relatorios"
+                element={
+                  <RoleRoute allowedRoles={['ADMIN_GLOBAL', 'ADMIN_LOCAL']}>
+                    <PessoaRelatoriosPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path="historico"
+                element={
+                  <RoleRoute allowedRoles={['ADMIN_GLOBAL', 'ADMIN_LOCAL']}>
+                    <PessoaHistoricoPage />
+                  </RoleRoute>
+                }
+              />
+            </Route>
             <Route path="celulas" element={<CelulasLayout />}>
               <Route index element={<CelulasListPage />} />
-              <Route path="nova" element={<CelulaFormPage />} />
+              <Route
+                path="nova"
+                element={
+                  <RoleRoute allowedRoles={['ADMIN_GLOBAL', 'ADMIN_LOCAL']}>
+                    <CelulaFormPage />
+                  </RoleRoute>
+                }
+              />
               <Route path=":id" element={<CelulaDetailPage />} />
-              <Route path=":id/editar" element={<CelulaFormPage />} />
-              <Route path="categorias" element={<CelulaCategoriasPage />} />
-              <Route path="relatorios" element={<CelulaRelatoriosPage />} />
-              <Route path="igrejas" element={<IgrejasAdminPage />} />
-            <Route path="designacoes" element={<DesignacoesPage />} />
-          </Route>
+              <Route
+                path=":id/editar"
+                element={
+                  <RoleRoute
+                    allowedRoles={['ADMIN_GLOBAL', 'ADMIN_LOCAL', 'LIDER_CELULA']}
+                    requireLedCelulaParamForLider
+                  >
+                    <CelulaFormPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path="categorias"
+                element={
+                  <RoleRoute allowedRoles={['ADMIN_GLOBAL', 'ADMIN_LOCAL']}>
+                    <CelulaCategoriasPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path="relatorios"
+                element={
+                  <RoleRoute allowedRoles={['ADMIN_GLOBAL', 'ADMIN_LOCAL']}>
+                    <CelulaRelatoriosPage />
+                  </RoleRoute>
+                }
+              />
+            </Route>
             <Route path="agenda" element={<AgendaLayout />}>
               <Route index element={<CalendarioPage />} />
               <Route path="eventos" element={<EventosHubPage />} />
               <Route path="eventos/:id" element={<EventoDetailPage />} />
               <Route path="murais" element={<MuraisPage />} />
-              <Route path="igrejas" element={<IgrejasAdminPage />} />
-            <Route path="designacoes" element={<DesignacoesPage />} />
-          </Route>
+            </Route>
             <Route path="ensino" element={<EnsinoLayout />}>
               <Route index element={<EstudosPage />} />
               <Route path="escolas" element={<EscolasPage />} />
               <Route path="turmas" element={<TurmasPage />} />
               <Route path="turmas/:id" element={<TurmaDetailPage />} />
               <Route path="acompanhamentos" element={<AcompanhamentosPage />} />
-              <Route path="igrejas" element={<IgrejasAdminPage />} />
-            <Route path="designacoes" element={<DesignacoesPage />} />
-          </Route>
+            </Route>
+            <Route path="meus-comprovantes" element={<MeusComprovantesPage />} />
+            <Route path="financeiro/meus-comprovantes" element={<MeusComprovantesPage />} />
             <Route
               path="financeiro"
               element={
@@ -282,12 +416,23 @@ export default function App() {
               <Route path="contatos" element={<ContatosPage />} />
               <Route path="relatorios" element={<FinanceiroRelatoriosPage />} />
               <Route path="historico" element={<FinanceiroHistoricoPage />} />
-              <Route path="meus-comprovantes" element={<MeusComprovantesPage />} />
-              <Route path="igrejas" element={<IgrejasAdminPage />} />
-            <Route path="designacoes" element={<DesignacoesPage />} />
-          </Route>
-            <Route path="igrejas" element={<IgrejasAdminPage />} />
-            <Route path="designacoes" element={<DesignacoesPage />} />
+            </Route>
+            <Route
+              path="igrejas"
+              element={
+                <RoleRoute allowedRoles={['ADMIN_GLOBAL']}>
+                  <IgrejasAdminPage />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="designacoes"
+              element={
+                <RoleRoute allowedRoles={['ADMIN_LOCAL']}>
+                  <DesignacoesPage />
+                </RoleRoute>
+              }
+            />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

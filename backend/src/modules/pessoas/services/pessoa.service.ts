@@ -135,6 +135,35 @@ async function assertPessoaCargosScope(
   }
 }
 
+async function assertPessoaCamposAdicionaisScope(
+  campoIds: string[],
+  targetIgrejaId: string
+): Promise<void> {
+  const uniqueIds = Array.from(new Set(campoIds));
+  if (uniqueIds.length === 0) return;
+
+  const res = await pool.query<{ id: string; escopo: string; igreja_id: string | null }>(
+    `SELECT id, escopo::text AS escopo, igreja_id
+     FROM pessoa_campos_adicionais
+     WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL`,
+    [uniqueIds]
+  );
+  if (res.rows.length !== uniqueIds.length) {
+    throw new AppError(
+      404,
+      'Um ou mais campos adicionais informados não foram encontrados.',
+      'NOT_FOUND'
+    );
+  }
+  if (res.rows.some((r) => r.escopo === 'LOCAL' && r.igreja_id !== targetIgrejaId)) {
+    throw new AppError(
+      403,
+      'Campo adicional informado pertence a outra igreja.',
+      'FORBIDDEN_TENANT'
+    );
+  }
+}
+
 export function sanitizePessoaForRole(
   pessoa: pessoaRepo.PessoaRow,
   req: Request
@@ -285,60 +314,88 @@ export async function getPessoaById(req: Request, id: string) {
     }
   }
 
-  const [vinculosFamiliares, transferencias, categorias, usuarioRes, celulasLideradasRes] =
-    await Promise.all([
-      auxRepo.listVinculosFamiliares(id),
-      auxRepo.listTransferenciasByPessoa(id),
-      auxRepo.listCategoriasByPessoa(id),
-      pool.query<{
-        id: string;
-        email_login: string;
-        ativo: boolean;
-        papel_codigo: string | null;
-      }>(
-        `SELECT u.id, u.email_login, u.ativo, pa.codigo AS papel_codigo
-         FROM usuarios u
-         LEFT JOIN usuario_papeis up ON up.usuario_id = u.id AND up.ativo = TRUE
-         LEFT JOIN papeis pa ON pa.id = up.papel_id
+  const [
+    vinculosFamiliares,
+    transferencias,
+    categorias,
+    cargos,
+    camposAdicionais,
+    celulasAtivasRes,
+    usuarioRes,
+    celulasLideradasRes,
+    possiveisDuplicatas,
+  ] = await Promise.all([
+    auxRepo.listVinculosFamiliares(id),
+    auxRepo.listTransferenciasByPessoa(id),
+    auxRepo.listCategoriasByPessoa(id),
+    auxRepo.listCargosByPessoa(id),
+    auxRepo.listValoresCamposAdicionaisByPessoa(id),
+    pool.query<{ celula_id: string }>(
+      `SELECT DISTINCT cm.celula_id
+       FROM celula_membros cm
+       INNER JOIN celulas c ON c.id = cm.celula_id
+       WHERE cm.pessoa_id = $1 AND cm.ativo = TRUE AND c.deleted_at IS NULL`,
+      [id]
+    ),
+    pool.query<{
+      id: string;
+      email_login: string;
+      ativo: boolean;
+      papel_codigo: string | null;
+    }>(
+      `SELECT u.id, u.email_login, u.ativo, pa.codigo AS papel_codigo
+       FROM usuarios u
+       LEFT JOIN usuario_papeis up ON up.usuario_id = u.id AND up.ativo = TRUE
+       LEFT JOIN papeis pa ON pa.id = up.papel_id
+       WHERE u.pessoa_id = $1
+       ORDER BY
+         CASE pa.codigo
+           WHEN 'ADMIN_GLOBAL' THEN 1
+           WHEN 'ADMIN_LOCAL' THEN 2
+           WHEN 'LIDER_CELULA' THEN 3
+           WHEN 'MEMBRO' THEN 4
+           ELSE 5
+         END ASC,
+         up.id ASC
+       LIMIT 1`,
+      [id]
+    ),
+    pool.query<{ id: string; nome: string; funcao: string }>(
+      `SELECT DISTINCT id, nome, funcao
+       FROM (
+         SELECT c.id, c.nome, cm.funcao::text AS funcao
+         FROM celula_membros cm
+         INNER JOIN celulas c ON c.id = cm.celula_id
+         WHERE cm.pessoa_id = $1
+           AND cm.ativo = TRUE
+           AND cm.funcao IN ('LIDER', 'CO_LIDER')
+           AND c.deleted_at IS NULL
+         UNION
+         SELECT c.id, c.nome, 'LIDER'::text AS funcao
+         FROM usuario_papeis up
+         INNER JOIN usuarios u ON u.id = up.usuario_id
+         INNER JOIN papeis pa ON pa.id = up.papel_id
+         INNER JOIN celulas c ON c.id = up.celula_id
          WHERE u.pessoa_id = $1
-         ORDER BY
-           CASE pa.codigo
-             WHEN 'ADMIN_GLOBAL' THEN 1
-             WHEN 'ADMIN_LOCAL' THEN 2
-             WHEN 'LIDER_CELULA' THEN 3
-             WHEN 'MEMBRO' THEN 4
-             ELSE 5
-           END ASC,
-           up.id ASC
-         LIMIT 1`,
-        [id]
-      ),
-      pool.query<{ id: string; nome: string; funcao: string }>(
-        `SELECT DISTINCT id, nome, funcao
-         FROM (
-           SELECT c.id, c.nome, cm.funcao::text AS funcao
-           FROM celula_membros cm
-           INNER JOIN celulas c ON c.id = cm.celula_id
-           WHERE cm.pessoa_id = $1
-             AND cm.ativo = TRUE
-             AND cm.funcao IN ('LIDER', 'CO_LIDER')
-             AND c.deleted_at IS NULL
-           UNION
-           SELECT c.id, c.nome, 'LIDER'::text AS funcao
-           FROM usuario_papeis up
-           INNER JOIN usuarios u ON u.id = up.usuario_id
-           INNER JOIN papeis pa ON pa.id = up.papel_id
-           INNER JOIN celulas c ON c.id = up.celula_id
-           WHERE u.pessoa_id = $1
-             AND up.ativo = TRUE
-             AND pa.codigo = 'LIDER_CELULA'
-             AND up.celula_id IS NOT NULL
-             AND c.deleted_at IS NULL
-         ) t
-         ORDER BY nome ASC`,
-        [id]
-      ),
-    ]);
+           AND up.ativo = TRUE
+           AND pa.codigo = 'LIDER_CELULA'
+           AND up.celula_id IS NOT NULL
+           AND c.deleted_at IS NULL
+       ) t
+       ORDER BY nome ASC`,
+      [id]
+    ),
+    pessoa.status === 'PENDENTE_REVISAO' && canViewPrivateNotes(req) && pessoa.igreja_id
+      ? pessoaRepo.findPossiveisDuplicatas({
+          igrejaId: pessoa.igreja_id,
+          nomeCompleto: pessoa.nome_completo,
+          email: pessoa.email,
+          telefone: pessoa.telefone,
+          excludePessoaId: pessoa.id,
+          excludePendentes: true,
+        })
+      : Promise.resolve(null),
+  ]);
 
   const usuarioRow = usuarioRes.rows[0] ?? null;
   const celulasById = new Map<string, { id: string; nome: string; funcao: string }>();
@@ -354,6 +411,10 @@ export async function getPessoaById(req: Request, id: string) {
     ...sanitizePessoaForRole(pessoa, req),
     categorias,
     categoria_ids: categorias.map((c) => c.id),
+    cargos,
+    cargo_ids: cargos.map((c) => c.id),
+    campos_adicionais: camposAdicionais,
+    celula_ids: celulasAtivasRes.rows.map((r) => r.celula_id),
     celulas_lideradas: celulasLideradas,
     celulas_lideradas_ids: celulasLideradas.map((c) => c.id),
     possui_usuario: Boolean(usuarioRow),
@@ -366,6 +427,7 @@ export async function getPessoaById(req: Request, id: string) {
     perfilAcesso: usuarioRow?.papel_codigo ?? null,
     vinculos_familiares: vinculosFamiliares,
     transferencias,
+    ...(possiveisDuplicatas ? { possiveis_duplicatas: possiveisDuplicatas } : {}),
   };
 }
 
@@ -451,6 +513,12 @@ export async function createPessoa(req: Request, input: CreatePessoaInput) {
   }
   await assertPessoaCategoriasScope(input.categoria_ids, targetIgrejaId);
   await assertPessoaCargosScope(input.cargo_ids, targetIgrejaId);
+  if (input.campos_adicionais.length > 0) {
+    await assertPessoaCamposAdicionaisScope(
+      input.campos_adicionais.map((c) => c.campo_id),
+      targetIgrejaId
+    );
+  }
 
   const created = await withTransaction(async (client) => {
     const normalizedEmail = input.email ? input.email.trim().toLowerCase() : null;
@@ -489,6 +557,9 @@ export async function createPessoa(req: Request, input: CreatePessoaInput) {
     }
     if (input.cargo_ids.length > 0) {
       await auxRepo.syncPessoaCargos(client, pessoa.id, input.cargo_ids);
+    }
+    if (input.campos_adicionais.length > 0) {
+      await auxRepo.syncPessoaCamposAdicionais(client, pessoa.id, input.campos_adicionais);
     }
 
     if (input.celula_id) {
@@ -716,6 +787,12 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
       await assertPessoaCargosScope(input.cargo_ids, before.igreja_id);
     }
   }
+  if (input.campos_adicionais !== undefined && before.igreja_id) {
+    await assertPessoaCamposAdicionaisScope(
+      input.campos_adicionais.map((c) => c.campo_id),
+      before.igreja_id
+    );
+  }
 
   const effectiveBatizado =
     payload.batizado !== undefined ? Boolean(payload.batizado) : Boolean(before.batizado);
@@ -881,6 +958,9 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
     }
     if ((isGlobal || isAdminLocal) && input.cargo_ids !== undefined) {
       await auxRepo.syncPessoaCargos(client, id, input.cargo_ids);
+    }
+    if (input.campos_adicionais !== undefined) {
+      await auxRepo.syncPessoaCamposAdicionais(client, id, input.campos_adicionais);
     }
 
     let rbacUsuarioId: string | null = null;

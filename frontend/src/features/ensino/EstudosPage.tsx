@@ -19,6 +19,8 @@ import {
   createEstudo,
   createEstudoCategoria,
   deleteEstudo,
+  deleteEstudoCategoria,
+  EstudoCategoriaItem,
   EstudoItem,
   listEstudoCategorias,
   listEstudos,
@@ -71,6 +73,7 @@ export function EstudosPage() {
 
   const [selected, setSelected] = useState<EstudoItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<EstudoItem | null>(null);
+  const [deleteCatTarget, setDeleteCatTarget] = useState<EstudoCategoriaItem | null>(null);
 
   const { data: categoriasData } = useQuery({
     queryKey: ['ensino', 'estudos', 'categorias'],
@@ -150,6 +153,21 @@ export function EstudosPage() {
       void qc.invalidateQueries({ queryKey: ['ensino', 'estudos'] });
     },
   });
+
+  const deleteCatMut = useMutation({
+    mutationFn: (id: string) => deleteEstudoCategoria(id),
+    onSuccess: (_res, deletedId) => {
+      setDeleteCatTarget(null);
+      if (categoriaFiltro === deletedId) setCategoriaFiltro('');
+      if (formCategoriaId === deletedId) setFormCategoriaId('');
+      void qc.invalidateQueries({ queryKey: ['ensino', 'estudos', 'categorias'] });
+      void qc.invalidateQueries({ queryKey: ['ensino', 'estudos'] });
+    },
+  });
+
+  const canDeleteCategoria = (cat: EstudoCategoriaItem) =>
+    canManage && (isGlobal || cat.escopo === 'LOCAL');
+  const selectedFilterCat = categorias.find((c) => c.id === categoriaFiltro) ?? null;
 
   const marcarLidoMut = useMutation({
     mutationFn: (id: string) => marcarEstudoLido(id),
@@ -244,6 +262,17 @@ export function EstudosPage() {
               </option>
             ))}
           </select>
+          {selectedFilterCat && canDeleteCategoria(selectedFilterCat) && (
+            <button
+              type="button"
+              onClick={() => setDeleteCatTarget(selectedFilterCat)}
+              aria-label={`Excluir categoria ${selectedFilterCat.nome}`}
+              title={`Excluir categoria ${selectedFilterCat.nome}`}
+              className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-red-200 bg-white text-red-700"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -665,6 +694,27 @@ export function EstudosPage() {
                   </button>
                 </div>
               )}
+
+              {canManage && categorias.some(canDeleteCategoria) && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {categorias.filter(canDeleteCategoria).map((c) => (
+                    <span
+                      key={c.id}
+                      className="inline-flex items-center gap-1 rounded-full bg-slate-100 border border-slate-200 pl-2.5 pr-1 py-0.5 text-xs text-slate-700"
+                    >
+                      <span>{c.nome}</span>
+                      <button
+                        type="button"
+                        aria-label={`Excluir categoria ${c.nome}`}
+                        onClick={() => setDeleteCatTarget(c)}
+                        className="min-h-[28px] min-w-[28px] inline-flex items-center justify-center rounded-full text-slate-500 hover:text-red-700"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -838,6 +888,15 @@ export function EstudosPage() {
         isLoading={deleteMut.isPending}
         onCancel={() => setDeleteTarget(null)}
         onConfirm={() => deleteTarget && deleteMut.mutate(deleteTarget.id)}
+      />
+
+      <ConfirmDeleteModal
+        open={Boolean(deleteCatTarget)}
+        title="Excluir categoria de estudo"
+        description={`Deseja excluir a categoria "${deleteCatTarget?.nome ?? ''}"?`}
+        isLoading={deleteCatMut.isPending}
+        onCancel={() => setDeleteCatTarget(null)}
+        onConfirm={() => deleteCatTarget && deleteCatMut.mutate(deleteCatTarget.id)}
       />
     </div>
   );

@@ -42,6 +42,7 @@ export interface PessoaItem {
   usuarioAtivo?: boolean | null;
   perfilAcesso?: string | null;
   perfil_acesso?: string | null;
+  celula_ids?: string[];
   celulas_lideradas?: Array<{ id: string; nome: string; funcao: string }>;
   celulas_lideradas_ids?: string[];
   categorias?: Array<{
@@ -52,6 +53,28 @@ export interface PessoaItem {
     descricao?: string | null;
   }>;
   categoria_ids?: string[];
+  cargos?: Array<{
+    id: string;
+    escopo: string;
+    nome: string;
+  }>;
+  cargo_ids?: string[];
+  campos_adicionais?: Array<{
+    campo_id: string;
+    rotulo?: string;
+    tipo_campo?: string;
+    valor_texto?: string | null;
+    valor_data?: string | null;
+    valor_json?: unknown;
+    arquivo_url?: string | null;
+  }>;
+  possiveis_duplicatas?: Array<{
+    id: string;
+    nome_completo: string;
+    email: string | null;
+    telefone: string | null;
+    status: string;
+  }>;
   vinculos_familiares?: Array<{
     id: string;
     pessoa_relacionada_id: string;
@@ -169,7 +192,18 @@ export function transferirPessoa(id: string, body: { igreja_destino_id: string; 
   });
 }
 
-export function aprovarPendente(id: string, body: { acao: 'APROVAR_NOVO' | 'MESCLAR'; targetPessoaId?: string }) {
+export function listPendentes() {
+  return apiFetch<{ data: PessoaItem[] }>('/pessoas/pendentes');
+}
+
+export function aprovarPendente(
+  id: string,
+  body: {
+    acao: 'APROVAR_NOVO' | 'MESCLAR';
+    targetPessoaId?: string;
+    status_final?: 'ATIVO' | 'VISITANTE';
+  }
+) {
   return apiFetch<{ data: unknown }>(`/pessoas/pendentes/${id}/aprovar`, {
     method: 'POST',
     body: JSON.stringify(body),
@@ -244,7 +278,15 @@ export function deleteCargo(id: string) {
 }
 
 export function listCamposAdicionais() {
-  return apiFetch<{ data: Array<{ id: string; escopo: string; rotulo: string; tipo_campo: string }> }>('/pessoas/campos-adicionais');
+  return apiFetch<{
+    data: Array<{
+      id: string;
+      escopo: string;
+      rotulo: string;
+      tipo_campo: string;
+      opcoes_json?: string[] | null;
+    }>;
+  }>('/pessoas/campos-adicionais');
 }
 
 export function createCampoAdicional(body: { escopo: 'PRESBITERIO' | 'LOCAL'; rotulo: string; tipo_campo: string }) {

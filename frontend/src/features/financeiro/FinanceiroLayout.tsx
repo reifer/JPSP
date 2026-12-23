@@ -1,13 +1,13 @@
-import { NavLink, Navigate, Outlet, useLocation } from 'react-router-dom';
+import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
+import { hasFinanceiroAccess } from '../../lib/rbac';
 
 export function FinanceiroLayout() {
   const { contextoAtivo } = useAuth();
-  const location = useLocation();
   const papel = contextoAtivo?.papel_codigo ?? 'MEMBRO';
   const designacoes = contextoAtivo?.designacoes ?? [];
 
-  if (papel !== 'ADMIN_LOCAL' && !designacoes.includes('FINANCEIRO')) {
+  if (!hasFinanceiroAccess(papel, designacoes)) {
     return (
       <div className="rounded-2xl bg-white p-6 border border-slate-200 shadow-sm">
         <h2 className="text-lg font-semibold text-slate-900">Acesso Restrito</h2>
@@ -18,24 +18,18 @@ export function FinanceiroLayout() {
     );
   }
 
-  if (papel === 'MEMBRO' && !location.pathname.includes('/meus-comprovantes')) {
-    return <Navigate to="/financeiro/meus-comprovantes" replace />;
-  }
-
-  const tabs =
-    papel === 'MEMBRO'
-      ? [{ to: '/financeiro/meus-comprovantes', label: 'Meus Comprovantes', end: false }]
-      : [
-          { to: '/financeiro', label: 'Visão Geral', end: true },
-          { to: '/financeiro/transacoes', label: 'Transações', end: false },
-          { to: '/financeiro/orcamentos', label: 'Orçamentos', end: false },
-          { to: '/financeiro/contas', label: 'Contas', end: false },
-          { to: '/financeiro/categorias', label: 'Categorias', end: false },
-          { to: '/financeiro/centros-custos', label: 'Centros de Custos', end: false },
-          { to: '/financeiro/contatos', label: 'Contatos', end: false },
-          { to: '/financeiro/relatorios', label: 'Relatórios', end: false },
-          { to: '/financeiro/historico', label: 'Histórico', end: false },
-        ];
+  const tabs = [
+    { to: '/financeiro', label: 'Visão Geral', end: true },
+    { to: '/financeiro/transacoes', label: 'Transações', end: false },
+    { to: '/financeiro/orcamentos', label: 'Orçamentos', end: false },
+    { to: '/financeiro/contas', label: 'Contas', end: false },
+    { to: '/financeiro/categorias', label: 'Categorias', end: false },
+    { to: '/financeiro/centros-custos', label: 'Centros de Custos', end: false },
+    { to: '/financeiro/contatos', label: 'Contatos', end: false },
+    { to: '/financeiro/relatorios', label: 'Relatórios', end: false },
+    { to: '/financeiro/historico', label: 'Histórico', end: false },
+    { to: '/meus-comprovantes', label: 'Meus Comprovantes', end: false },
+  ];
 
   return (
     <div className="space-y-4">

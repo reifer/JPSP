@@ -28,6 +28,7 @@ import { GroupCoverImage } from '../../components/ui/GroupCoverImage';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useAuth } from '../../contexts/AuthContext';
 import { resolveAssetUrl } from '../../lib/api-client';
+import { getLedCelulaIds } from '../../lib/rbac';
 import { listPessoas } from '../pessoas/pessoasApi';
 import { TransferirCelulaModal } from '../pessoas/TransferirCelulaModal';
 import { CelulaChamadaDrawer } from './CelulaChamadaDrawer';
@@ -86,7 +87,7 @@ export function CelulaDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { contextoAtivo } = useAuth();
+  const { contextoAtivo, celulasLideradas } = useAuth();
 
   const [chamadaOpen, setChamadaOpen] = useState(false);
   const [editingReuniao, setEditingReuniao] = useState<CelulaReuniaoItem | null>(null);
@@ -106,13 +107,14 @@ export function CelulaDetailPage() {
   const [anotacoes, setAnotacoes] = useState('');
   const [anotacoesSaved, setAnotacoesSaved] = useState(false);
 
-  const canEdit =
-    contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL' ||
-    contextoAtivo?.papel_codigo === 'ADMIN_LOCAL' ||
-    contextoAtivo?.papel_codigo === 'LIDER_CELULA';
-  const canArchive =
+  const isAdmin =
     contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL' ||
     contextoAtivo?.papel_codigo === 'ADMIN_LOCAL';
+  const ledIds = getLedCelulaIds(celulasLideradas, contextoAtivo?.celula_id);
+  const canEdit =
+    isAdmin ||
+    (contextoAtivo?.papel_codigo === 'LIDER_CELULA' && Boolean(id) && ledIds.has(id!));
+  const canArchive = isAdmin;
 
   const { data: detailData } = useQuery({
     queryKey: ['celulas', 'detail', id],

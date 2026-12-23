@@ -39,7 +39,14 @@ export async function getEventoDetail(req: Request, id: string) {
     throw new AppError(403, 'Acesso negado a evento de outra igreja.', 'FORBIDDEN_TENANT');
   }
 
-  return evento;
+  const minhaInscricao = req.user?.pessoa_id
+    ? await eventoRepo.findMinhaInscricaoByEvento(id, req.user.pessoa_id)
+    : null;
+
+  return {
+    ...evento,
+    minha_inscricao: minhaInscricao,
+  };
 }
 
 export async function createEvento(

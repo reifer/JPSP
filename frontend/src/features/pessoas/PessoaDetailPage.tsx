@@ -1,31 +1,31 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, ArrowLeft, ArrowRightLeft, Pencil, Trash2 } from 'lucide-react';
+import { Archive, ArrowLeft, ArrowRightLeft, Building2, Check, Pencil, Trash2 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useAuth } from '../../contexts/AuthContext';
+import { getLedCelulaIds, isAdminRole } from '../../lib/rbac';
+import { AprovarPendenteModal } from './AprovarPendenteModal';
 import { getPessoa, hardDeletePessoa, updateStatusPessoa } from './pessoasApi';
 import { TransferirCelulaModal } from './TransferirCelulaModal';
+import { TransferirIgrejaModal } from './TransferirIgrejaModal';
 
 export function PessoaDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { contextoAtivo, usuario } = useAuth();
+  const { contextoAtivo, usuario, celulasLideradas } = useAuth();
   const [confirmStatusOpen, setConfirmStatusOpen] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [transferCelulaOpen, setTransferCelulaOpen] = useState(false);
+  const [transferIgrejaOpen, setTransferIgrejaOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
 
-  const canHardDelete =
-    contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL' ||
-    contextoAtivo?.papel_codigo === 'ADMIN_LOCAL';
-  const canEdit =
-    canHardDelete ||
-    usuario?.pessoa_id === id ||
-    contextoAtivo?.papel_codigo === 'LIDER_CELULA';
-  const canTransferCelula =
-    canHardDelete || contextoAtivo?.papel_codigo === 'LIDER_CELULA';
+  const papel = contextoAtivo?.papel_codigo ?? 'MEMBRO';
+  const isAdmin = isAdminRole(papel);
+  const canHardDelete = isAdmin;
+  const ledIds = getLedCelulaIds(celulasLideradas, contextoAtivo?.celula_id);
 
   const { data, isLoading } = useQuery({
     queryKey: ['pessoas', 'detail', id],
@@ -60,6 +60,15 @@ export function PessoaDetailPage() {
   }
 
   const isInativo = p.status === 'INATIVO';
+  const isSelf = Boolean(usuario?.pessoa_id) && usuario?.pessoa_id === p.id;
+  const targetPerfil = p.perfilAcesso ?? p.perfil_acesso ?? null;
+  const targetIsAdmin = targetPerfil === 'ADMIN_GLOBAL' || targetPerfil === 'ADMIN_LOCAL';
+  const targetCelulaIds = p.celula_ids ?? p.celulas_lideradas_ids ?? [];
+  const belongsToLedCelula = targetCelulaIds.some((cid) => ledIds.has(cid));
+  const canLiderManageTarget =
+    papel === 'LIDER_CELULA' && !targetIsAdmin && ledIds.size > 0 && belongsToLedCelula;
+  const canEdit = isAdmin || isSelf || canLiderManageTarget;
+  const canTransferCelula = isAdmin || canLiderManageTarget;
 
   return (
     <div className="space-y-4 pb-16">
@@ -76,11 +85,20 @@ export function PessoaDetailPage() {
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => navigate('/pessoas')}
+            onClick={() => navigate(papel === 'MEMBRO' ? '/' : '/pessoas')}
             className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 text-sm font-medium text-slate-700"
           >
             <ArrowLeft className="h-4 w-4" /> Voltar
           </button>
+          {isAdmin && p.status === 'PENDENTE_REVISAO' && (
+            <button
+              type="button"
+              onClick={() => setReviewOpen(true)}
+              className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-sm font-medium text-white"
+            >
+              <Check className="h-4 w-4" /> Aprovar / Mesclar
+            </button>
+          )}
           {canEdit && (
             <Link
               to={`/pessoas/${p.id}/editar`}
@@ -98,6 +116,15 @@ export function PessoaDetailPage() {
               <ArrowRightLeft className="h-4 w-4" /> Transferir de Grupo
             </button>
           )}
+          {isAdmin && p.igreja_id && (
+            <button
+              type="button"
+              onClick={() => setTransferIgrejaOpen(true)}
+              className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 text-sm font-medium text-slate-700"
+            >
+              <Building2 className="h-4 w-4" /> Transferir de Igreja
+            </button>
+          )}
           {canHardDelete && (
             <button
               type="button"
@@ -107,7 +134,7 @@ export function PessoaDetailPage() {
               <Archive className="h-4 w-4" /> {isInativo ? 'Reativar' : 'Desativar'}
             </button>
           )}
-          {canHardDelete && (
+          {canHardDelete && !isSelf && (
             <button
               type="button"
               onClick={() => setConfirmDeleteOpen(true)}
@@ -169,6 +196,21 @@ export function PessoaDetailPage() {
               ))}
             </div>
           )}
+          {(p.cargos ?? []).length > 0 && (
+            <div className="pt-2 space-y-1">
+              <p className="text-xs font-semibold text-slate-600">Cargos Ministeriais</p>
+              <div className="flex flex-wrap gap-1.5">
+                {(p.cargos ?? []).map((cargo) => (
+                  <span
+                    key={cargo.id}
+                    className="rounded-full bg-slate-100 text-slate-800 px-2.5 py-0.5 text-xs font-medium"
+                  >
+                    {cargo.nome}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="rounded-2xl bg-white p-5 border border-slate-200 space-y-2 text-sm">
@@ -181,6 +223,40 @@ export function PessoaDetailPage() {
           </p>
           <p><strong>Cidade/UF:</strong> {p.endereco_cidade ?? '—'} / {p.endereco_estado ?? '—'}</p>
           <p><strong>Anotações:</strong> {p.anotacoes_publicas ?? '—'}</p>
+          {(p.campos_adicionais ?? []).length > 0 && (
+            <div className="pt-2 border-t border-slate-100 space-y-1">
+              <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Campos Adicionais
+              </h4>
+              {(p.campos_adicionais ?? []).map((campo) => {
+                const displayVal =
+                  campo.valor_texto ??
+                  campo.valor_data ??
+                  (Array.isArray(campo.valor_json)
+                    ? campo.valor_json.join(', ')
+                    : campo.valor_json != null
+                    ? String(campo.valor_json)
+                    : campo.arquivo_url ?? '—');
+                return (
+                  <p key={campo.campo_id}>
+                    <strong>{campo.rotulo ?? 'Campo'}:</strong> {displayVal}
+                  </p>
+                );
+              })}
+            </div>
+          )}
+          {(p.transferencias ?? []).length > 0 && (
+            <div className="pt-2 border-t border-slate-100 space-y-1">
+              <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Histórico de Transferências
+              </h4>
+              {(p.transferencias ?? []).map((t) => (
+                <p key={t.id} className="text-xs text-slate-600">
+                  {t.igreja_origem_nome} → {t.igreja_destino_nome} ({t.motivo})
+                </p>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
@@ -212,6 +288,34 @@ export function PessoaDetailPage() {
           pessoaNome={p.nome_completo}
           igrejaId={p.igreja_id}
           onClose={() => setTransferCelulaOpen(false)}
+        />
+      )}
+
+      {isAdmin && p.igreja_id && (
+        <TransferirIgrejaModal
+          open={transferIgrejaOpen}
+          pessoaId={p.id}
+          pessoaNome={p.nome_completo}
+          igrejaAtualId={p.igreja_id}
+          onClose={() => setTransferIgrejaOpen(false)}
+          onTransferred={() => {
+            if (papel === 'ADMIN_LOCAL') {
+              navigate('/pessoas');
+            } else {
+              void qc.invalidateQueries({ queryKey: ['pessoas', 'detail', p.id] });
+            }
+          }}
+        />
+      )}
+
+      {isAdmin && (
+        <AprovarPendenteModal
+          open={reviewOpen}
+          pessoa={p}
+          onClose={() => setReviewOpen(false)}
+          onApproved={() => {
+            void qc.invalidateQueries({ queryKey: ['pessoas', 'detail', p.id] });
+          }}
         />
       )}
     </div>

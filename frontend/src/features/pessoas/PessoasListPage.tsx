@@ -5,9 +5,10 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useAuth } from '../../contexts/AuthContext';
+import { isAdminRole } from '../../lib/rbac';
+import { AprovarPendenteModal } from './AprovarPendenteModal';
 import {
   ALL_22_COLUMNS,
-  aprovarPendente,
   batchPessoas,
   hardDeletePessoa,
   listPessoas,
@@ -23,7 +24,7 @@ const STATUS_TABS = [
 ] as const;
 
 export function PessoasListPage() {
-  const { contextoAtivo } = useAuth();
+  const { contextoAtivo, usuario } = useAuth();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const categoriaIdsParam = searchParams.get('categoriaIds') ?? '';
@@ -36,9 +37,10 @@ export function PessoasListPage() {
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
   const [colsOpen, setColsOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<PessoaItem | null>(null);
-  const canHardDelete =
-    contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL' ||
-    contextoAtivo?.papel_codigo === 'ADMIN_LOCAL';
+  const [reviewTarget, setReviewTarget] = useState<PessoaItem | null>(null);
+  const isAdmin = isAdminRole(contextoAtivo?.papel_codigo);
+  const canHardDelete = isAdmin;
+  const isLiderOnly = contextoAtivo?.papel_codigo === 'LIDER_CELULA';
   const [visibleCols, setVisibleCols] = useState<string[]>([
     'nome_completo',
     ...(contextoAtivo?.modo === 'PRESBITERIO' ? ['igreja_nome'] : []),
@@ -75,11 +77,6 @@ export function PessoasListPage() {
     },
   });
 
-  const aprovarMut = useMutation({
-    mutationFn: (id: string) => aprovarPendente(id, { acao: 'APROVAR_NOVO' }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['pessoas'] }),
-  });
-
   const batchMut = useMutation({
     mutationFn: (ids: string[]) => batchPessoas({ pessoa_ids: ids, acao: 'ARQUIVAR' }),
     onSuccess: () => {
@@ -87,6 +84,19 @@ export function PessoasListPage() {
       void queryClient.invalidateQueries({ queryKey: ['pessoas'] });
     },
   });
+
+  function canEditRow(p: PessoaItem): boolean {
+    if (isAdmin) return true;
+    if (usuario?.pessoa_id && p.id === usuario.pessoa_id) return true;
+    if (isLiderOnly) {
+      const targetPerfil = p.perfilAcesso ?? p.perfil_acesso;
+      if (targetPerfil === 'ADMIN_GLOBAL' || targetPerfil === 'ADMIN_LOCAL') {
+        return false;
+      }
+      return true;
+    }
+    return false;
+  }
 
   const items = data?.data ?? [];
   const counts = data?.meta.countsByStatus ?? {};
@@ -196,7 +206,7 @@ export function PessoasListPage() {
         </div>
       </div>
 
-      {selectedIds.length > 0 && (
+      {isAdmin && selectedIds.length > 0 && (
         <div className="rounded-xl bg-slate-900 text-white px-4 py-2.5 flex items-center justify-between">
           <span className="text-sm">{selectedIds.length} selecionado(s)</span>
           <button
@@ -235,7 +245,7 @@ export function PessoasListPage() {
                     {p.status}
                   </span>
                 </div>
-                <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
                   {p.telefone ? (
                     <a
                       href={`tel:${p.telefone}`}
@@ -246,12 +256,23 @@ export function PessoasListPage() {
                   ) : (
                     <span className="text-xs text-slate-400">Sem telefone</span>
                   )}
-                  <Link
-                    to={`/pessoas/${p.id}/editar`}
-                    className="min-h-[44px] inline-flex items-center px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-700"
-                  >
-                    Abrir
-                  </Link>
+                  <div className="flex items-center gap-2">
+                    {isAdmin && p.status === 'PENDENTE_REVISAO' && (
+                      <button
+                        type="button"
+                        onClick={() => setReviewTarget(p)}
+                        className="min-h-[44px] inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 text-xs font-medium text-white"
+                      >
+                        <Check className="h-3.5 w-3.5" /> Aprovar
+                      </button>
+                    )}
+                    <Link
+                      to={`/pessoas/${p.id}`}
+                      className="min-h-[44px] inline-flex items-center px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-700"
+                    >
+                      Abrir
+                    </Link>
+                  </div>
                 </div>
               </div>
             ))}
@@ -262,15 +283,18 @@ export function PessoasListPage() {
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                 <tr>
-                  <th className="p-3 w-10">
-                    <input
-                      type="checkbox"
-                      checked={selectedIds.length === items.length && items.length > 0}
-                      onChange={(e) =>
-                        setSelectedIds(e.target.checked ? items.map((i) => i.id) : [])
-                      }
-                    />
-                  </th>
+                  {isAdmin && (
+                    <th className="p-3 w-10">
+                      <input
+                        type="checkbox"
+                        aria-label="Selecionar todas as pessoas"
+                        checked={selectedIds.length === items.length && items.length > 0}
+                        onChange={(e) =>
+                          setSelectedIds(e.target.checked ? items.map((i) => i.id) : [])
+                        }
+                      />
+                    </th>
+                  )}
                   {ALL_22_COLUMNS.filter((c) => visibleCols.includes(c.key)).map((col) => (
                     <th key={col.key} className="p-3 font-medium">
                       {col.label}
@@ -282,13 +306,16 @@ export function PessoasListPage() {
               <tbody className="divide-y divide-slate-100">
                 {items.map((p) => (
                   <tr key={p.id} className="hover:bg-slate-50">
-                    <td className="p-3">
-                      <input
-                        type="checkbox"
-                        checked={selectedIds.includes(p.id)}
-                        onChange={() => toggleSelect(p.id)}
-                      />
-                    </td>
+                    {isAdmin && (
+                      <td className="p-3">
+                        <input
+                          type="checkbox"
+                          aria-label={`Selecionar ${p.nome_completo}`}
+                          checked={selectedIds.includes(p.id)}
+                          onChange={() => toggleSelect(p.id)}
+                        />
+                      </td>
+                    )}
                     {ALL_22_COLUMNS.filter((c) => visibleCols.includes(c.key)).map((col) => (
                       <td key={col.key} className="p-3 text-slate-700">
                         {col.key === 'nome_completo' ? (
@@ -304,34 +331,38 @@ export function PessoasListPage() {
                       </td>
                     ))}
                     <td className="p-3 text-right space-x-2">
-                      {p.status === 'PENDENTE_REVISAO' && (
+                      {isAdmin && p.status === 'PENDENTE_REVISAO' && (
                         <button
                           type="button"
-                          onClick={() => aprovarMut.mutate(p.id)}
+                          onClick={() => setReviewTarget(p)}
                           className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white"
                         >
                           <Check className="h-3.5 w-3.5" /> Aprovar
                         </button>
                       )}
-                      <Link
-                        to={`/pessoas/${p.id}/editar`}
-                        className="text-xs font-medium text-primary hover:underline"
-                      >
-                        Editar
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          statusMut.mutate({
-                            id: p.id,
-                            status: p.status === 'INATIVO' ? 'ATIVO' : 'INATIVO',
-                          })
-                        }
-                        className="text-xs text-slate-600 hover:text-amber-700"
-                      >
-                        {p.status === 'INATIVO' ? 'Reativar' : 'Desativar'}
-                      </button>
-                      {canHardDelete && (
+                      {canEditRow(p) && (
+                        <Link
+                          to={`/pessoas/${p.id}/editar`}
+                          className="text-xs font-medium text-primary hover:underline"
+                        >
+                          Editar
+                        </Link>
+                      )}
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            statusMut.mutate({
+                              id: p.id,
+                              status: p.status === 'INATIVO' ? 'ATIVO' : 'INATIVO',
+                            })
+                          }
+                          className="text-xs text-slate-600 hover:text-amber-700"
+                        >
+                          {p.status === 'INATIVO' ? 'Reativar' : 'Desativar'}
+                        </button>
+                      )}
+                      {canHardDelete && p.id !== usuario?.pessoa_id && (
                         <button
                           type="button"
                           onClick={() => setDeleteTarget(p)}
@@ -402,6 +433,12 @@ export function PessoasListPage() {
           </div>
         </div>
       )}
+
+      <AprovarPendenteModal
+        open={Boolean(reviewTarget)}
+        pessoa={reviewTarget}
+        onClose={() => setReviewTarget(null)}
+      />
 
       <ConfirmDeleteModal
         open={Boolean(deleteTarget)}

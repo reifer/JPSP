@@ -3,9 +3,16 @@ import { useAuth } from '../../contexts/AuthContext';
 
 export function PessoasLayout() {
   const { contextoAtivo } = useAuth();
-  const isAdmin =
-    contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL' ||
-    contextoAtivo?.papel_codigo === 'ADMIN_LOCAL';
+  const papel = contextoAtivo?.papel_codigo ?? 'MEMBRO';
+  const isAdmin = papel === 'ADMIN_GLOBAL' || papel === 'ADMIN_LOCAL';
+
+  if (papel === 'MEMBRO') {
+    return (
+      <div className="space-y-4">
+        <Outlet />
+      </div>
+    );
+  }
 
   const tabs = [
     { to: '/pessoas', label: 'Cadastro Geral', end: true },

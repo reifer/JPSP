@@ -25,6 +25,7 @@ export interface EventoItem {
   limite_vagas: number | null;
   vagas_ocupadas: number;
   total_checkins: number;
+  minha_inscricao?: InscricaoItem | null;
 }
 
 export interface InscricaoItem {
@@ -129,10 +130,17 @@ export function listInscricoesEvento(id: string) {
 }
 
 export function createInscricaoLote(eventoId: string, pessoa_ids: string[]) {
-  return apiFetch(`/agenda/eventos/${eventoId}/inscricoes`, {
+  return apiFetch<{ data: InscricaoItem[] }>(`/agenda/eventos/${eventoId}/inscricoes`, {
     method: 'POST',
     body: JSON.stringify({ pessoa_ids }),
   });
+}
+
+export function cancelarInscricaoEvento(eventoId: string, inscricaoId: string) {
+  return apiFetch<{ data: InscricaoItem }>(
+    `/agenda/eventos/${eventoId}/inscricoes/${inscricaoId}/cancelar`,
+    { method: 'PATCH' }
+  );
 }
 
 export function checkinOnline(eventoId: string, codigo_checkin: string) {

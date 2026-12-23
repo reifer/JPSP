@@ -58,6 +58,7 @@ export interface MatriculaItem {
 export interface AcompanhamentoItem {
   id: string;
   titulo: string;
+  celula_id?: string | null;
   celula_nome: string | null;
   progresso_percentual: string;
   data_limite: string | null;

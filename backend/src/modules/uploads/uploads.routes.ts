@@ -5,6 +5,8 @@ import express, { Router } from 'express';
 import { z } from 'zod';
 import { AppError } from '../../shared/errors/AppError';
 import { authMiddleware } from '../../shared/middlewares/auth.middleware';
+import { roleGuard } from '../../shared/middlewares/role-guard.middleware';
+import { tenantGuard } from '../../shared/middlewares/tenant-guard.middleware';
 import { validateDto } from '../../shared/middlewares/validate-dto.middleware';
 
 export function getUploadsRootDir(): string {
@@ -123,10 +125,15 @@ export function saveBase64Image(
 
 export const uploadsRouter = Router();
 uploadsRouter.use(express.json({ limit: '8mb' }));
-uploadsRouter.use(authMiddleware);
+uploadsRouter.use(authMiddleware, tenantGuard);
 
-uploadsRouter.post('/imagem', validateDto({ body: uploadImageSchema }), (req, res) => {
-  const { dataUrl, categoria } = req.body as z.infer<typeof uploadImageSchema>;
-  const saved = saveBase64Image(dataUrl, categoria);
-  res.status(201).json({ data: saved });
-});
+uploadsRouter.post(
+  '/imagem',
+  roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL', 'LIDER_CELULA', 'MEMBRO'),
+  validateDto({ body: uploadImageSchema }),
+  (req, res) => {
+    const { dataUrl, categoria } = req.body as z.infer<typeof uploadImageSchema>;
+    const saved = saveBase64Image(dataUrl, categoria);
+    res.status(201).json({ data: saved });
+  }
+);

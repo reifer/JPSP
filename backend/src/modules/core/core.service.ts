@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Request } from 'express';
 import sharp from 'sharp';
+import { withTransaction } from '../../config/database';
 import { AppError } from '../../shared/errors/AppError';
 import { recordAuditLog } from '../../shared/middlewares/audit-log.interceptor';
 import { getUploadsRootDir } from '../uploads/uploads.routes';
@@ -416,23 +417,74 @@ export async function revogarPapel(
     throw new AppError(403, 'Acesso negado para revogar papel em outra igreja.', 'FORBIDDEN_TENANT');
   }
 
-  const revoked = await coreRepo.revogarPapel(igrejaId, usuarioPapelId);
-  if (!revoked) {
-    throw new AppError(404, 'Vínculo de papel não encontrado ou já inativo.', 'NOT_FOUND');
-  }
+  return withTransaction(async (client) => {
+    const revoked = await coreRepo.revogarPapel(igrejaId, usuarioPapelId, client);
+    if (!revoked) {
+      throw new AppError(404, 'Vínculo de papel não encontrado ou já inativo.', 'NOT_FOUND');
+    }
 
-  await recordAuditLog({
-    usuario_id: req.user!.id,
-    presbiterio_id: req.presbiterioId ?? null,
-    igreja_id: igrejaId,
-    entidade: 'usuario_papeis',
-    entidade_id: usuarioPapelId,
-    acao: 'DELETE',
-    dados_anteriores: revoked,
-    ip_address: req.ip ?? null,
+    if (revoked.papel_codigo === 'LIDER_CELULA') {
+      if (revoked.celula_id) {
+        await client.query(
+          `UPDATE celula_membros cm
+           SET funcao = 'MEMBRO'
+           FROM usuarios u
+           WHERE u.id = $1
+             AND cm.pessoa_id = u.pessoa_id
+             AND cm.celula_id = $2
+             AND cm.ativo = TRUE
+             AND cm.funcao IN ('LIDER', 'CO_LIDER')`,
+          [revoked.usuario_id, revoked.celula_id]
+        );
+      } else {
+        await client.query(
+          `UPDATE celula_membros cm
+           SET funcao = 'MEMBRO'
+           FROM usuarios u
+           WHERE u.id = $1
+             AND cm.pessoa_id = u.pessoa_id
+             AND cm.igreja_id = $2
+             AND cm.ativo = TRUE
+             AND cm.funcao IN ('LIDER', 'CO_LIDER')
+             AND NOT EXISTS (
+               SELECT 1
+               FROM usuario_papeis up
+               INNER JOIN papeis p ON p.id = up.papel_id
+               WHERE up.usuario_id = u.id
+                 AND up.igreja_id = $2
+                 AND up.celula_id = cm.celula_id
+                 AND up.ativo = TRUE
+                 AND p.codigo = 'LIDER_CELULA'
+             )`,
+          [revoked.usuario_id, igrejaId]
+        );
+      }
+    }
+
+    await client.query(
+      `UPDATE usuarios
+       SET versao_token = versao_token + 1,
+           updated_at = NOW()
+       WHERE id = $1`,
+      [revoked.usuario_id]
+    );
+
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: req.presbiterioId ?? null,
+        igreja_id: igrejaId,
+        entidade: 'usuario_papeis',
+        entidade_id: usuarioPapelId,
+        acao: 'DELETE',
+        dados_anteriores: revoked,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+
+    return revoked;
   });
-
-  return revoked;
 }
 
 export async function listAuditLogs(req: Request, query: AuditLogsQuery) {

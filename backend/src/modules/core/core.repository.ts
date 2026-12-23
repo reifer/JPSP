@@ -1,3 +1,4 @@
+import { PoolClient } from 'pg';
 import { pool } from '../../config/database';
 import {
   AtribuirDesignacaoInput,
@@ -308,12 +309,29 @@ export async function atribuirPapel(
   return res.rows[0]!;
 }
 
-export async function revogarPapel(igrejaId: string, usuarioPapelId: string) {
-  const res = await pool.query(
-    `UPDATE usuario_papeis
+export async function revogarPapel(
+  igrejaId: string,
+  usuarioPapelId: string,
+  client?: PoolClient
+) {
+  const db = client ?? pool;
+  const res = await db.query<{
+    id: string;
+    usuario_id: string;
+    papel_id: string;
+    papel_codigo: string;
+    igreja_id: string | null;
+    celula_id: string | null;
+    ativo: boolean;
+  }>(
+    `UPDATE usuario_papeis up
      SET ativo = FALSE
-     WHERE id = $1 AND igreja_id = $2 AND ativo = TRUE
-     RETURNING id, usuario_id, papel_id, igreja_id, celula_id, ativo`,
+     FROM papeis p
+     WHERE up.id = $1
+       AND up.igreja_id = $2
+       AND up.ativo = TRUE
+       AND p.id = up.papel_id
+     RETURNING up.id, up.usuario_id, up.papel_id, p.codigo AS papel_codigo, up.igreja_id, up.celula_id, up.ativo`,
     [usuarioPapelId, igrejaId]
   );
   return res.rows[0] ?? null;

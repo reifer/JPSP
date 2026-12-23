@@ -17,10 +17,12 @@ export async function tenantGuard(req: Request, _res: Response, next: NextFuncti
       [req.user.id]
     );
     const mustChange = Boolean(userStatusRes.rows[0]?.precisa_trocar_senha);
+    const isLogoutRoute = req.originalUrl.startsWith('/api/v1/auth/logout');
+    const isSwitchContextRoute = req.originalUrl.startsWith('/api/v1/auth/switch-context');
     const allowedWhenMustChange =
       req.originalUrl.startsWith('/api/v1/auth/me') ||
       req.originalUrl.startsWith('/api/v1/auth/change-password') ||
-      req.originalUrl.startsWith('/api/v1/auth/logout');
+      isLogoutRoute;
 
     if (mustChange && !allowedWhenMustChange) {
       throw new AppError(
@@ -48,6 +50,16 @@ export async function tenantGuard(req: Request, _res: Response, next: NextFuncti
 
     const papeisAtivos = papeisResult.rows;
     if (papeisAtivos.length === 0) {
+      if (isLogoutRoute) {
+        req.papeisAtivos = [];
+        req.presbiterioId = null;
+        req.tenantIgrejaId = null;
+        req.allowedCelulaIds = [];
+        req.activeRoles = [];
+        req.activeDesignacoes = [];
+        next();
+        return;
+      }
       throw new AppError(403, 'Usuário sem papéis ativos no sistema.', 'FORBIDDEN');
     }
 
@@ -56,7 +68,7 @@ export async function tenantGuard(req: Request, _res: Response, next: NextFuncti
     const rawModo = req.header('X-Context-Modo')?.toUpperCase();
     const headerIgrejaId = req.header('X-Context-Igreja-Id')?.trim();
 
-    if (rawModo && rawModo !== 'PRESBITERIO' && rawModo !== 'LOCAL') {
+    if (rawModo && rawModo !== 'PRESBITERIO' && rawModo !== 'LOCAL' && !isLogoutRoute) {
       throw new AppError(400, 'Cabeçalho X-Context-Modo inválido.', 'INVALID_CONTEXT');
     }
 
@@ -69,6 +81,16 @@ export async function tenantGuard(req: Request, _res: Response, next: NextFuncti
 
       if (targetModo === 'LOCAL') {
         if (!headerIgrejaId || !uuidSchema.safeParse(headerIgrejaId).success) {
+          if (isLogoutRoute) {
+            req.contextModo = 'PRESBITERIO';
+            req.tenantIgrejaId = null;
+            req.presbiterioId = globalRoles[0]?.presbiterio_id ?? null;
+            req.allowedCelulaIds = [];
+            req.activeRoles = Array.from(new Set(globalRoles.map((r) => r.papel_codigo)));
+            req.activeDesignacoes = [];
+            next();
+            return;
+          }
           throw new AppError(400, 'X-Context-Igreja-Id válido é obrigatório para modo LOCAL.', 'INVALID_CONTEXT');
         }
 
@@ -78,6 +100,16 @@ export async function tenantGuard(req: Request, _res: Response, next: NextFuncti
         );
         const igreja = igrejaRes.rows[0];
         if (!igreja) {
+          if (isLogoutRoute) {
+            req.contextModo = 'PRESBITERIO';
+            req.tenantIgrejaId = null;
+            req.presbiterioId = globalRoles[0]?.presbiterio_id ?? null;
+            req.allowedCelulaIds = [];
+            req.activeRoles = Array.from(new Set(globalRoles.map((r) => r.papel_codigo)));
+            req.activeDesignacoes = [];
+            next();
+            return;
+          }
           throw new AppError(404, 'Igreja local não encontrada.', 'NOT_FOUND');
         }
 
@@ -102,12 +134,22 @@ export async function tenantGuard(req: Request, _res: Response, next: NextFuncti
     }
 
     // Usuários Locais: proibido modo PRESBITERIO
-    if (rawModo === 'PRESBITERIO') {
+    if (rawModo === 'PRESBITERIO' && !isLogoutRoute) {
       throw new AppError(403, 'Acesso negado ao modo PRESBITERIO.', 'FORBIDDEN');
     }
 
     const localRoles = papeisAtivos.filter((p) => p.igreja_id !== null);
     if (localRoles.length === 0) {
+      if (isLogoutRoute) {
+        req.contextModo = 'LOCAL';
+        req.tenantIgrejaId = null;
+        req.presbiterioId = null;
+        req.allowedCelulaIds = [];
+        req.activeRoles = [];
+        req.activeDesignacoes = [];
+        next();
+        return;
+      }
       throw new AppError(403, 'Usuário sem vínculo com igreja local.', 'FORBIDDEN');
     }
 
@@ -118,12 +160,20 @@ export async function tenantGuard(req: Request, _res: Response, next: NextFuncti
     let selectedIgrejaId: string;
     if (headerIgrejaId) {
       if (!uuidSchema.safeParse(headerIgrejaId).success) {
-        throw new AppError(400, 'X-Context-Igreja-Id inválido.', 'INVALID_CONTEXT');
+        if (isLogoutRoute) {
+          selectedIgrejaId = allowedIgrejaIds[0]!;
+        } else {
+          throw new AppError(400, 'X-Context-Igreja-Id inválido.', 'INVALID_CONTEXT');
+        }
+      } else if (!allowedIgrejaIds.includes(headerIgrejaId)) {
+        if (isLogoutRoute) {
+          selectedIgrejaId = allowedIgrejaIds[0]!;
+        } else {
+          throw new AppError(403, 'Acesso negado à igreja informada.', 'FORBIDDEN_TENANT');
+        }
+      } else {
+        selectedIgrejaId = headerIgrejaId;
       }
-      if (!allowedIgrejaIds.includes(headerIgrejaId)) {
-        throw new AppError(403, 'Acesso negado à igreja informada.', 'FORBIDDEN_TENANT');
-      }
-      selectedIgrejaId = headerIgrejaId;
     } else {
       selectedIgrejaId = allowedIgrejaIds[0]!;
     }
@@ -133,7 +183,7 @@ export async function tenantGuard(req: Request, _res: Response, next: NextFuncti
       new Set(rolesInSelectedIgreja.map((r) => r.papel_codigo))
     );
 
-    // Capturar igreja solicitada antes de sobrescrever
+    // Capturar igreja solicitada antes de sobrescrever (exceto em switch-context, que troca para o destino)
     if (req.body && typeof req.body === 'object') {
       const bodyObj = req.body as Record<string, unknown>;
       req.requestedIgrejaId =
@@ -142,7 +192,7 @@ export async function tenantGuard(req: Request, _res: Response, next: NextFuncti
           : typeof bodyObj.igreja_id === 'string'
           ? bodyObj.igreja_id
           : null;
-      if ('igreja_id' in bodyObj) {
+      if ('igreja_id' in bodyObj && !isSwitchContextRoute) {
         bodyObj.igreja_id = selectedIgrejaId;
       }
     }

@@ -1,7 +1,8 @@
 import { Request } from 'express';
 import { RRule } from 'rrule';
-import { pool } from '../../../config/database';
+import { pool, withTransaction } from '../../../config/database';
 import { AppError } from '../../../shared/errors/AppError';
+import { recordAuditLog } from '../../../shared/middlewares/audit-log.interceptor';
 import { assertCanMutateScope } from '../../../shared/middlewares/role-guard.middleware';
 import * as calRepo from '../repositories/agenda-calendario.repository';
 import {
@@ -207,12 +208,19 @@ export async function updateAtividade(
   const ativ = await calRepo.findAtividadeById(id);
   if (!ativ) throw new AppError(404, 'Atividade não encontrada.', 'NOT_FOUND');
   assertCanMutateScope(ativ.escopo, req);
-  if (ativ.escopo === 'LOCAL' && !req.activeRoles?.includes('ADMIN_GLOBAL') && ativ.igreja_id !== req.tenantIgrejaId) {
+
+  const isGlobal = Boolean(req.activeRoles?.includes('ADMIN_GLOBAL'));
+  if (
+    ativ.escopo === 'LOCAL' &&
+    (!isGlobal || Boolean(req.tenantIgrejaId)) &&
+    ativ.igreja_id !== req.tenantIgrejaId
+  ) {
     throw new AppError(403, 'Acesso negado a atividade de outra igreja.', 'FORBIDDEN_TENANT');
   }
 
-  if (input.rrule !== undefined) {
-    const normalizedRrule = input.rrule?.trim() || null;
+  const normalizedInput: UpdateAtividadeInput = { ...input };
+  if (normalizedInput.rrule !== undefined) {
+    const normalizedRrule = normalizedInput.rrule?.trim() || null;
     if (normalizedRrule) {
       try {
         RRule.parseString(normalizedRrule);
@@ -220,21 +228,90 @@ export async function updateAtividade(
         throw new AppError(400, 'Regra RRULE inválida.', 'INVALID_RRULE');
       }
     }
-    input.rrule = normalizedRrule;
+    normalizedInput.rrule = normalizedRrule;
   }
 
-  if (input.excecao_data_original) {
+  if (normalizedInput.excecao_data_original) {
+    const cancelar = Boolean(normalizedInput.cancelar_ocorrencia);
+    if (
+      !cancelar &&
+      (!normalizedInput.inicio_em ||
+        !normalizedInput.fim_em ||
+        new Date(normalizedInput.fim_em) < new Date(normalizedInput.inicio_em))
+    ) {
+      throw new AppError(
+        400,
+        'Para reagendar uma ocorrência, informe inicio_em e fim_em válidos (fim_em >= inicio_em).',
+        'VALIDATION_ERROR'
+      );
+    }
+
     return calRepo.upsertExcecaoAtividade({
       atividadeId: id,
-      dataOriginal: input.excecao_data_original,
-      cancelada: Boolean(input.cancelar_ocorrencia),
-      novoInicioEm: input.inicio_em ?? null,
-      novoFimEm: input.fim_em ?? null,
-      novoLocal: input.local ?? null,
+      dataOriginal: normalizedInput.excecao_data_original,
+      cancelada: cancelar,
+      novoInicioEm: normalizedInput.inicio_em ?? null,
+      novoFimEm: normalizedInput.fim_em ?? null,
+      novoLocal: normalizedInput.local ?? null,
     });
   }
 
-  return ativ;
+  const effectiveInicio = new Date(normalizedInput.inicio_em ?? ativ.inicio_em);
+  const effectiveFim = new Date(normalizedInput.fim_em ?? ativ.fim_em);
+  if (effectiveFim < effectiveInicio) {
+    throw new AppError(400, 'fim_em deve ser maior ou igual a inicio_em.', 'VALIDATION_ERROR');
+  }
+
+  if (normalizedInput.categoria_id) {
+    const cat = await calRepo.findCategoriaById(normalizedInput.categoria_id);
+    if (!cat) throw new AppError(404, 'Categoria não encontrada.', 'NOT_FOUND');
+    if (ativ.escopo === 'PRESBITERIO' && cat.escopo !== 'PRESBITERIO') {
+      throw new AppError(
+        403,
+        'Atividade global não pode usar categoria local.',
+        'FORBIDDEN_TENANT'
+      );
+    }
+    if (ativ.escopo === 'LOCAL' && cat.escopo === 'LOCAL' && cat.igreja_id !== ativ.igreja_id) {
+      throw new AppError(403, 'Acesso negado a categoria de outra igreja.', 'FORBIDDEN_TENANT');
+    }
+  }
+
+  if (normalizedInput.celula_id) {
+    const celRes = await pool.query<{ id: string; igreja_id: string }>(
+      `SELECT id, igreja_id FROM celulas WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
+      [normalizedInput.celula_id]
+    );
+    const celula = celRes.rows[0];
+    if (!celula) throw new AppError(404, 'Grupo não encontrado.', 'NOT_FOUND');
+    if (ativ.escopo !== 'LOCAL' || celula.igreja_id !== ativ.igreja_id) {
+      throw new AppError(403, 'Grupo não pertence à igreja da atividade.', 'FORBIDDEN_TENANT');
+    }
+  }
+
+  return withTransaction(async (client) => {
+    const updated = await calRepo.updateAtividade(client, id, normalizedInput);
+    if (!updated) {
+      throw new AppError(404, 'Atividade não encontrada.', 'NOT_FOUND');
+    }
+
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: ativ.presbiterio_id ?? req.presbiterioId ?? null,
+        igreja_id: ativ.igreja_id ?? null,
+        entidade: 'agenda_atividades',
+        entidade_id: id,
+        acao: 'UPDATE',
+        dados_anteriores: ativ,
+        dados_novos: updated,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+
+    return updated;
+  });
 }
 
 export async function deleteAtividade(req: Request, id: string) {

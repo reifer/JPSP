@@ -7,7 +7,50 @@ import { ImageCropModal } from '../../components/ui/ImageCropModal';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiFetch, uploadImagem } from '../../lib/api-client';
 import { IgrejaResumo } from '../../types/auth';
-import { createPessoa, getPessoa, listCategorias, updatePessoa } from './pessoasApi';
+import {
+  createPessoa,
+  getPessoa,
+  listCamposAdicionais,
+  listCargos,
+  listCategorias,
+  updatePessoa,
+} from './pessoasApi';
+
+interface CampoAdicionalDraft {
+  valor_texto?: string;
+  valor_data?: string;
+  valor_json?: string[];
+  arquivo_url?: string;
+}
+
+const INITIAL_FORM_STATE = {
+  foto_url: '',
+  nome_completo: '',
+  nome_social: '',
+  cpf: '',
+  documento_2: '',
+  email: '',
+  telefone: '',
+  data_nascimento: '',
+  genero: 'NAO_INFORMADO',
+  estado_civil: 'SOLTEIRO',
+  nome_conjuge: '',
+  conjuge_convertido: '' as '' | 'true' | 'false',
+  conjuge_pessoa_id: '',
+  data_conversao: '',
+  batizado: '' as '' | 'true' | 'false',
+  data_batismo: '',
+  local_batismo: '',
+  endereco_cep: '',
+  endereco_logradouro: '',
+  endereco_numero: '',
+  endereco_bairro: '',
+  endereco_cidade: 'São Paulo',
+  endereco_estado: 'São Paulo',
+  anotacoes_publicas: '',
+  anotacoes_privadas: '',
+  lgpd_consent: true,
+};
 
 export function PessoaFormPage() {
   const { id } = useParams();
@@ -43,50 +86,30 @@ export function PessoaFormPage() {
   const [celulaSelection, setCelulaSelection] = useState<string>('');
   const [celulasLideradasIds, setCelulasLideradasIds] = useState<string[]>([]);
   const [selectedCategoriaIds, setSelectedCategoriaIds] = useState<string[]>([]);
+  const [selectedCargoIds, setSelectedCargoIds] = useState<string[]>([]);
+  const [camposValores, setCamposValores] = useState<Record<string, CampoAdicionalDraft>>({});
 
-  const [form, setForm] = useState({
-    foto_url: '',
-    nome_completo: '',
-    nome_social: '',
-    cpf: '',
-    documento_2: '',
-    email: '',
-    telefone: '',
-    data_nascimento: '',
-    genero: 'NAO_INFORMADO',
-    estado_civil: 'SOLTEIRO',
-    nome_conjuge: '',
-    conjuge_convertido: '' as '' | 'true' | 'false',
-    conjuge_pessoa_id: '',
-    data_conversao: '',
-    batizado: '' as '' | 'true' | 'false',
-    data_batismo: '',
-    local_batismo: '',
-    endereco_cep: '',
-    endereco_logradouro: '',
-    endereco_numero: '',
-    endereco_bairro: '',
-    endereco_cidade: 'São Paulo',
-    endereco_estado: 'São Paulo',
-    anotacoes_publicas: '',
-    anotacoes_privadas: '',
-    lgpd_consent: true,
-  });
+  const [form, setForm] = useState(INITIAL_FORM_STATE);
   const [notesTab, setNotesTab] = useState<'public' | 'private'>('public');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [photoStatusMsg, setPhotoStatusMsg] = useState<string | null>(null);
   const [cropFile, setCropFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isHydrated, setIsHydrated] = useState(!isEdit);
+  const prevRouteIdRef = useRef<string | undefined>(id);
   const initializedIdRef = useRef<string | null>(null);
   const initialSnapshotRef = useRef<{
     categoria_ids: string[];
+    cargo_ids: string[];
     celulas_lideradas_ids: string[];
     perfilAcesso: string;
+    camposSerialized: string;
   }>({
     categoria_ids: [],
+    cargo_ids: [],
     celulas_lideradas_ids: [],
     perfilAcesso: 'MEMBRO',
+    camposSerialized: '[]',
   });
   const errorRef = useRef<HTMLParagraphElement | null>(null);
 
@@ -95,6 +118,57 @@ export function PessoaFormPage() {
     const setB = new Set(b);
     return a.every((item) => setB.has(item));
   }
+
+  function buildCamposAdicionaisPayload(
+    valores: Record<string, CampoAdicionalDraft>,
+    definicoes: Array<{ id: string; tipo_campo: string }>
+  ) {
+    const tipoById = new Map(definicoes.map((d) => [d.id, d.tipo_campo]));
+    return Object.entries(valores)
+      .map(([campo_id, draft]) => {
+        const tipo = tipoById.get(campo_id);
+        if (tipo === 'DATE') {
+          const v = draft.valor_data?.trim();
+          return v ? { campo_id, valor_data: v } : null;
+        }
+        if (tipo === 'MULTI_SELECT') {
+          const arr = (draft.valor_json ?? []).filter(Boolean);
+          return arr.length > 0 ? { campo_id, valor_json: arr } : null;
+        }
+        if (tipo === 'FILE') {
+          const url = draft.arquivo_url?.trim();
+          return url ? { campo_id, arquivo_url: url } : null;
+        }
+        const txt = draft.valor_texto?.trim();
+        return txt ? { campo_id, valor_texto: txt } : null;
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null)
+      .sort((a, b) => a.campo_id.localeCompare(b.campo_id));
+  }
+
+  useEffect(() => {
+    if (prevRouteIdRef.current !== id) {
+      prevRouteIdRef.current = id;
+      initializedIdRef.current = null;
+      setIsHydrated(!id);
+      setForm(INITIAL_FORM_STATE);
+      setSelectedCategoriaIds([]);
+      setSelectedCargoIds([]);
+      setCelulasLideradasIds([]);
+      setCamposValores({});
+      setCriarAcesso(false);
+      setPerfilAcesso('MEMBRO');
+      setError(null);
+      setPhotoStatusMsg(null);
+      initialSnapshotRef.current = {
+        categoria_ids: [],
+        cargo_ids: [],
+        celulas_lideradas_ids: [],
+        perfilAcesso: 'MEMBRO',
+        camposSerialized: '[]',
+      };
+    }
+  }, [id]);
 
   useEffect(() => {
     if (error) {
@@ -119,7 +193,23 @@ export function PessoaFormPage() {
 
   const { data: categoriasData } = useQuery({
     queryKey: ['pessoas', 'categorias'],
-    queryFn: listCategorias,
+    queryFn: () =>
+      typeof listCategorias === 'function' ? listCategorias() : Promise.resolve({ data: [] }),
+  });
+
+  const { data: cargosData } = useQuery({
+    queryKey: ['pessoas', 'cargos'],
+    queryFn: () =>
+      typeof listCargos === 'function' ? listCargos() : Promise.resolve({ data: [] }),
+    enabled: canSeePrivate,
+  });
+
+  const { data: camposAdicionaisData } = useQuery({
+    queryKey: ['pessoas', 'campos-adicionais'],
+    queryFn: () =>
+      typeof listCamposAdicionais === 'function'
+        ? listCamposAdicionais()
+        : Promise.resolve({ data: [] }),
   });
   const targetIgrejaIdForCelulas = isEdit
     ? (pessoaData?.data?.igreja_id ?? '')
@@ -145,16 +235,48 @@ export function PessoaFormPage() {
     initializedIdRef.current = pessoaData.data.id;
     const p = pessoaData.data;
     const initialCategorias = p.categoria_ids ?? [];
+    const initialCargos = p.cargo_ids ?? [];
     const initialCelulas = p.celulas_lideradas_ids ?? [];
     const initialPerfil = p.perfilAcesso ?? p.perfil_acesso ?? 'MEMBRO';
+    const initialCamposMap: Record<string, CampoAdicionalDraft> = {};
+    for (const c of p.campos_adicionais ?? []) {
+      initialCamposMap[c.campo_id] = {
+        valor_texto: c.valor_texto ?? '',
+        valor_data: c.valor_data ? String(c.valor_data).slice(0, 10) : '',
+        valor_json: Array.isArray(c.valor_json) ? c.valor_json.map(String) : [],
+        arquivo_url: c.arquivo_url ?? '',
+      };
+    }
+    const initialCamposPayload = (p.campos_adicionais ?? [])
+      .map((c) => {
+        if (c.tipo_campo === 'DATE' && c.valor_data) {
+          return { campo_id: c.campo_id, valor_data: String(c.valor_data).slice(0, 10) };
+        }
+        if (c.tipo_campo === 'MULTI_SELECT' && Array.isArray(c.valor_json) && c.valor_json.length > 0) {
+          return { campo_id: c.campo_id, valor_json: c.valor_json.map(String) };
+        }
+        if (c.tipo_campo === 'FILE' && c.arquivo_url) {
+          return { campo_id: c.campo_id, arquivo_url: c.arquivo_url };
+        }
+        if (c.valor_texto) {
+          return { campo_id: c.campo_id, valor_texto: c.valor_texto };
+        }
+        return null;
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null)
+      .sort((a, b) => a.campo_id.localeCompare(b.campo_id));
     initialSnapshotRef.current = {
       categoria_ids: initialCategorias,
+      cargo_ids: initialCargos,
       celulas_lideradas_ids: initialCelulas,
       perfilAcesso: initialPerfil,
+      camposSerialized: JSON.stringify(initialCamposPayload),
     };
     setCriarAcesso(false);
     setSelectedCategoriaIds(initialCategorias);
+    setSelectedCargoIds(initialCargos);
     setCelulasLideradasIds(initialCelulas);
+    setCamposValores(initialCamposMap);
     setPerfilAcesso(initialPerfil);
       setForm({
         foto_url: p.foto_url ?? '',
@@ -220,8 +342,14 @@ export function PessoaFormPage() {
       const isBatizado = form.batizado === 'true';
       const initial = initialSnapshotRef.current;
       const categoriasChanged = !sameIdSet(selectedCategoriaIds, initial.categoria_ids);
+      const cargosChanged = !sameIdSet(selectedCargoIds, initial.cargo_ids);
       const celulasChanged = !sameIdSet(celulasLideradasIds, initial.celulas_lideradas_ids);
       const perfilChanged = perfilAcesso !== initial.perfilAcesso;
+      const camposPayload = buildCamposAdicionaisPayload(
+        camposValores,
+        camposAdicionaisData?.data ?? []
+      );
+      const camposChanged = JSON.stringify(camposPayload) !== initial.camposSerialized;
 
       const payload: Record<string, unknown> = {
         ...form,
@@ -240,10 +368,18 @@ export function PessoaFormPage() {
         data_batismo: isBatizado ? (form.data_batismo || null) : null,
         local_batismo: isBatizado ? (form.local_batismo || null) : null,
         ...(!isEdit
-          ? { categoria_ids: selectedCategoriaIds }
-          : canSeePrivate && categoriasChanged
-          ? { categoria_ids: selectedCategoriaIds }
-          : {}),
+          ? {
+              categoria_ids: selectedCategoriaIds,
+              ...(canSeePrivate && selectedCargoIds.length > 0
+                ? { cargo_ids: selectedCargoIds }
+                : {}),
+              ...(camposPayload.length > 0 ? { campos_adicionais: camposPayload } : {}),
+            }
+          : {
+              ...(canSeePrivate && categoriasChanged ? { categoria_ids: selectedCategoriaIds } : {}),
+              ...(canSeePrivate && cargosChanged ? { cargo_ids: selectedCargoIds } : {}),
+              ...(camposChanged ? { campos_adicionais: camposPayload } : {}),
+            }),
       };
       if (isEdit && !canSeePrivate) {
         delete payload.anotacoes_privadas;
@@ -280,7 +416,7 @@ export function PessoaFormPage() {
       if (isEdit && id === usuario?.pessoa_id) {
         void refreshSession();
       }
-      navigate('/pessoas');
+      navigate(contextoAtivo?.papel_codigo === 'MEMBRO' ? '/' : '/pessoas');
     },
     onError: (err: Error) => setError(err.message),
   });
@@ -698,8 +834,11 @@ export function PessoaFormPage() {
           </>
         )}
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">CEP (ViaCEP)</label>
+          <label htmlFor="pessoa-endereco-cep" className="block text-sm font-medium text-slate-700 mb-1">
+            CEP (ViaCEP)
+          </label>
           <input
+            id="pessoa-endereco-cep"
             value={form.endereco_cep}
             onChange={(e) => setForm({ ...form, endereco_cep: e.target.value })}
             onBlur={() => void handleCepBlur()}
@@ -708,14 +847,223 @@ export function PessoaFormPage() {
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Bairro</label>
+          <label htmlFor="pessoa-endereco-logradouro" className="block text-sm font-medium text-slate-700 mb-1">
+            Logradouro / Rua
+          </label>
           <input
+            id="pessoa-endereco-logradouro"
+            value={form.endereco_logradouro}
+            onChange={(e) => setForm({ ...form, endereco_logradouro: e.target.value })}
+            placeholder="Rua, Avenida..."
+            className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+          />
+        </div>
+        <div>
+          <label htmlFor="pessoa-endereco-numero" className="block text-sm font-medium text-slate-700 mb-1">
+            Número
+          </label>
+          <input
+            id="pessoa-endereco-numero"
+            value={form.endereco_numero}
+            onChange={(e) => setForm({ ...form, endereco_numero: e.target.value })}
+            placeholder="Ex.: 123"
+            className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+          />
+        </div>
+        <div>
+          <label htmlFor="pessoa-endereco-bairro" className="block text-sm font-medium text-slate-700 mb-1">
+            Bairro
+          </label>
+          <input
+            id="pessoa-endereco-bairro"
             value={form.endereco_bairro}
             onChange={(e) => setForm({ ...form, endereco_bairro: e.target.value })}
             className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
           />
         </div>
+        <div>
+          <label htmlFor="pessoa-endereco-cidade" className="block text-sm font-medium text-slate-700 mb-1">
+            Cidade
+          </label>
+          <input
+            id="pessoa-endereco-cidade"
+            value={form.endereco_cidade}
+            onChange={(e) => setForm({ ...form, endereco_cidade: e.target.value })}
+            className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+          />
+        </div>
+        <div>
+          <label htmlFor="pessoa-endereco-uf" className="block text-sm font-medium text-slate-700 mb-1">
+            UF / Estado
+          </label>
+          <input
+            id="pessoa-endereco-uf"
+            value={form.endereco_estado}
+            onChange={(e) => setForm({ ...form, endereco_estado: e.target.value })}
+            placeholder="SP"
+            className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+          />
+        </div>
       </div>
+
+      {canSeePrivate && (cargosData?.data ?? []).length > 0 && (
+        <div className="rounded-2xl bg-white p-5 border border-slate-200 space-y-2.5">
+          <h3 className="text-sm font-semibold text-slate-900">
+            Cargos Ministeriais (Múltipla Seleção)
+          </h3>
+          <div className="flex flex-wrap gap-2">
+            {(cargosData?.data ?? []).map((cargo) => {
+              const checked = selectedCargoIds.includes(cargo.id);
+              return (
+                <label
+                  key={cargo.id}
+                  className={`min-h-[44px] inline-flex items-center gap-2 rounded-xl border px-3 text-sm cursor-pointer ${
+                    checked
+                      ? 'border-primary bg-primary/10 text-primary font-medium'
+                      : 'border-slate-200 bg-white text-slate-700'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() =>
+                      setSelectedCargoIds((prev) =>
+                        prev.includes(cargo.id)
+                          ? prev.filter((cid) => cid !== cargo.id)
+                          : [...prev, cargo.id]
+                      )
+                    }
+                    className="h-4 w-4"
+                  />
+                  <span>{cargo.nome}</span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {(camposAdicionaisData?.data ?? []).length > 0 && (
+        <div className="rounded-2xl bg-white p-5 border border-slate-200 space-y-3">
+          <h3 className="text-sm font-semibold text-slate-900">Campos Adicionais</h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {(camposAdicionaisData?.data ?? []).map((campo) => {
+              const draft = camposValores[campo.id] ?? {};
+              const inputId = `campo-adicional-${campo.id}`;
+              return (
+                <div key={campo.id}>
+                  <label htmlFor={inputId} className="block text-sm font-medium text-slate-700 mb-1">
+                    {campo.rotulo}
+                  </label>
+                  {campo.tipo_campo === 'LONG_TEXT' ? (
+                    <textarea
+                      id={inputId}
+                      rows={3}
+                      value={draft.valor_texto ?? ''}
+                      onChange={(e) =>
+                        setCamposValores((prev) => ({
+                          ...prev,
+                          [campo.id]: { ...prev[campo.id], valor_texto: e.target.value },
+                        }))
+                      }
+                      className="w-full rounded-xl border border-slate-300 p-3 text-sm"
+                    />
+                  ) : campo.tipo_campo === 'DATE' ? (
+                    <input
+                      id={inputId}
+                      type="date"
+                      value={draft.valor_data ?? ''}
+                      onChange={(e) =>
+                        setCamposValores((prev) => ({
+                          ...prev,
+                          [campo.id]: { ...prev[campo.id], valor_data: e.target.value },
+                        }))
+                      }
+                      className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+                    />
+                  ) : campo.tipo_campo === 'SINGLE_CHOICE' && (campo.opcoes_json ?? []).length > 0 ? (
+                    <select
+                      id={inputId}
+                      value={draft.valor_texto ?? ''}
+                      onChange={(e) =>
+                        setCamposValores((prev) => ({
+                          ...prev,
+                          [campo.id]: { ...prev[campo.id], valor_texto: e.target.value },
+                        }))
+                      }
+                      className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-sm"
+                    >
+                      <option value="">Selecione...</option>
+                      {(campo.opcoes_json ?? []).map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  ) : campo.tipo_campo === 'MULTI_SELECT' && (campo.opcoes_json ?? []).length > 0 ? (
+                    <div id={inputId} className="flex flex-wrap gap-2">
+                      {(campo.opcoes_json ?? []).map((opt) => {
+                        const selected = (draft.valor_json ?? []).includes(opt);
+                        return (
+                          <label
+                            key={opt}
+                            className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm cursor-pointer"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={selected}
+                              onChange={() =>
+                                setCamposValores((prev) => {
+                                  const curr = prev[campo.id]?.valor_json ?? [];
+                                  const next = selected
+                                    ? curr.filter((x) => x !== opt)
+                                    : [...curr, opt];
+                                  return {
+                                    ...prev,
+                                    [campo.id]: { ...prev[campo.id], valor_json: next },
+                                  };
+                                })
+                              }
+                            />
+                            <span>{opt}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  ) : campo.tipo_campo === 'FILE' ? (
+                    <input
+                      id={inputId}
+                      type="url"
+                      value={draft.arquivo_url ?? ''}
+                      onChange={(e) =>
+                        setCamposValores((prev) => ({
+                          ...prev,
+                          [campo.id]: { ...prev[campo.id], arquivo_url: e.target.value },
+                        }))
+                      }
+                      placeholder="https://..."
+                      className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+                    />
+                  ) : (
+                    <input
+                      id={inputId}
+                      type="text"
+                      value={draft.valor_texto ?? ''}
+                      onChange={(e) =>
+                        setCamposValores((prev) => ({
+                          ...prev,
+                          [campo.id]: { ...prev[campo.id], valor_texto: e.target.value },
+                        }))
+                      }
+                      className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {(categoriasData?.data ?? []).length > 0 && (
         <div className="rounded-2xl bg-white p-5 border border-slate-200 space-y-2.5">
@@ -954,7 +1302,7 @@ export function PessoaFormPage() {
         )}
         <button
           type="button"
-          onClick={() => navigate('/pessoas')}
+          onClick={() => navigate(contextoAtivo?.papel_codigo === 'MEMBRO' ? '/' : '/pessoas')}
           className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-slate-300 px-4 text-sm font-medium text-slate-700"
         >
           <ArrowLeft className="h-4 w-4" /> Voltar

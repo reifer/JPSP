@@ -1,8 +1,10 @@
+import { PoolClient } from 'pg';
 import { pool } from '../../../config/database';
 import {
   CreateAgendaCategoriaInput,
   CreateAtividadeInput,
   UpdateAgendaCategoriaInput,
+  UpdateAtividadeInput,
 } from '../schemas/agenda.schemas';
 
 export async function listCategorias(tenantIgrejaId: string | null) {
@@ -132,6 +134,55 @@ export async function createAtividade(params: {
     ]
   );
   return res.rows[0]!;
+}
+
+export async function updateAtividade(
+  client: PoolClient,
+  id: string,
+  input: UpdateAtividadeInput
+) {
+  const fields: string[] = [];
+  const values: unknown[] = [];
+  let idx = 1;
+
+  const cols: Array<[keyof UpdateAtividadeInput, string, string?]> = [
+    ['titulo', 'titulo'],
+    ['categoria_id', 'categoria_id', 'uuid'],
+    ['celula_id', 'celula_id', 'uuid'],
+    ['inicio_em', 'inicio_em', 'timestamptz'],
+    ['fim_em', 'fim_em', 'timestamptz'],
+    ['dia_inteiro', 'dia_inteiro', 'boolean'],
+    ['rrule', 'rrule'],
+    ['local', 'local'],
+    ['descricao', 'descricao'],
+  ];
+
+  for (const [key, col, cast] of cols) {
+    if (input[key] !== undefined) {
+      fields.push(`${col} = $${idx++}${cast ? `::${cast}` : ''}`);
+      values.push(input[key]);
+    }
+  }
+
+  if (fields.length === 0) {
+    const existing = await client.query(
+      `SELECT * FROM agenda_atividades WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
+      [id]
+    );
+    return existing.rows[0] ?? null;
+  }
+
+  fields.push(`updated_at = NOW()`);
+  values.push(id);
+
+  const res = await client.query(
+    `UPDATE agenda_atividades
+     SET ${fields.join(', ')}
+     WHERE id = $${idx} AND deleted_at IS NULL
+     RETURNING *`,
+    values
+  );
+  return res.rows[0] ?? null;
 }
 
 export async function upsertExcecaoAtividade(params: {

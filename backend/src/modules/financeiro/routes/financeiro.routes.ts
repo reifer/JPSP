@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { authMiddleware } from '../../../shared/middlewares/auth.middleware';
-import { roleOrDesignacaoGuard } from '../../../shared/middlewares/role-guard.middleware';
+import { roleGuard, roleOrDesignacaoGuard } from '../../../shared/middlewares/role-guard.middleware';
 import { tenantGuard } from '../../../shared/middlewares/tenant-guard.middleware';
 import { validateDto } from '../../../shared/middlewares/validate-dto.middleware';
 import * as ctrl from '../controllers/financeiro.controller';
@@ -31,7 +31,24 @@ const FINANCEIRO_GUARD = roleOrDesignacaoGuard({
   designacoes: ['FINANCEIRO'],
 });
 
-financeiroRouter.use(authMiddleware, tenantGuard, FINANCEIRO_GUARD);
+const MEUS_COMPROVANTES_GUARD = roleGuard(
+  'ADMIN_GLOBAL',
+  'ADMIN_LOCAL',
+  'LIDER_CELULA',
+  'MEMBRO'
+);
+
+financeiroRouter.use(authMiddleware, tenantGuard);
+
+// Rota individual do titular autenticada antes do bloqueio geral da tesouraria (FINANCEIRO_GUARD)
+financeiroRouter.get(
+  '/transacoes/meus-comprovantes',
+  MEUS_COMPROVANTES_GUARD,
+  ctrl.meusComprovantes
+);
+
+// Demais rotas financeiras exigem estritamente ADMIN_LOCAL ou designação FINANCEIRO
+financeiroRouter.use(FINANCEIRO_GUARD);
 
 const READ_ROLES = FINANCEIRO_GUARD;
 const WRITE_ROLES = FINANCEIRO_GUARD;
@@ -41,7 +58,6 @@ financeiroRouter.get('/visao-geral', READ_ROLES, ctrl.visaoGeral);
 financeiroRouter.get('/consolidado-presbiterio', FINANCEIRO_GUARD, ctrl.consolidadoPresbiterio);
 
 // Transações (rotas estáticas antes de /:id)
-financeiroRouter.get('/transacoes/meus-comprovantes', FINANCEIRO_GUARD, ctrl.meusComprovantes);
 financeiroRouter.get('/transacoes', READ_ROLES, ctrl.listTransacoes);
 financeiroRouter.post('/transacoes', WRITE_ROLES, validateDto({ body: CreateTransacaoSchema }), ctrl.createTransacao);
 financeiroRouter.post(

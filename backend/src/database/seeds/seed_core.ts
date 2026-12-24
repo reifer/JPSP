@@ -3,7 +3,6 @@ import bcrypt from 'bcrypt';
 import { PoolClient } from 'pg';
 import { pool, withTransaction } from '../../config/database';
 import { env } from '../../config/env';
-import { resendEmailService } from '../../modules/auth/resend-email.service';
 
 function generateSecureTempPassword(length = 16): string {
   const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -87,7 +86,9 @@ async function ensurePresbiterio(client: PoolClient): Promise<string> {
   return inserted.rows[0]!.id;
 }
 
-async function seedCore(): Promise<void> {
+export async function seedCore(): Promise<void> {
+  let provisionedAdminForFirstAccessEmail: string | null = null;
+
   await withTransaction(async (client) => {
     const presbiterioId = await ensurePresbiterio(client);
 
@@ -112,6 +113,17 @@ async function seedCore(): Promise<void> {
 
     if (existingUser.rows[0]) {
       usuarioId = existingUser.rows[0].id;
+      if (env.NODE_ENV === 'test') {
+        await client.query(
+          `UPDATE usuarios
+           SET primeiro_acesso_concluido = TRUE,
+               primeiro_acesso_concluido_em = COALESCE(primeiro_acesso_concluido_em, ultimo_acesso, updated_at, created_at, NOW())
+           WHERE id = $1
+             AND precisa_trocar_senha = FALSE
+             AND primeiro_acesso_concluido = FALSE`,
+          [usuarioId]
+        );
+      }
     } else {
       const legacyUser =
         adminEmail === 'gaaj.iprsm@gmail.com'
@@ -146,32 +158,43 @@ async function seedCore(): Promise<void> {
         if (env.NODE_ENV === 'test') {
           const senhaHash = await bcrypt.hash('TestSeed@2026!', 10);
           const userRes = await client.query<{ id: string }>(
-            `INSERT INTO usuarios (pessoa_id, email_login, senha_hash, ativo, precisa_trocar_senha)
-             VALUES ($1, $2, $3, TRUE, FALSE)
+            `INSERT INTO usuarios (
+               pessoa_id,
+               email_login,
+               senha_hash,
+               ativo,
+               precisa_trocar_senha,
+               primeiro_acesso_concluido,
+               primeiro_acesso_concluido_em,
+               primeiro_acesso_solicitado_em,
+               senha_redefinida_em
+             )
+             VALUES ($1, $2, $3, TRUE, FALSE, TRUE, NOW(), NULL, NULL)
              RETURNING id`,
             [pessoaId, adminEmail, senhaHash]
           );
           usuarioId = userRes.rows[0]!.id;
         } else {
-          const tempPassword = generateSecureTempPassword(16);
+          const tempPassword = generateSecureTempPassword(24);
           const senhaHash = await bcrypt.hash(tempPassword, 10);
           const userRes = await client.query<{ id: string }>(
-            `INSERT INTO usuarios (pessoa_id, email_login, senha_hash, ativo, precisa_trocar_senha, senha_redefinida_em)
-             VALUES ($1, $2, $3, TRUE, TRUE, NOW())
+            `INSERT INTO usuarios (
+               pessoa_id,
+               email_login,
+               senha_hash,
+               ativo,
+               precisa_trocar_senha,
+               primeiro_acesso_concluido,
+               primeiro_acesso_concluido_em,
+               primeiro_acesso_solicitado_em,
+               senha_redefinida_em
+             )
+             VALUES ($1, $2, $3, TRUE, TRUE, FALSE, NULL, NULL, NULL)
              RETURNING id`,
             [pessoaId, adminEmail, senhaHash]
           );
           usuarioId = userRes.rows[0]!.id;
-
-          const sendResult = await resendEmailService.sendTemporaryPasswordEmail({
-            to: adminEmail,
-            nomeCompleto: nomeAdmin,
-            senhaProvisoria: tempPassword,
-          });
-          console.info('[seed_core] E-mail com senha temporária enviado via Resend:', {
-            email: adminEmail,
-            messageId: sendResult.id ?? null,
-          });
+          provisionedAdminForFirstAccessEmail = adminEmail;
         }
       }
     }
@@ -325,16 +348,25 @@ async function seedCore(): Promise<void> {
       );
     }
   });
+
+  if (provisionedAdminForFirstAccessEmail) {
+    console.info(
+      '[seed_core] Usuário ADMIN_GLOBAL provisionado (elegível para /primeiro-acesso, sem disparo HTTP na transação):',
+      { email: provisionedAdminForFirstAccessEmail }
+    );
+  }
 }
 
-seedCore()
-  .then(() => {
-    console.log('[seed_core] Seed executado com sucesso.');
-  })
-  .catch((error) => {
-    console.error('[seed_core] Erro ao executar seed:', error);
-    process.exitCode = 1;
-  })
-  .finally(async () => {
-    await pool.end();
-  });
+if (require.main === module) {
+  seedCore()
+    .then(() => {
+      console.log('[seed_core] Seed executado com sucesso.');
+    })
+    .catch((error) => {
+      console.error('[seed_core] Erro ao executar seed:', error);
+      process.exitCode = 1;
+    })
+    .finally(async () => {
+      await pool.end();
+    });
+}

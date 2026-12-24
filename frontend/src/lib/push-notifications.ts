@@ -114,22 +114,42 @@ export async function subscribePushNotifications(): Promise<boolean> {
   return true;
 }
 
-export async function unsubscribePushNotifications(): Promise<boolean> {
-  try {
-    localStorage.setItem(PUSH_OPT_OUT_KEY, 'true');
-  } catch {
-    // ignore storage errors
+export async function unsubscribePushNotifications(options?: {
+  persistOptOut?: boolean;
+  notifyBackend?: boolean;
+}): Promise<boolean> {
+  const persistOptOut = options?.persistOptOut ?? true;
+  const notifyBackend = options?.notifyBackend ?? true;
+
+  if (persistOptOut) {
+    try {
+      localStorage.setItem(PUSH_OPT_OUT_KEY, 'true');
+    } catch {
+      // ignore storage errors
+    }
+  } else {
+    try {
+      sessionStorage.removeItem(PUSH_AUTO_PROMPTED_KEY);
+    } catch {
+      // ignore storage errors
+    }
   }
 
   const subscription = await getCurrentPushSubscription();
   if (subscription) {
-    try {
-      await apiFetch('/notificacoes/push/unsubscribe', {
-        method: 'POST',
-        body: JSON.stringify({ endpoint: subscription.endpoint }),
-      });
-    } catch {
-      // ignore backend error so local unsubscribe still completes
+    if (notifyBackend) {
+      try {
+        await apiFetch(
+          '/notificacoes/push/unsubscribe',
+          {
+            method: 'POST',
+            body: JSON.stringify({ endpoint: subscription.endpoint }),
+          },
+          false
+        );
+      } catch {
+        // ignore backend error so local unsubscribe still completes
+      }
     }
     await subscription.unsubscribe();
   }

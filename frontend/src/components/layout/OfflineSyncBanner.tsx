@@ -1,28 +1,39 @@
 import { useEffect, useState } from 'react';
 import { RefreshCw, WifiOff } from 'lucide-react';
 import {
-  listChamadasPendentes,
-  setupOfflineCelulaAutoSync,
-  syncChamadasPendentes,
-} from '../../lib/offline-celula-db';
+  getOfflineQueueCounts,
+  OFFLINE_QUEUE_CHANGED_EVENT,
+  setupOfflineAutoSync,
+  syncAllOfflineQueues,
+} from '../../lib/offline-db';
+
+function formatPendingSummary(chamadas: number, checkins: number): string {
+  if (chamadas > 0 && checkins > 0) {
+    return `${chamadas} chamada(s) e ${checkins} check-in(s)`;
+  }
+  if (chamadas > 0) {
+    return `${chamadas} chamada(s)`;
+  }
+  return `${checkins} check-in(s)`;
+}
 
 export function OfflineSyncBanner() {
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
-  const [pendingCount, setPendingCount] = useState(0);
+  const [counts, setCounts] = useState({ chamadas: 0, checkins: 0, total: 0 });
   const [syncing, setSyncing] = useState(false);
 
   const refreshCount = async () => {
     try {
-      const list = await listChamadasPendentes();
-      setPendingCount(list.length);
+      const next = await getOfflineQueueCounts();
+      setCounts(next);
     } catch {
-      setPendingCount(0);
+      setCounts({ chamadas: 0, checkins: 0, total: 0 });
     }
   };
 
   useEffect(() => {
     void refreshCount();
-    const cleanupAuto = setupOfflineCelulaAutoSync();
+    const cleanupAuto = setupOfflineAutoSync();
     const onOnline = () => {
       setIsOnline(true);
       void refreshCount();
@@ -32,16 +43,18 @@ export function OfflineSyncBanner() {
 
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
-    window.addEventListener('jpsp:offline-queue-changed', onQueueChanged);
+    window.addEventListener(OFFLINE_QUEUE_CHANGED_EVENT, onQueueChanged);
     return () => {
       cleanupAuto();
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
-      window.removeEventListener('jpsp:offline-queue-changed', onQueueChanged);
+      window.removeEventListener(OFFLINE_QUEUE_CHANGED_EVENT, onQueueChanged);
     };
   }, []);
 
-  if (isOnline && pendingCount === 0) return null;
+  if (isOnline && counts.total === 0) return null;
+
+  const summary = formatPendingSummary(counts.chamadas, counts.checkins);
 
   return (
     <div
@@ -51,18 +64,21 @@ export function OfflineSyncBanner() {
       {!isOnline && <WifiOff className="h-4 w-4 shrink-0" />}
       <span>
         {!isOnline
-          ? `Modo offline ativo${pendingCount > 0 ? ` — ${pendingCount} chamada(s) aguardando conexão` : ' — chamadas e check-ins serão sincronizados ao reconectar.'}`
-          : `${pendingCount} chamada(s) pendente(s) de sincronização.`}
+          ? `Modo offline ativo${counts.total > 0 ? ` — ${summary} aguardando conexão` : ' — chamadas e check-ins serão sincronizados ao reconectar.'}`
+          : `${summary} pendente(s) de sincronização.`}
       </span>
-      {isOnline && pendingCount > 0 && (
+      {isOnline && counts.total > 0 && (
         <button
           type="button"
           disabled={syncing}
           onClick={async () => {
             setSyncing(true);
-            await syncChamadasPendentes();
-            await refreshCount();
-            setSyncing(false);
+            try {
+              await syncAllOfflineQueues();
+              await refreshCount();
+            } finally {
+              setSyncing(false);
+            }
           }}
           className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-slate-950 px-3 text-xs font-semibold text-white"
         >

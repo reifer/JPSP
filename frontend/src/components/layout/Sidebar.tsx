@@ -6,6 +6,7 @@ import {
   DollarSign,
   Home,
   Network,
+  Receipt,
   ShieldCheck,
   Users,
 } from 'lucide-react';
@@ -23,6 +24,7 @@ export function Sidebar() {
     { to: '/celulas', label: 'Grupos', icon: Network, visible: true },
     { to: '/agenda', label: 'Agenda', icon: Calendar, visible: true },
     { to: '/ensino', label: 'Ensino', icon: BookOpen, visible: true },
+    { to: '/meus-comprovantes', label: 'Meus Comprovantes', icon: Receipt, visible: true },
     { to: '/financeiro', label: 'Financeiro', icon: DollarSign, visible: hasFinanceiro },
     { to: '/designacoes', label: 'Designações', icon: ShieldCheck, visible: papel === 'ADMIN_LOCAL' },
     { to: '/igrejas', label: 'Igrejas', icon: Building2, visible: papel === 'ADMIN_GLOBAL' },

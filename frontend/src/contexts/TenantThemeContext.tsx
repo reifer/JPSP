@@ -1,4 +1,11 @@
 import { createContext, ReactNode, useContext, useEffect } from 'react';
+import {
+  applyTenantThemeCssVars,
+  DEFAULT_PRIMARY_HEX,
+  evaluatePrimaryColorContrast,
+  ON_PRIMARY_LIGHT,
+  OnPrimaryHex,
+} from '../lib/theme-colors';
 import { useAuth } from './AuthContext';
 
 interface TenantTheme {
@@ -8,6 +15,8 @@ interface TenantTheme {
   headerLogoUrl: string | null;
   headerFallbackText: string;
   corPrimaria: string;
+  corOnPrimary: OnPrimaryHex;
+  corPrimariaAcessivel: string;
   logoUrl: string | null;
 }
 
@@ -17,7 +26,9 @@ const TenantThemeContext = createContext<TenantTheme>({
   headerSubtitle: 'Gestão Integrada da Juventude',
   headerLogoUrl: null,
   headerFallbackText: 'LH',
-  corPrimaria: '#1E3A8A',
+  corPrimaria: DEFAULT_PRIMARY_HEX,
+  corOnPrimary: ON_PRIMARY_LIGHT,
+  corPrimariaAcessivel: DEFAULT_PRIMARY_HEX,
   logoUrl: null,
 });
 
@@ -62,14 +73,17 @@ export function TenantThemeProvider({ children }: { children: ReactNode }) {
     contextoAtivo?.modo === 'LOCAL' && contextoAtivo.nome_juventude
       ? contextoAtivo.nome_juventude
       : (presbiterio?.nome_ministerio || 'Lighthouse Sistema de Gestão Ministerial');
-  const corPrimaria = contextoAtivo?.cor_primaria ?? '#1E3A8A';
+  const colorEval = evaluatePrimaryColorContrast(contextoAtivo?.cor_primaria);
+  const corPrimaria = colorEval.hex;
+  const corOnPrimary = colorEval.onPrimary;
+  const corPrimariaAcessivel = colorEval.accessibleTextHex;
   const logoUrl = headerLogoUrl;
 
   useEffect(() => {
+    const info = applyTenantThemeCssVars(corPrimaria);
     const metaTheme = document.querySelector('meta[name="theme-color"]');
-    document.documentElement.style.setProperty('--color-primary', corPrimaria);
     if (metaTheme) {
-      metaTheme.setAttribute('content', corPrimaria);
+      metaTheme.setAttribute('content', info.hex);
     }
     document.title = headerTitle;
   }, [corPrimaria, headerTitle]);
@@ -83,6 +97,8 @@ export function TenantThemeProvider({ children }: { children: ReactNode }) {
         headerLogoUrl,
         headerFallbackText,
         corPrimaria,
+        corOnPrimary,
+        corPrimariaAcessivel,
         logoUrl,
       }}
     >

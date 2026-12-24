@@ -293,6 +293,108 @@ export async function syncPessoaCargos(
   }
 }
 
+export async function listCargosByPessoa(pessoaId: string) {
+  const res = await pool.query<{
+    id: string;
+    escopo: string;
+    nome: string;
+  }>(
+    `SELECT pc.id, pc.escopo, pc.nome
+     FROM pessoa_cargo_vinculos pcv
+     INNER JOIN pessoa_cargos pc ON pc.id = pcv.cargo_id
+     WHERE pcv.pessoa_id = $1 AND pc.deleted_at IS NULL
+     ORDER BY pc.nome ASC`,
+    [pessoaId]
+  );
+  return res.rows;
+}
+
+export async function listValoresCamposAdicionaisByPessoa(pessoaId: string) {
+  const res = await pool.query<{
+    campo_id: string;
+    rotulo: string;
+    tipo_campo: string;
+    valor_texto: string | null;
+    valor_data: string | null;
+    valor_json: unknown;
+    arquivo_url: string | null;
+  }>(
+    `SELECT pv.campo_id,
+            pca.rotulo,
+            pca.tipo_campo::text AS tipo_campo,
+            pv.valor_texto,
+            CASE WHEN pv.valor_data IS NOT NULL THEN TO_CHAR(pv.valor_data, 'YYYY-MM-DD') ELSE NULL END AS valor_data,
+            pv.valor_json,
+            pv.arquivo_url
+     FROM pessoa_valores_campos_adicionais pv
+     INNER JOIN pessoa_campos_adicionais pca ON pca.id = pv.campo_id
+     WHERE pv.pessoa_id = $1 AND pca.deleted_at IS NULL
+     ORDER BY pca.rotulo ASC`,
+    [pessoaId]
+  );
+  return res.rows;
+}
+
+export async function syncPessoaCamposAdicionais(
+  client: PoolClient,
+  pessoaId: string,
+  valores: Array<{
+    campo_id: string;
+    valor_texto?: string | null;
+    valor_data?: Date | string | null;
+    valor_json?: unknown;
+    arquivo_url?: string | null;
+  }>
+): Promise<void> {
+  await client.query(`DELETE FROM pessoa_valores_campos_adicionais WHERE pessoa_id = $1`, [
+    pessoaId,
+  ]);
+  for (const item of valores) {
+    const valorTexto =
+      typeof item.valor_texto === 'string' && item.valor_texto.trim().length > 0
+        ? item.valor_texto.trim()
+        : null;
+    const valorData =
+      item.valor_data instanceof Date
+        ? item.valor_data.toISOString().slice(0, 10)
+        : typeof item.valor_data === 'string' && item.valor_data.trim().length > 0
+        ? item.valor_data.trim().slice(0, 10)
+        : null;
+    const hasValorJson =
+      item.valor_json !== undefined &&
+      item.valor_json !== null &&
+      (!Array.isArray(item.valor_json) || item.valor_json.length > 0);
+    const arquivoUrl =
+      typeof item.arquivo_url === 'string' && item.arquivo_url.trim().length > 0
+        ? item.arquivo_url.trim()
+        : null;
+
+    if (!valorTexto && !valorData && !hasValorJson && !arquivoUrl) {
+      continue;
+    }
+
+    await client.query(
+      `INSERT INTO pessoa_valores_campos_adicionais (
+         pessoa_id, campo_id, valor_texto, valor_data, valor_json, arquivo_url, updated_at
+       ) VALUES ($1, $2, $3, $4::date, $5::jsonb, $6, NOW())
+       ON CONFLICT (pessoa_id, campo_id) DO UPDATE SET
+         valor_texto = EXCLUDED.valor_texto,
+         valor_data = EXCLUDED.valor_data,
+         valor_json = EXCLUDED.valor_json,
+         arquivo_url = EXCLUDED.arquivo_url,
+         updated_at = NOW()`,
+      [
+        pessoaId,
+        item.campo_id,
+        valorTexto,
+        valorData,
+        hasValorJson ? JSON.stringify(item.valor_json) : null,
+        arquivoUrl,
+      ]
+    );
+  }
+}
+
 export async function listVinculosFamiliares(pessoaId: string) {
   const res = await pool.query(
     `SELECT vf.id, vf.pessoa_relacionada_id, p.nome_completo, vf.tipo_vinculo, vf.created_at
@@ -320,10 +422,31 @@ export async function createVinculoFamiliar(params: {
   return res.rows[0]!;
 }
 
-export async function deleteVinculoFamiliar(pessoaId: string, vinculoId: string) {
-  const res = await pool.query(
-    `DELETE FROM pessoa_vinculos_familiares WHERE id = $1 AND pessoa_id = $2 RETURNING id`,
+export async function findVinculoFamiliarById(pessoaId: string, vinculoId: string) {
+  const res = await pool.query<{
+    id: string;
+    igreja_id: string;
+    pessoa_id: string;
+    pessoa_relacionada_id: string;
+    tipo_vinculo: string;
+    created_at: Date;
+  }>(
+    `SELECT * FROM pessoa_vinculos_familiares WHERE id = $1 AND pessoa_id = $2 LIMIT 1`,
     [vinculoId, pessoaId]
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function deleteVinculoFamiliar(
+  pessoaId: string,
+  vinculoId: string,
+  tenantIgrejaId: string | null = null
+) {
+  const res = await pool.query(
+    `DELETE FROM pessoa_vinculos_familiares
+     WHERE id = $1 AND pessoa_id = $2 AND ($3::uuid IS NULL OR igreja_id = $3)
+     RETURNING id`,
+    [vinculoId, pessoaId, tenantIgrejaId]
   );
   return (res.rowCount ?? 0) > 0;
 }

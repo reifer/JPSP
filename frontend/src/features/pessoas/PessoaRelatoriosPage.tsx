@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { useTenantTheme } from '../../contexts/TenantThemeContext';
 import { getRelatorio } from './pessoasApi';
 
 const TIPOS = [
@@ -17,6 +18,7 @@ const TIPOS = [
 ];
 
 export function PessoaRelatoriosPage() {
+  const { corPrimaria } = useTenantTheme();
   const [tipo, setTipo] = useState('faixa_etaria');
   const { data } = useQuery({
     queryKey: ['pessoas', 'relatorio', tipo],
@@ -48,7 +50,7 @@ export function PessoaRelatoriosPage() {
             <XAxis dataKey="label" tick={{ fontSize: 12 }} />
             <YAxis allowDecimals={false} />
             <Tooltip />
-            <Bar dataKey="total" fill="#1E3A8A" radius={[6, 6, 0, 0]} />
+            <Bar dataKey="total" fill={corPrimaria || '#1E3A8A'} radius={[6, 6, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </div>

@@ -23,6 +23,45 @@ let contextModoMemory: ContextModo = 'LOCAL';
 let contextIgrejaIdMemory: string | null = null;
 let refreshSessionPromise: Promise<RefreshSessionResponse> | null = null;
 
+type SessionRefreshedListener = (data: RefreshSessionResponse) => void;
+type SessionExpiredListener = () => void;
+
+let sessionRefreshedListener: SessionRefreshedListener | null = null;
+let sessionExpiredListener: SessionExpiredListener | null = null;
+
+export function registerAuthSessionListeners(listeners: {
+  onSessionRefreshed?: SessionRefreshedListener | null;
+  onSessionExpired?: SessionExpiredListener | null;
+}): () => void {
+  sessionRefreshedListener = listeners.onSessionRefreshed ?? null;
+  sessionExpiredListener = listeners.onSessionExpired ?? null;
+  return () => {
+    if (sessionRefreshedListener === (listeners.onSessionRefreshed ?? null)) {
+      sessionRefreshedListener = null;
+    }
+    if (sessionExpiredListener === (listeners.onSessionExpired ?? null)) {
+      sessionExpiredListener = null;
+    }
+  };
+}
+
+function shouldAttemptRefreshOn401(path: string): boolean {
+  const cleanPath = path.split('?')[0] ?? path;
+  if (
+    cleanPath.startsWith('/auth/login') ||
+    cleanPath.startsWith('/auth/refresh') ||
+    cleanPath.startsWith('/auth/logout') ||
+    cleanPath.startsWith('/auth/forgot-password') ||
+    cleanPath.startsWith('/auth/first-access') ||
+    cleanPath.startsWith('/auth/change-password') ||
+    cleanPath === '/auth/biometria' ||
+    cleanPath.startsWith('/auth/biometria/')
+  ) {
+    return false;
+  }
+  return true;
+}
+
 export function setAuthHeadersState(params: {
   accessToken?: string | null;
   modo?: ContextModo;
@@ -56,6 +95,7 @@ export function refreshSessionSingleFlight(): Promise<RefreshSessionResponse> {
         }
         const data = (await res.json()) as RefreshSessionResponse;
         accessTokenMemory = data.access_token ?? null;
+        sessionRefreshedListener?.(data);
         return data;
       })
       .finally(() => {
@@ -97,11 +137,15 @@ export async function apiFetch<T>(
     credentials: 'include',
   });
 
-  if (response.status === 401 && retryOn401 && !path.startsWith('/auth/login')) {
-    const newToken = await tryRefreshToken();
-    if (newToken) {
-      return apiFetch<T>(path, init, false);
+  if (response.status === 401 && shouldAttemptRefreshOn401(path)) {
+    if (retryOn401) {
+      const newToken = await tryRefreshToken();
+      if (newToken) {
+        return apiFetch<T>(path, init, false);
+      }
     }
+    setAuthHeadersState({ accessToken: null, modo: 'LOCAL', igrejaId: null });
+    sessionExpiredListener?.();
   }
 
   if (!response.ok) {
@@ -110,6 +154,119 @@ export async function apiFetch<T>(
   }
 
   return response.json() as Promise<T>;
+}
+
+export function extractFilenameFromContentDisposition(
+  contentDisposition: string | null | undefined
+): string | null {
+  if (!contentDisposition) return null;
+  const utf8Match = /filename\*\s*=\s*UTF-8''([^;\r\n]+)/i.exec(contentDisposition);
+  if (utf8Match?.[1]) {
+    try {
+      const decoded = decodeURIComponent(utf8Match[1].trim().replace(/^"|"$/g, ''));
+      if (decoded) return decoded;
+    } catch {
+      // fallback para filename simples
+    }
+  }
+  const simpleMatch = /filename\s*=\s*"([^"]+)"|filename\s*=\s*([^;\r\n]+)/i.exec(
+    contentDisposition
+  );
+  const raw = (simpleMatch?.[1] ?? simpleMatch?.[2] ?? '').trim();
+  return raw || null;
+}
+
+function getFriendlyDownloadErrorMessage(status: number, statusText?: string): string {
+  if (status === 401) {
+    return 'Sua sessão expirou. Faça login novamente para exportar o relatório.';
+  }
+  if (status === 403) {
+    return 'Você não tem permissão para exportar este relatório no contexto atual.';
+  }
+  if (status === 404) {
+    return 'Relatório financeiro não encontrado.';
+  }
+  if (statusText && statusText.trim()) {
+    return `Não foi possível exportar o relatório (${statusText.trim()}).`;
+  }
+  return `Não foi possível exportar o relatório (HTTP ${status}). Tente novamente.`;
+}
+
+export interface ApiDownloadBlobResult {
+  blob: Blob;
+  filename: string | null;
+  contentType: string | null;
+}
+
+export async function apiDownloadBlob(
+  path: string,
+  init: RequestInit = {},
+  retryOn401 = true
+): Promise<ApiDownloadBlobResult> {
+  const headers = new Headers(init.headers);
+  if (accessTokenMemory) {
+    headers.set('Authorization', `Bearer ${accessTokenMemory}`);
+  }
+  headers.set('X-Context-Modo', contextModoMemory);
+  if (contextModoMemory === 'LOCAL' && contextIgrejaIdMemory) {
+    headers.set('X-Context-Igreja-Id', contextIgrejaIdMemory);
+  }
+
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...init,
+    headers,
+    credentials: 'include',
+  });
+
+  if (response.status === 401 && shouldAttemptRefreshOn401(path)) {
+    if (retryOn401) {
+      const newToken = await tryRefreshToken();
+      if (newToken) {
+        return apiDownloadBlob(path, init, false);
+      }
+    }
+    setAuthHeadersState({ accessToken: null, modo: 'LOCAL', igrejaId: null });
+    sessionExpiredListener?.();
+  }
+
+  if (!response.ok) {
+    let message: string | undefined;
+    if (typeof response.json === 'function') {
+      const errorBody = await response.json().catch(() => null);
+      if (errorBody && typeof errorBody.message === 'string' && errorBody.message.trim()) {
+        message = errorBody.message.trim();
+      }
+    }
+    throw new Error(message ?? getFriendlyDownloadErrorMessage(response.status, response.statusText));
+  }
+
+  const blob = await response.blob();
+  const contentDisposition = response.headers?.get?.('Content-Disposition') ?? null;
+  const contentType = response.headers?.get?.('Content-Type') ?? null;
+
+  return {
+    blob,
+    filename: extractFilenameFromContentDisposition(contentDisposition),
+    contentType,
+  };
+}
+
+export function triggerBlobDownload(blob: Blob, filename: string): void {
+  const objectUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = objectUrl;
+  anchor.download = filename;
+  anchor.rel = 'noopener';
+  anchor.style.display = 'none';
+  document.body.appendChild(anchor);
+  try {
+    anchor.click();
+  } finally {
+    anchor.remove();
+    setTimeout(() => {
+      URL.revokeObjectURL(objectUrl);
+    }, 0);
+  }
 }
 
 export function resolveAssetUrl(url: string | null | undefined): string | null {

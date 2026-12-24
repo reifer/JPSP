@@ -80,9 +80,32 @@ export async function createTurma(req: Request, input: CreateTurmaInput) {
   const escola = await repo.findEscolaById(input.escola_id);
   if (!escola) throw new AppError(404, 'Escola pai não encontrada.', 'NOT_FOUND');
 
+  const isGlobal = Boolean(req.activeRoles?.includes('ADMIN_GLOBAL'));
+  if (escola.escopo === 'LOCAL') {
+    if (!isGlobal && escola.igreja_id !== req.tenantIgrejaId) {
+      throw new AppError(403, 'Acesso negado a escola de outra igreja.', 'FORBIDDEN_TENANT');
+    }
+    if (input.escopo === 'PRESBITERIO') {
+      throw new AppError(
+        400,
+        'Não é permitido criar turma de escopo PRESBITERIO vinculada a uma escola LOCAL.',
+        'VALIDATION_ERROR'
+      );
+    }
+    if (isGlobal && req.tenantIgrejaId && escola.igreja_id !== req.tenantIgrejaId) {
+      throw new AppError(403, 'A escola informada pertence a outra igreja.', 'FORBIDDEN_TENANT');
+    }
+  }
+
+  const targetIgrejaId =
+    input.escopo === 'LOCAL' ? (req.tenantIgrejaId ?? escola.igreja_id ?? null) : null;
+  if (input.escopo === 'LOCAL' && !targetIgrejaId) {
+    throw new AppError(400, 'Selecione uma igreja local para criar turma LOCAL.', 'TENANT_REQUIRED');
+  }
+
   return repo.createTurma({
     presbiterioId: req.presbiterioId ?? null,
-    igrejaId: req.tenantIgrejaId ?? null,
+    igrejaId: targetIgrejaId,
     input,
   });
 }
@@ -145,6 +168,13 @@ export async function createMatricula(
       'FORBIDDEN_TENANT'
     );
   }
+  if (turma.escopo === 'LOCAL' && pessoa.igreja_id !== turma.igreja_id) {
+    throw new AppError(
+      403,
+      'Em turmas locais, a pessoa matriculada deve pertencer à mesma igreja da turma.',
+      'FORBIDDEN_TENANT'
+    );
+  }
 
   const targetIgrejaId = pessoa.igreja_id ?? req.tenantIgrejaId;
   if (!targetIgrejaId) {
@@ -171,14 +201,65 @@ export async function updateMatricula(
   pessoaId: string,
   input: UpdateMatriculaInput
 ) {
-  const updated = await repo.updateMatricula(turmaId, pessoaId, input);
+  await getTurmaById(req, turmaId);
+  const existing = await repo.findMatricula(turmaId, pessoaId);
+  if (!existing) throw new AppError(404, 'Matrícula não encontrada.', 'NOT_FOUND');
+
+  const isGlobal = Boolean(req.activeRoles?.includes('ADMIN_GLOBAL'));
+  if (!isGlobal && existing.igreja_id !== req.tenantIgrejaId) {
+    throw new AppError(403, 'Acesso negado a matrícula de outra igreja.', 'FORBIDDEN_TENANT');
+  }
+
+  const updated = await repo.updateMatricula(
+    turmaId,
+    pessoaId,
+    input,
+    isGlobal ? null : (req.tenantIgrejaId ?? null)
+  );
   if (!updated) throw new AppError(404, 'Matrícula não encontrada.', 'NOT_FOUND');
+
+  await recordAuditLog({
+    usuario_id: req.user!.id,
+    presbiterio_id: req.presbiterioId ?? null,
+    igreja_id: existing.igreja_id,
+    entidade: 'ensino_turma_matriculas',
+    entidade_id: turmaId,
+    acao: 'UPDATE',
+    dados_anteriores: existing,
+    dados_novos: updated,
+    ip_address: req.ip ?? null,
+  });
+
   return updated;
 }
 
 export async function deleteMatricula(req: Request, turmaId: string, pessoaId: string) {
   await getTurmaById(req, turmaId);
-  const deleted = await repo.deleteMatricula(turmaId, pessoaId);
+  const existing = await repo.findMatricula(turmaId, pessoaId);
+  if (!existing) throw new AppError(404, 'Matrícula não encontrada.', 'NOT_FOUND');
+
+  const isGlobal = Boolean(req.activeRoles?.includes('ADMIN_GLOBAL'));
+  if (!isGlobal && existing.igreja_id !== req.tenantIgrejaId) {
+    throw new AppError(403, 'Acesso negado a matrícula de outra igreja.', 'FORBIDDEN_TENANT');
+  }
+
+  const deleted = await repo.deleteMatricula(
+    turmaId,
+    pessoaId,
+    isGlobal ? null : (req.tenantIgrejaId ?? null)
+  );
   if (!deleted) throw new AppError(404, 'Matrícula não encontrada.', 'NOT_FOUND');
+
+  await recordAuditLog({
+    usuario_id: req.user!.id,
+    presbiterio_id: req.presbiterioId ?? null,
+    igreja_id: existing.igreja_id,
+    entidade: 'ensino_turma_matriculas',
+    entidade_id: turmaId,
+    acao: 'DELETE',
+    dados_anteriores: existing,
+    ip_address: req.ip ?? null,
+  });
+
   return { deleted: true };
 }

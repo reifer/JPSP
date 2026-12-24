@@ -218,6 +218,11 @@ export async function listContatos(req: Request, categoriaId?: string) {
 
 export async function createContato(req: Request, input: CreateContatoInput) {
   const scope = resolveFinanceiroScope(req);
+  if (input.categoria_id) {
+    const cat = await cadastrosRepo.findContatoCategoriaByIdRaw(input.categoria_id);
+    if (!cat) throw new AppError(404, 'Categoria de contato não encontrada.', 'NOT_FOUND');
+    assertSameFinanceiroScope(cat, scope);
+  }
   const created = await cadastrosRepo.createContato(scope, input);
   await recordAuditLog({
     usuario_id: req.user?.id,
@@ -237,6 +242,12 @@ export async function updateContato(req: Request, id: string, input: UpdateConta
   const existing = await cadastrosRepo.findContatoByIdRaw(id);
   if (!existing) throw new AppError(404, 'Contato não encontrado.', 'NOT_FOUND');
   assertSameFinanceiroScope(existing, scope);
+
+  if (input.categoria_id) {
+    const cat = await cadastrosRepo.findContatoCategoriaByIdRaw(input.categoria_id);
+    if (!cat) throw new AppError(404, 'Categoria de contato não encontrada.', 'NOT_FOUND');
+    assertSameFinanceiroScope(cat, scope);
+  }
 
   const updated = await cadastrosRepo.updateContato(id, input);
   await recordAuditLog({

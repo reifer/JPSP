@@ -247,4 +247,206 @@ describe('Pessoas — Alteração de Liderança e Promoção na Edição', () =>
     expect(adminCelulaIds).toContain(celulaLesteId);
     expect(adminCelulaIds).toContain(celulaNorteId);
   });
+
+  it('PR-02 (SEC-01, SEC-13, API-03, DB-08): bloqueia takeover de e-mail/CPF/cargo por LIDER_CELULA, preserva autoedição e fecha IDOR em vínculos/cônjuge/lote', async () => {
+    const ts = Date.now();
+    const senhaHash = await bcrypt.hash('Takeover@123', 10);
+
+    // Criar membro com conta de usuário vinculado à celulaLesteId (liderada por João)
+    const vitimaEmailOriginal = `vitima.sec01.${ts}@teste.org`;
+    const vitimaRes = await pool.query<{ id: string }>(
+      `INSERT INTO pessoas (igreja_id, nome_completo, email, cpf, genero, status, lgpd_consent)
+       VALUES ($1, 'Membro Vitima SEC01', $2, '52998224725', 'NAO_INFORMADO', 'ATIVO', TRUE) RETURNING id`,
+      [igreja1Id, vitimaEmailOriginal]
+    );
+    const vitimaPessoaId = vitimaRes.rows[0]!.id;
+    createdPessoaIds.push(vitimaPessoaId);
+
+    const vitimaUserRes = await pool.query<{ id: string }>(
+      `INSERT INTO usuarios (pessoa_id, email_login, senha_hash, ativo)
+       VALUES ($1, $2, $3, TRUE) RETURNING id`,
+      [vitimaPessoaId, vitimaEmailOriginal, senhaHash]
+    );
+    const vitimaUserId = vitimaUserRes.rows[0]!.id;
+    createdUserIds.push(vitimaUserId);
+
+    await pool.query(
+      `INSERT INTO usuario_papeis (usuario_id, papel_id, igreja_id, ativo)
+       SELECT $1, id, $2, TRUE FROM papeis WHERE codigo = 'MEMBRO'`,
+      [vitimaUserId, igreja1Id]
+    );
+    await pool.query(
+      `INSERT INTO celula_membros (celula_id, pessoa_id, igreja_id, funcao, ativo)
+       VALUES ($1, $2, $3, 'MEMBRO', TRUE)`,
+      [celulaLesteId, vitimaPessoaId, igreja1Id]
+    );
+
+    // Vincular também um ADMIN_LOCAL da igreja 1 à celulaLesteId para testar bloqueio hierárquico
+    const admin1PessoaRes = await pool.query<{ pessoa_id: string }>(
+      `SELECT u.pessoa_id FROM usuarios u
+       INNER JOIN usuario_papeis up ON up.usuario_id = u.id AND up.ativo = TRUE
+       INNER JOIN papeis p ON p.id = up.papel_id
+       WHERE up.igreja_id = $1 AND p.codigo = 'ADMIN_LOCAL' AND u.id = ANY($2::uuid[])
+       LIMIT 1`,
+      [igreja1Id, createdUserIds]
+    );
+    const admin1PessoaId = admin1PessoaRes.rows[0]!.pessoa_id;
+    await pool.query(
+      `INSERT INTO celula_membros (celula_id, pessoa_id, igreja_id, funcao, ativo)
+       VALUES ($1, $2, $3, 'MEMBRO', TRUE) ON CONFLICT DO NOTHING`,
+      [celulaLesteId, admin1PessoaId, igreja1Id]
+    );
+
+    // Login de João (LIDER_CELULA da celulaLesteId) e da vítima (MEMBRO)
+    const joaoEmail = await pool.query<{ email_login: string }>(
+      `SELECT email_login FROM usuarios WHERE pessoa_id = $1 LIMIT 1`,
+      [joaoPessoaId]
+    );
+    const [liderLogin, vitimaLogin] = await Promise.all([
+      request(app).post('/api/v1/auth/login').send({
+        email_login: joaoEmail.rows[0]!.email_login,
+        senha: 'Lid@123456',
+      }),
+      request(app).post('/api/v1/auth/login').send({
+        email_login: vitimaEmailOriginal,
+        senha: 'Takeover@123',
+      }),
+    ]);
+    const liderToken = liderLogin.body.access_token as string;
+    const vitimaToken = vitimaLogin.body.access_token as string;
+
+    // 1. SEC-01: LIDER_CELULA tentando alterar email de membro do grupo -> 403 FORBIDDEN_ROLE (email e email_login intactos)
+    const takeoverEmailRes = await request(app)
+      .patch(`/api/v1/pessoas/${vitimaPessoaId}`)
+      .set('Authorization', `Bearer ${liderToken}`)
+      .send({ email: `atacante.${ts}@evil.org` });
+    expect(takeoverEmailRes.status).toBe(403);
+    expect(takeoverEmailRes.body.error).toBe('FORBIDDEN_ROLE');
+
+    const checkDb = await pool.query<{ email: string; email_login: string }>(
+      `SELECT p.email, u.email_login
+       FROM pessoas p INNER JOIN usuarios u ON u.pessoa_id = p.id
+       WHERE p.id = $1`,
+      [vitimaPessoaId]
+    );
+    expect(checkDb.rows[0]?.email).toBe(vitimaEmailOriginal);
+    expect(checkDb.rows[0]?.email_login).toBe(vitimaEmailOriginal);
+
+    // 2. SEC-01: LIDER_CELULA tentando alterar CPF de membro do grupo -> 403 FORBIDDEN_ROLE
+    const takeoverCpfRes = await request(app)
+      .patch(`/api/v1/pessoas/${vitimaPessoaId}`)
+      .set('Authorization', `Bearer ${liderToken}`)
+      .send({ cpf: '12345678909' });
+    expect(takeoverCpfRes.status).toBe(403);
+    expect(takeoverCpfRes.body.error).toBe('FORBIDDEN_ROLE');
+
+    // 3. SEC-01: LIDER_CELULA tentando editar um ADMIN_LOCAL que está no seu grupo -> 403 FORBIDDEN_ROLE
+    const editAdminRes = await request(app)
+      .patch(`/api/v1/pessoas/${admin1PessoaId}`)
+      .set('Authorization', `Bearer ${liderToken}`)
+      .send({ telefone: '11999990000' });
+    expect(editAdminRes.status).toBe(403);
+    expect(editAdminRes.body.error).toBe('FORBIDDEN_ROLE');
+
+    // 4. SEC-13: LIDER_CELULA e MEMBRO tentando atribuir cargo_ids -> 403 FORBIDDEN_ROLE
+    const fakeCargoId = '00000000-0000-4000-8000-000000000001';
+    const liderCargoRes = await request(app)
+      .patch(`/api/v1/pessoas/${vitimaPessoaId}`)
+      .set('Authorization', `Bearer ${liderToken}`)
+      .send({ cargo_ids: [fakeCargoId] });
+    expect(liderCargoRes.status).toBe(403);
+    expect(liderCargoRes.body.error).toBe('FORBIDDEN_ROLE');
+
+    const membroCargoRes = await request(app)
+      .patch(`/api/v1/pessoas/${vitimaPessoaId}`)
+      .set('Authorization', `Bearer ${vitimaToken}`)
+      .send({ cargo_ids: [fakeCargoId] });
+    expect(membroCargoRes.status).toBe(403);
+    expect(membroCargoRes.body.error).toBe('FORBIDDEN_ROLE');
+
+    // 5. SEC-13: Autoedição de campos pessoais (inclusive reenviando email inalterado) funciona (200),
+    //    mas troca de email sem senha_atual é bloqueada (403) e com senha_atual correta funciona (200)
+    const selfOkSameEmail = await request(app)
+      .patch(`/api/v1/pessoas/${vitimaPessoaId}`)
+      .set('Authorization', `Bearer ${vitimaToken}`)
+      .send({ email: vitimaEmailOriginal, anotacoes_publicas: 'Autoedição segura' });
+    expect(selfOkSameEmail.status).toBe(200);
+
+    const selfNoPass = await request(app)
+      .patch(`/api/v1/pessoas/${vitimaPessoaId}`)
+      .set('Authorization', `Bearer ${vitimaToken}`)
+      .send({ email: `novo.self.${ts}@teste.org` });
+    expect(selfNoPass.status).toBe(403);
+    expect(selfNoPass.body.error).toBe('FORBIDDEN_ROLE');
+
+    const selfWrongPass = await request(app)
+      .patch(`/api/v1/pessoas/${vitimaPessoaId}`)
+      .set('Authorization', `Bearer ${vitimaToken}`)
+      .send({ email: `novo.self.${ts}@teste.org`, senha_atual: 'SenhaErrada@999' });
+    expect(selfWrongPass.status).toBe(403);
+
+    const selfWithPass = await request(app)
+      .patch(`/api/v1/pessoas/${vitimaPessoaId}`)
+      .set('Authorization', `Bearer ${vitimaToken}`)
+      .send({ email: `novo.self.${ts}@teste.org`, senha_atual: 'Takeover@123' });
+    expect(selfWithPass.status).toBe(200);
+    expect(selfWithPass.body.data.email).toBe(`novo.self.${ts}@teste.org`);
+
+    // 6. API-03 / DB-08 / API-13: Vínculos familiares, cônjuge e lote cross-tenant bloqueados (403 FORBIDDEN_TENANT)
+    const pessoaOutraIgrejaRes = await pool.query<{ id: string }>(
+      `INSERT INTO pessoas (igreja_id, nome_completo, genero, status, lgpd_consent)
+       VALUES ($1, 'Pessoa Outra Igreja PR02', 'NAO_INFORMADO', 'ATIVO', TRUE) RETURNING id`,
+      [igreja2Id]
+    );
+    const pessoaOutraIgrejaId = pessoaOutraIgrejaRes.rows[0]!.id;
+    createdPessoaIds.push(pessoaOutraIgrejaId);
+
+    const vincCrossTarget = await request(app)
+      .post(`/api/v1/pessoas/${vitimaPessoaId}/vinculos-familiares`)
+      .set('Authorization', `Bearer ${adminLocalToken}`)
+      .send({ pessoa_relacionada_id: pessoaOutraIgrejaId, tipo_vinculo: 'SIBLING' });
+    expect(vincCrossTarget.status).toBe(403);
+    expect(vincCrossTarget.body.error).toBe('FORBIDDEN_TENANT');
+
+    const vincCrossOwner = await request(app)
+      .post(`/api/v1/pessoas/${pessoaOutraIgrejaId}/vinculos-familiares`)
+      .set('Authorization', `Bearer ${adminLocalToken}`)
+      .send({ pessoa_relacionada_id: vitimaPessoaId, tipo_vinculo: 'SIBLING' });
+    expect(vincCrossOwner.status).toBe(403);
+    expect(vincCrossOwner.body.error).toBe('FORBIDDEN_TENANT');
+
+    const pessoaOutraIgreja2Res = await pool.query<{ id: string }>(
+      `INSERT INTO pessoas (igreja_id, nome_completo, genero, status, lgpd_consent)
+       VALUES ($1, 'Pessoa Outra Igreja 2 PR02', 'NAO_INFORMADO', 'ATIVO', TRUE) RETURNING id`,
+      [igreja2Id]
+    );
+    const pessoaOutraIgreja2Id = pessoaOutraIgreja2Res.rows[0]!.id;
+    createdPessoaIds.push(pessoaOutraIgreja2Id);
+
+    const vincB = await pool.query<{ id: string }>(
+      `INSERT INTO pessoa_vinculos_familiares (igreja_id, pessoa_id, pessoa_relacionada_id, tipo_vinculo)
+       VALUES ($1, $2, $3, 'SIBLING') RETURNING id`,
+      [igreja2Id, pessoaOutraIgrejaId, pessoaOutraIgreja2Id]
+    );
+    const delVincCross = await request(app)
+      .delete(`/api/v1/pessoas/${pessoaOutraIgrejaId}/vinculos-familiares/${vincB.rows[0]!.id}`)
+      .set('Authorization', `Bearer ${adminLocalToken}`);
+    expect(delVincCross.status).toBe(403);
+    expect(delVincCross.body.error).toBe('FORBIDDEN_TENANT');
+    await pool.query(`DELETE FROM pessoa_vinculos_familiares WHERE id = $1`, [vincB.rows[0]!.id]);
+
+    const conjugeCross = await request(app)
+      .patch(`/api/v1/pessoas/${vitimaPessoaId}`)
+      .set('Authorization', `Bearer ${adminLocalToken}`)
+      .send({ estado_civil: 'CASADO', conjuge_pessoa_id: pessoaOutraIgrejaId });
+    expect(conjugeCross.status).toBe(403);
+    expect(conjugeCross.body.error).toBe('FORBIDDEN_TENANT');
+
+    const batchCross = await request(app)
+      .post('/api/v1/pessoas/lote')
+      .set('Authorization', `Bearer ${adminLocalToken}`)
+      .send({ pessoa_ids: [pessoaOutraIgrejaId], acao: 'ARQUIVAR' });
+    expect(batchCross.status).toBe(403);
+    expect(batchCross.body.error).toBe('FORBIDDEN_TENANT');
+  });
 });

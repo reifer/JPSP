@@ -1,4 +1,5 @@
 import { Request } from 'express';
+import { PoolClient } from 'pg';
 import { pool, withTransaction } from '../../../config/database';
 import { AppError } from '../../../shared/errors/AppError';
 import { recordAuditLog } from '../../../shared/middlewares/audit-log.interceptor';
@@ -29,6 +30,34 @@ function isMembroOnly(req: Request): boolean {
     !roles.includes('ADMIN_LOCAL') &&
     !roles.includes('LIDER_CELULA')
   );
+}
+
+async function assertCelulaCategoriasScope(
+  categoriaIds: string[],
+  igrejaId: string
+): Promise<void> {
+  const uniqueIds = Array.from(new Set(categoriaIds));
+  if (uniqueIds.length === 0) return;
+
+  const res = await pool.query<{
+    id: string;
+    is_sistema: boolean;
+    presbiterio_id: string | null;
+    igreja_id: string | null;
+  }>(
+    `SELECT id, is_sistema, presbiterio_id, igreja_id
+     FROM celula_categorias
+     WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL`,
+    [uniqueIds]
+  );
+  if (res.rows.length !== uniqueIds.length) {
+    throw new AppError(404, 'Uma ou mais categorias de grupo não foram encontradas.', 'NOT_FOUND');
+  }
+  if (
+    res.rows.some((r) => !r.is_sistema && r.presbiterio_id === null && r.igreja_id !== igrejaId)
+  ) {
+    throw new AppError(403, 'Categoria de grupo pertence a outra igreja.', 'FORBIDDEN_TENANT');
+  }
 }
 
 export async function assertCelulaAccess(req: Request, celulaId: string): Promise<celulaRepo.CelulaRow> {
@@ -171,6 +200,30 @@ export async function createCelula(req: Request, input: CreateCelulaInput) {
     }
   }
 
+  const requestedMembroIds = Array.from(new Set(input.membros_iniciais.map((m) => m.pessoa_id)));
+  if (requestedMembroIds.length > 0) {
+    const membrosRes = await pool.query<{ id: string; igreja_id: string | null }>(
+      `SELECT id, igreja_id FROM pessoas WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL`,
+      [requestedMembroIds]
+    );
+    if (membrosRes.rows.length !== requestedMembroIds.length) {
+      throw new AppError(
+        404,
+        'Um ou mais membros iniciais informados não foram encontrados.',
+        'NOT_FOUND'
+      );
+    }
+    if (membrosRes.rows.some((m) => m.igreja_id !== igrejaId)) {
+      throw new AppError(
+        403,
+        'Todos os membros iniciais devem pertencer à mesma igreja do grupo.',
+        'FORBIDDEN_TENANT'
+      );
+    }
+  }
+
+  await assertCelulaCategoriasScope(input.categoria_ids, igrejaId);
+
   return withTransaction(async (client) => {
     const celula = await celulaRepo.createCelula(client, igrejaId, input);
     if (input.categoria_ids.length > 0) {
@@ -262,6 +315,10 @@ export async function updateCelula(req: Request, id: string, input: UpdateCelula
     }
   }
 
+  if (input.categoria_ids && input.categoria_ids.length > 0) {
+    await assertCelulaCategoriasScope(input.categoria_ids, before.igreja_id);
+  }
+
   return withTransaction(async (client) => {
     const updated = await celulaRepo.updateCelula(client, id, input);
     if (input.categoria_ids) {
@@ -312,6 +369,98 @@ export async function listMembros(req: Request, celulaId: string, incluirInativo
   return membroRepo.listMembrosByCelula(celulaId, incluirInativos);
 }
 
+async function syncCelulaMembroLeadershipRole(
+  client: PoolClient,
+  params: {
+    pessoaId: string;
+    igrejaId: string;
+    celulaId: string;
+    funcao: string;
+    ativo: boolean;
+    actorUsuarioId: string;
+  }
+): Promise<void> {
+  const userRes = await client.query<{ id: string }>(
+    `SELECT id FROM usuarios WHERE pessoa_id = $1 LIMIT 1`,
+    [params.pessoaId]
+  );
+  const usuarioId = userRes.rows[0]?.id;
+  if (!usuarioId) return;
+
+  const isActiveLeader =
+    params.ativo === true && (params.funcao === 'LIDER' || params.funcao === 'CO_LIDER');
+
+  if (isActiveLeader) {
+    await client.query(
+      `INSERT INTO usuario_papeis (
+         usuario_id, papel_id, igreja_id, celula_id, ativo, atribuido_por_usuario_id
+       )
+       SELECT $1, p.id, $2, $3, TRUE, $4
+       FROM papeis p
+       WHERE p.codigo = 'LIDER_CELULA'
+         AND NOT EXISTS (
+           SELECT 1 FROM usuario_papeis up
+           WHERE up.usuario_id = $1
+             AND up.papel_id = p.id
+             AND up.igreja_id = $2
+             AND up.celula_id = $3
+             AND up.ativo = TRUE
+         )`,
+      [usuarioId, params.igrejaId, params.celulaId, params.actorUsuarioId]
+    );
+    return;
+  }
+
+  const deactRes = await client.query(
+    `UPDATE usuario_papeis
+     SET ativo = FALSE
+     WHERE usuario_id = $1
+       AND igreja_id = $2
+       AND ativo = TRUE
+       AND papel_id = (SELECT id FROM papeis WHERE codigo = 'LIDER_CELULA')
+       AND (
+         celula_id = $3
+         OR (
+           celula_id IS NULL
+           AND NOT EXISTS (
+             SELECT 1 FROM celula_membros cm
+             WHERE cm.pessoa_id = $4
+               AND cm.igreja_id = $2
+               AND cm.ativo = TRUE
+               AND cm.funcao IN ('LIDER', 'CO_LIDER')
+           )
+         )
+       )`,
+    [usuarioId, params.igrejaId, params.celulaId, params.pessoaId]
+  );
+
+  const remainingRoles = await client.query<{ id: string }>(
+    `SELECT id FROM usuario_papeis WHERE usuario_id = $1 AND ativo = TRUE LIMIT 1`,
+    [usuarioId]
+  );
+  if (!remainingRoles.rows[0]) {
+    await client.query(
+      `INSERT INTO usuario_papeis (
+         usuario_id, papel_id, presbiterio_id, igreja_id, celula_id, ativo, atribuido_por_usuario_id
+       )
+       SELECT $1, p.id, NULL, $2, NULL, TRUE, $3
+       FROM papeis p
+       WHERE p.codigo = 'MEMBRO'`,
+      [usuarioId, params.igrejaId, params.actorUsuarioId]
+    );
+  }
+
+  if ((deactRes.rowCount ?? 0) > 0) {
+    await client.query(
+      `UPDATE usuarios
+       SET versao_token = versao_token + 1,
+           updated_at = NOW()
+       WHERE id = $1`,
+      [usuarioId]
+    );
+  }
+}
+
 export async function addMembro(req: Request, celulaId: string, input: AddMembroCelulaInput) {
   const celula = await assertCelulaAccess(req, celulaId);
   const pessoaRes = await pool.query<{ id: string; igreja_id: string | null }>(
@@ -340,6 +489,16 @@ export async function addMembro(req: Request, celulaId: string, input: AddMembro
 
   return withTransaction(async (client) => {
     const membro = await membroRepo.addMembro(client, celula.igreja_id, celulaId, input);
+    if (!isLiderOnly(req) && (input.funcao === 'LIDER' || input.funcao === 'CO_LIDER')) {
+      await syncCelulaMembroLeadershipRole(client, {
+        pessoaId: input.pessoa_id,
+        igrejaId: celula.igreja_id,
+        celulaId,
+        funcao: input.funcao,
+        ativo: true,
+        actorUsuarioId: req.user!.id,
+      });
+    }
     await recordAuditLog(
       {
         usuario_id: req.user!.id,
@@ -368,6 +527,14 @@ export async function updateMembro(
     if (!updated) {
       throw new AppError(404, 'Vínculo de membro não encontrado no grupo.', 'NOT_FOUND');
     }
+    await syncCelulaMembroLeadershipRole(client, {
+      pessoaId: updated.pessoa_id as string,
+      igrejaId: celula.igreja_id,
+      celulaId,
+      funcao: updated.funcao as string,
+      ativo: Boolean(updated.ativo),
+      actorUsuarioId: req.user!.id,
+    });
     await recordAuditLog(
       {
         usuario_id: req.user!.id,

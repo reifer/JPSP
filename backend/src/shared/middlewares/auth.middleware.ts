@@ -23,22 +23,29 @@ export async function authMiddleware(
   }
 
   try {
-    const decoded = jwt.verify(token, env.JWT_ACCESS_SECRET) as JwtPayload;
-    if (!decoded.sub || !decoded.pessoa_id) {
+    const decoded = jwt.verify(token, env.JWT_ACCESS_SECRET) as Partial<JwtPayload>;
+    if (
+      !decoded.sub ||
+      !decoded.pessoa_id ||
+      typeof decoded.versao_token !== 'number' ||
+      !Number.isInteger(decoded.versao_token)
+    ) {
       next(new AppError(401, 'Token de autenticação malformado.', 'UNAUTHORIZED'));
       return;
     }
+    if (decoded.type !== undefined && decoded.type !== 'access') {
+      next(new AppError(401, 'Tipo de token inválido.', 'UNAUTHORIZED'));
+      return;
+    }
 
-    if (decoded.versao_token !== undefined) {
-      const userRes = await pool.query<{ ativo: boolean; versao_token: number }>(
-        `SELECT ativo, versao_token FROM usuarios WHERE id = $1 LIMIT 1`,
-        [decoded.sub]
-      );
-      const userRow = userRes.rows[0];
-      if (!userRow || !userRow.ativo || userRow.versao_token !== decoded.versao_token) {
-        next(new AppError(401, 'Sessão revogada ou usuário inativo.', 'TOKEN_REVOKED'));
-        return;
-      }
+    const userRes = await pool.query<{ ativo: boolean; versao_token: number }>(
+      `SELECT ativo, versao_token FROM usuarios WHERE id = $1 LIMIT 1`,
+      [decoded.sub]
+    );
+    const userRow = userRes.rows[0];
+    if (!userRow || !userRow.ativo || userRow.versao_token !== decoded.versao_token) {
+      next(new AppError(401, 'Sessão revogada ou usuário inativo.', 'TOKEN_REVOKED'));
+      return;
     }
 
     req.user = {

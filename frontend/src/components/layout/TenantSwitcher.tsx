@@ -62,15 +62,26 @@ export function TenantSwitcher() {
     );
   }
 
+  const buildLocalContextValue = (ctx: {
+    igreja_id?: string | null;
+    papel_codigo: string;
+    celula_id?: string | null;
+  }) => `${ctx.igreja_id ?? ''}:${ctx.papel_codigo}:${ctx.celula_id ?? ''}`;
+
   return (
     <div className="flex items-center gap-2">
       <select
         aria-label="Contexto ativo"
-        value={`${contextoAtivo.igreja_id ?? ''}:${contextoAtivo.papel_codigo}`}
+        value={buildLocalContextValue(contextoAtivo)}
         onChange={(e) => {
-          const [igrejaId, papelCodigo] = e.target.value.split(':');
+          const [igrejaId = '', papelCodigo = '', rawCelulaId = ''] = e.target.value.split(':');
           if (igrejaId) {
-            void switchContext({ modo: 'LOCAL', igreja_id: igrejaId, papel_codigo: papelCodigo });
+            void switchContext({
+              modo: 'LOCAL',
+              igreja_id: igrejaId,
+              papel_codigo: papelCodigo,
+              celula_id: rawCelulaId || null,
+            });
           }
         }}
         className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 shadow-sm"
@@ -78,9 +89,10 @@ export function TenantSwitcher() {
         {contextosDisponiveis.map((ctx) => (
           <option
             key={`${ctx.igreja_id ?? 'presb'}-${ctx.papel_codigo}-${ctx.celula_id ?? 'all'}`}
-            value={`${ctx.igreja_id ?? ''}:${ctx.papel_codigo}`}
+            value={buildLocalContextValue(ctx)}
           >
-            {ctx.nome_juventude ?? 'Presbitério'} ({formatPapelLabel(ctx.papel_codigo)})
+            {ctx.nome_juventude ?? 'Presbitério'}
+            {ctx.celula_nome ? ` — ${ctx.celula_nome}` : ''} ({formatPapelLabel(ctx.papel_codigo)})
           </option>
         ))}
       </select>

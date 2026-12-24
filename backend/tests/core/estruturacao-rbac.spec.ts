@@ -201,4 +201,75 @@ describe('Estruturação RBAC — Autoedição (exceto grupo) e Designações Lo
     expect(afterEstudo.status).toBe(201);
     createdEstudoIds.push(afterEstudo.body.data.id);
   });
+
+  it('PR-02 (SEC-05): bloqueia atribuirPapel com usuario_id ou celula_id de outra igreja (403) e vínculo ativo duplicado (409)', async () => {
+    const ig2Res = await pool.query<{ id: string }>(
+      `SELECT id FROM igrejas_locais WHERE slug = 'igreja-02' LIMIT 1`
+    );
+    const igreja2Id = ig2Res.rows[0]!.id;
+    const ts = Date.now();
+    const senhaHash = await bcrypt.hash('Sec05@1234', 10);
+
+    // Criar pessoa + usuário + célula na Igreja 2
+    const p2 = await pool.query<{ id: string }>(
+      `INSERT INTO pessoas (igreja_id, nome_completo, email, genero, status, lgpd_consent)
+       VALUES ($1, 'Usuario Igreja 2 SEC05', $2, 'NAO_INFORMADO', 'ATIVO', TRUE) RETURNING id`,
+      [igreja2Id, `sec05.ig2.${ts}@teste.org`]
+    );
+    const pessoa2Id = p2.rows[0]!.id;
+    createdPessoaIds.push(pessoa2Id);
+
+    const u2 = await pool.query<{ id: string }>(
+      `INSERT INTO usuarios (pessoa_id, email_login, senha_hash, ativo)
+       VALUES ($1, $2, $3, TRUE) RETURNING id`,
+      [pessoa2Id, `sec05.ig2.${ts}@teste.org`, senhaHash]
+    );
+    const user2Id = u2.rows[0]!.id;
+    createdUserIds.push(user2Id);
+
+    const c2 = await pool.query<{ id: string }>(
+      `INSERT INTO celulas (igreja_id, nome) VALUES ($1, $2) RETURNING id`,
+      [igreja2Id, `Celula Ig2 SEC05 ${ts}`]
+    );
+    const celula2Id = c2.rows[0]!.id;
+
+    // Buscar usuario_id do membro da Igreja 1
+    const uMembro1Res = await pool.query<{ id: string }>(
+      `SELECT id FROM usuarios WHERE pessoa_id = $1 LIMIT 1`,
+      [membroPessoaId]
+    );
+    const membro1UserId = uMembro1Res.rows[0]!.id;
+
+    try {
+      // 1. Atribuir papel na Igreja 1 para usuário da Igreja 2 -> 403 FORBIDDEN_TENANT
+      const crossUser = await request(app)
+        .post(`/api/v1/igrejas/${igrejaId}/papeis`)
+        .set('Authorization', `Bearer ${adminLocalToken}`)
+        .send({ usuario_id: user2Id, papel_codigo: 'MEMBRO' });
+      expect(crossUser.status).toBe(403);
+      expect(crossUser.body.error).toBe('FORBIDDEN_TENANT');
+
+      // 2. Atribuir LIDER_CELULA na Igreja 1 usando celula_id da Igreja 2 -> 403 FORBIDDEN_TENANT
+      const crossCelula = await request(app)
+        .post(`/api/v1/igrejas/${igrejaId}/papeis`)
+        .set('Authorization', `Bearer ${adminLocalToken}`)
+        .send({
+          usuario_id: membro1UserId,
+          papel_codigo: 'LIDER_CELULA',
+          celula_id: celula2Id,
+        });
+      expect(crossCelula.status).toBe(403);
+      expect(crossCelula.body.error).toBe('FORBIDDEN_TENANT');
+
+      // 3. Vínculo ativo duplicado (membro já possui MEMBRO ativo na Igreja 1) -> 409 ROLE_ALREADY_ASSIGNED
+      const dupRole = await request(app)
+        .post(`/api/v1/igrejas/${igrejaId}/papeis`)
+        .set('Authorization', `Bearer ${adminLocalToken}`)
+        .send({ usuario_id: membro1UserId, papel_codigo: 'MEMBRO' });
+      expect(dupRole.status).toBe(409);
+      expect(dupRole.body.error).toBe('ROLE_ALREADY_ASSIGNED');
+    } finally {
+      await pool.query(`DELETE FROM celulas WHERE id = $1`, [celula2Id]);
+    }
+  });
 });

@@ -7,6 +7,7 @@ import { GroupCoverImage } from '../../components/ui/GroupCoverImage';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useAuth } from '../../contexts/AuthContext';
 import { resolveAssetUrl } from '../../lib/api-client';
+import { getLedCelulaIds } from '../../lib/rbac';
 import { archiveCelula, CelulaItem, listCelulaCategorias, listCelulas } from './celulasApi';
 
 const DIA_LABELS: Record<string, string> = {
@@ -37,7 +38,7 @@ function toggleInArray(list: string[], value: string): string[] {
 }
 
 export function CelulasListPage() {
-  const { contextoAtivo } = useAuth();
+  const { contextoAtivo, celulasLideradas } = useAuth();
   const qc = useQueryClient();
   const [q, setQ] = useState('');
   const [categoriaIds, setCategoriaIds] = useState<string[]>([]);
@@ -53,7 +54,7 @@ export function CelulasListPage() {
   const canCreate =
     contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL' ||
     contextoAtivo?.papel_codigo === 'ADMIN_LOCAL';
-  const canEdit = canCreate || contextoAtivo?.papel_codigo === 'LIDER_CELULA';
+  const ledIds = getLedCelulaIds(celulasLideradas, contextoAtivo?.celula_id);
   const canArchive = canCreate;
 
   const archiveMut = useMutation({
@@ -433,7 +434,8 @@ export function CelulasListPage() {
                       >
                         <Eye className="h-3.5 w-3.5" /> Visualizar
                       </Link>
-                      {canEdit && (
+                      {(canCreate ||
+                        (contextoAtivo?.papel_codigo === 'LIDER_CELULA' && ledIds.has(c.id))) && (
                         <Link
                           to={`/celulas/${c.id}/editar`}
                           className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700"

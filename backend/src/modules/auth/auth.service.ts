@@ -141,11 +141,20 @@ export async function refresh(refreshToken: string | undefined) {
     throw new AppError(401, 'Refresh token ausente.', 'UNAUTHORIZED');
   }
 
-  let decoded: JwtPayload;
+  let decoded: Partial<JwtPayload>;
   try {
-    decoded = jwt.verify(refreshToken, env.JWT_REFRESH_SECRET) as JwtPayload;
+    decoded = jwt.verify(refreshToken, env.JWT_REFRESH_SECRET) as Partial<JwtPayload>;
   } catch {
     throw new AppError(401, 'Refresh token inválido ou expirado.', 'UNAUTHORIZED');
+  }
+
+  if (
+    !decoded.sub ||
+    typeof decoded.versao_token !== 'number' ||
+    !Number.isInteger(decoded.versao_token) ||
+    (decoded.type !== undefined && decoded.type !== 'refresh')
+  ) {
+    throw new AppError(401, 'Refresh token malformado.', 'UNAUTHORIZED');
   }
 
   const user = await findUsuarioById(decoded.sub);
@@ -153,11 +162,15 @@ export async function refresh(refreshToken: string | undefined) {
     throw new AppError(401, 'Usuário inativo ou não encontrado.', 'UNAUTHORIZED');
   }
 
-  if (decoded.versao_token !== undefined && decoded.versao_token !== user.versao_token) {
+  if (decoded.versao_token !== user.versao_token) {
     throw new AppError(401, 'Sessão revogada. Faça login novamente.', 'TOKEN_REVOKED');
   }
 
   const contextosRaw = await getContextosDisponiveis(user.usuario_id);
+  if (contextosRaw.length === 0) {
+    throw new AppError(403, 'Usuário sem papéis ativos vinculados.', 'FORBIDDEN');
+  }
+
   const isGlobalAdmin = contextosRaw.some((c) => c.papel_codigo === 'ADMIN_GLOBAL');
   const designacoesPessoa = isGlobalAdmin ? [] : await getDesignacoesAtivasByPessoa(user.pessoa_id);
   const contextos = contextosRaw.map((c) => ({
@@ -194,6 +207,7 @@ export async function refresh(refreshToken: string | undefined) {
       precisa_trocar_senha: user.precisa_trocar_senha,
       mustChangePassword: user.precisa_trocar_senha,
       primeiro_acesso_concluido: user.primeiro_acesso_concluido,
+      biometria_habilitada: user.biometria_habilitada,
       is_global_admin: isGlobalAdmin,
     },
     presbiterio,
@@ -209,14 +223,26 @@ export async function logout(
   ipAddress: string | null
 ): Promise<void> {
   if (usuarioId) {
-    await recordAuditLog({
-      usuario_id: usuarioId,
-      presbiterio_id: presbiterioId ?? null,
-      igreja_id: igrejaId ?? null,
-      entidade: 'usuarios',
-      entidade_id: usuarioId,
-      acao: 'LOGOUT',
-      ip_address: ipAddress,
+    await withTransaction(async (client) => {
+      await client.query(
+        `UPDATE usuarios
+         SET versao_token = versao_token + 1,
+             updated_at = NOW()
+         WHERE id = $1`,
+        [usuarioId]
+      );
+      await recordAuditLog(
+        {
+          usuario_id: usuarioId,
+          presbiterio_id: presbiterioId ?? null,
+          igreja_id: igrejaId ?? null,
+          entidade: 'usuarios',
+          entidade_id: usuarioId,
+          acao: 'LOGOUT',
+          ip_address: ipAddress,
+        },
+        client
+      );
     });
   }
 }
@@ -267,6 +293,7 @@ export async function getMe(
       precisa_trocar_senha: user.precisa_trocar_senha,
       mustChangePassword: user.precisa_trocar_senha,
       primeiro_acesso_concluido: user.primeiro_acesso_concluido,
+      biometria_habilitada: user.biometria_habilitada,
       is_global_admin: context.active_roles.includes('ADMIN_GLOBAL'),
     },
     data: {
@@ -278,6 +305,7 @@ export async function getMe(
         fotoUrl: user.foto_url,
         mustChangePassword: user.precisa_trocar_senha,
         primeiroAcessoConcluido: user.primeiro_acesso_concluido,
+        biometriaHabilitada: user.biometria_habilitada,
       },
     },
     presbiterio,

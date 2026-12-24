@@ -2,6 +2,7 @@ import { FormEvent, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, Pencil, Plus, Trash2 } from 'lucide-react';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
+import { getLedCelulaIds, isAdminRole, useOptionalAuth } from '../../lib/rbac';
 import {
   AcompanhamentoItem,
   createAcompanhamento,
@@ -12,8 +13,19 @@ import {
 
 export function AcompanhamentosPage() {
   const qc = useQueryClient();
+  const auth = useOptionalAuth();
+  const papel = auth ? (auth.contextoAtivo?.papel_codigo ?? 'MEMBRO') : 'ADMIN_LOCAL';
+  const isAdmin = isAdminRole(papel);
+  const isLider = papel === 'LIDER_CELULA';
+  const ledIds = getLedCelulaIds(auth?.celulasLideradas, auth?.contextoAtivo?.celula_id);
+  const celulasLideradasList = auth?.celulasLideradas ?? [];
+  const defaultCelulaId =
+    auth?.contextoAtivo?.celula_id ?? celulasLideradasList[0]?.id ?? '';
+  const canCreate = isAdmin || isLider;
+
   const [createOpen, setCreateOpen] = useState(false);
   const [titulo, setTitulo] = useState('');
+  const [celulaId, setCelulaId] = useState(defaultCelulaId);
   const [viewItem, setViewItem] = useState<AcompanhamentoItem | null>(null);
   const [editing, setEditing] = useState<{
     id: string;
@@ -29,7 +41,15 @@ export function AcompanhamentosPage() {
   });
 
   const createMut = useMutation({
-    mutationFn: () => createAcompanhamento({ titulo, progresso_percentual: 0, status: 'EM_ANDAMENTO' }),
+    mutationFn: () =>
+      createAcompanhamento({
+        titulo,
+        progresso_percentual: 0,
+        status: 'EM_ANDAMENTO',
+        ...(isLider && (celulaId || defaultCelulaId)
+          ? { celula_id: celulaId || defaultCelulaId }
+          : {}),
+      }),
     onSuccess: () => {
       setCreateOpen(false);
       setTitulo('');
@@ -68,71 +88,90 @@ export function AcompanhamentosPage() {
     if (editing) updateMut.mutate();
   }
 
+  function canEditItem(item: AcompanhamentoItem): boolean {
+    if (isAdmin) return true;
+    if (!isLider) return false;
+    if (!item.celula_id) return false;
+    return ledIds.size === 0 ? false : ledIds.has(item.celula_id);
+  }
+
   return (
     <div className="space-y-3">
-      <div className="flex justify-end">
-        <button
-          type="button"
-          onClick={() => setCreateOpen(true)}
-          className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-medium text-white"
-        >
-          <Plus className="h-4 w-4" /> Novo Acompanhamento
-        </button>
-      </div>
-
-      {(data?.data ?? []).map((a) => (
-        <div key={a.id} className="rounded-2xl bg-white p-4 border border-slate-200 space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="font-semibold text-slate-900">{a.titulo}</h3>
-              <p className="text-xs text-slate-500">
-                {a.celula_nome ?? 'Geral'} • Progresso: {a.progresso_percentual}% • {a.status}
-              </p>
-            </div>
-            <div className="flex gap-1.5">
-              <button
-                type="button"
-                onClick={() => setViewItem(a)}
-                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-slate-200 text-slate-700"
-                aria-label={`Visualizar ${a.titulo}`}
-              >
-                <Eye className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  setEditing({
-                    id: a.id,
-                    titulo: a.titulo,
-                    progresso_percentual: Number(a.progresso_percentual ?? 0),
-                    status: a.status,
-                  })
-                }
-                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-slate-200 text-slate-700"
-                aria-label={`Editar ${a.titulo}`}
-              >
-                <Pencil className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setDeleteTarget(a)}
-                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-red-200 text-red-700"
-                aria-label={`Excluir ${a.titulo}`}
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-          <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
-            <div
-              className="bg-primary h-full"
-              style={{ width: `${Math.min(100, Number(a.progresso_percentual))}%` }}
-            />
-          </div>
+      {canCreate && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() => {
+              setCelulaId(defaultCelulaId);
+              setCreateOpen(true);
+            }}
+            className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-medium text-white"
+          >
+            <Plus className="h-4 w-4" /> Novo Acompanhamento
+          </button>
         </div>
-      ))}
+      )}
 
-      {createOpen && (
+      {(data?.data ?? []).map((a) => {
+        const allowEdit = canEditItem(a);
+        return (
+          <div key={a.id} className="rounded-2xl bg-white p-4 border border-slate-200 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-semibold text-slate-900">{a.titulo}</h3>
+                <p className="text-xs text-slate-500">
+                  {a.celula_nome ?? 'Geral'} • Progresso: {a.progresso_percentual}% • {a.status}
+                </p>
+              </div>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setViewItem(a)}
+                  className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-slate-200 text-slate-700"
+                  aria-label={`Visualizar ${a.titulo}`}
+                >
+                  <Eye className="h-4 w-4" />
+                </button>
+                {allowEdit && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditing({
+                        id: a.id,
+                        titulo: a.titulo,
+                        progresso_percentual: Number(a.progresso_percentual ?? 0),
+                        status: a.status,
+                      })
+                    }
+                    className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-slate-200 text-slate-700"
+                    aria-label={`Editar ${a.titulo}`}
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </button>
+                )}
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget(a)}
+                    className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-red-200 text-red-700"
+                    aria-label={`Excluir ${a.titulo}`}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+              <div
+                className="bg-primary h-full"
+                style={{ width: `${Math.min(100, Number(a.progresso_percentual))}%` }}
+              />
+            </div>
+          </div>
+        );
+      })}
+
+      {createOpen && canCreate && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
           <form onSubmit={handleCreateSubmit} className="w-full max-w-md rounded-2xl bg-white p-5 space-y-3">
             <h3 className="font-semibold text-slate-900">Novo Acompanhamento</h3>
@@ -143,6 +182,20 @@ export function AcompanhamentosPage() {
               placeholder="Título do acompanhamento"
               className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
             />
+            {isLider && celulasLideradasList.length > 0 && (
+              <select
+                aria-label="Grupo do acompanhamento"
+                value={celulaId}
+                onChange={(e) => setCelulaId(e.target.value)}
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm bg-white"
+              >
+                {celulasLideradasList.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome}
+                  </option>
+                ))}
+              </select>
+            )}
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setCreateOpen(false)} className="min-h-[44px] px-4 rounded-xl border border-slate-300 text-sm">
                 Cancelar

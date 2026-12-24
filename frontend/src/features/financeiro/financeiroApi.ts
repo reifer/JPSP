@@ -1,4 +1,6 @@
-import { apiFetch } from '../../lib/api-client';
+import { apiDownloadBlob, apiFetch } from '../../lib/api-client';
+
+export type FormatoExportacaoRelatorio = 'csv' | 'xlsx' | 'pdf';
 
 export interface ContaFinanceira {
   id: string;
@@ -292,7 +294,26 @@ export const financeiroApi = {
         colunas: string[];
         linhas: Array<Record<string, unknown>>;
       };
-    }>(`/financeiro/relatorios/${tipo}?${qs.toString()}`);
+    }>(`/financeiro/relatorios/${encodeURIComponent(tipo)}?${qs.toString()}`);
+  },
+
+  exportRelatorio: async (
+    tipo: string,
+    formato: FormatoExportacaoRelatorio,
+    dataInicio?: string,
+    dataFim?: string
+  ) => {
+    const qs = new URLSearchParams({ formato });
+    if (dataInicio) qs.set('data_inicio', dataInicio);
+    if (dataFim) qs.set('data_fim', dataFim);
+    const result = await apiDownloadBlob(
+      `/financeiro/relatorios/${encodeURIComponent(tipo)}?${qs.toString()}`
+    );
+    const fallbackExt = formato === 'xlsx' ? 'xls' : formato;
+    return {
+      ...result,
+      filename: result.filename ?? `${tipo}.${fallbackExt}`,
+    };
   },
 
   listHistorico: (page = 1) =>

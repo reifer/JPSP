@@ -4,7 +4,8 @@ export default {
   theme: {
     extend: {
       colors: {
-        primary: 'var(--color-primary, #1E3A8A)',
+        primary: 'rgb(var(--color-primary-rgb, 30 58 138) / <alpha-value>)',
+        'on-primary': 'var(--color-on-primary, #FFFFFF)',
       },
     },
   },

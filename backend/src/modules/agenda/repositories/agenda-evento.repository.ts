@@ -46,6 +46,28 @@ export async function findEventoById(id: string) {
   return res.rows[0] ?? null;
 }
 
+export async function findMinhaInscricaoByEvento(eventoId: string, pessoaId: string) {
+  const res = await pool.query<{
+    id: string;
+    evento_id: string;
+    igreja_id: string;
+    pessoa_id: string;
+    status_inscricao: string;
+    codigo_checkin: string;
+    checkin_em: string | null;
+  }>(
+    `SELECT i.id, i.evento_id, i.igreja_id, i.pessoa_id,
+            i.status_inscricao::text AS status_inscricao,
+            i.codigo_checkin, i.checkin_em
+     FROM agenda_evento_inscricoes i
+     WHERE i.evento_id = $1 AND i.pessoa_id = $2 AND i.status_inscricao <> 'CANCELADA'
+     ORDER BY i.created_at DESC
+     LIMIT 1`,
+    [eventoId, pessoaId]
+  );
+  return res.rows[0] ?? null;
+}
+
 export async function findEventoForUpdate(client: PoolClient, id: string) {
   const res = await client.query(
     `SELECT * FROM agenda_eventos WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`,
@@ -203,6 +225,30 @@ export async function listInscricoesByEvento(
     [eventoId, tenantIgrejaId]
   );
   return res.rows;
+}
+
+export async function findInscricaoByIdForUpdate(
+  client: PoolClient,
+  eventoId: string,
+  inscricaoId: string
+) {
+  const res = await client.query<{
+    id: string;
+    evento_id: string;
+    igreja_id: string;
+    pessoa_id: string | null;
+    status_inscricao: string;
+    evento_escopo: 'PRESBITERIO' | 'LOCAL';
+    evento_igreja_id: string | null;
+  }>(
+    `SELECT i.*, e.escopo AS evento_escopo, e.igreja_id AS evento_igreja_id
+     FROM agenda_evento_inscricoes i
+     INNER JOIN agenda_eventos e ON e.id = i.evento_id AND e.deleted_at IS NULL
+     WHERE i.id = $1 AND i.evento_id = $2
+     FOR UPDATE OF i`,
+    [inscricaoId, eventoId]
+  );
+  return res.rows[0] ?? null;
 }
 
 export async function cancelarInscricao(

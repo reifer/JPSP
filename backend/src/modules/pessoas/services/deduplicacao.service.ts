@@ -71,7 +71,14 @@ export async function autocadastroPublico(
 }
 
 export async function listarPendentes(req: Request) {
-  const res = await pool.query(
+  const res = await pool.query<{
+    id: string;
+    igreja_id: string | null;
+    nome_completo: string;
+    email: string | null;
+    telefone: string | null;
+    [key: string]: unknown;
+  }>(
     `SELECT p.*, COALESCE(NULLIF(TRIM(il.nome_igreja), ''), il.nome_juventude) AS igreja_nome
      FROM pessoas p
      INNER JOIN igrejas_locais il ON il.id = p.igreja_id
@@ -80,7 +87,25 @@ export async function listarPendentes(req: Request) {
      ORDER BY p.created_at DESC`,
     [req.tenantIgrejaId ?? null]
   );
-  return res.rows;
+
+  return Promise.all(
+    res.rows.map(async (row) => {
+      const possiveis_duplicatas = row.igreja_id
+        ? await pessoaRepo.findPossiveisDuplicatas({
+            igrejaId: row.igreja_id,
+            nomeCompleto: row.nome_completo,
+            email: row.email,
+            telefone: row.telefone,
+            excludePessoaId: row.id,
+            excludePendentes: true,
+          })
+        : [];
+      return {
+        ...row,
+        possiveis_duplicatas,
+      };
+    })
+  );
 }
 
 export async function aprovarPendente(

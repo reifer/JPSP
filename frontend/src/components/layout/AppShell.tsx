@@ -13,7 +13,8 @@ import { Sidebar } from './Sidebar';
 import { TenantSwitcher } from './TenantSwitcher';
 
 export function AppShell() {
-  const { usuario, logout } = useAuth();
+  const { usuario, logout, contextoAtivo } = useAuth();
+  const outletContextKey = `${contextoAtivo?.modo ?? 'DEFAULT'}:${contextoAtivo?.igreja_id ?? 'NONE'}:${contextoAtivo?.papel_codigo ?? 'NONE'}:${contextoAtivo?.celula_id ?? 'NONE'}`;
   const { headerTitle, headerSubtitle, headerLogoUrl, headerFallbackText } = useTenantTheme();
   const [logoError, setLogoError] = useState(false);
 
@@ -81,7 +82,7 @@ export function AppShell() {
       <div className="flex-1 flex min-h-0">
         <Sidebar />
         <main className="flex-1 p-4 sm:p-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-6 overflow-x-hidden">
-          <Outlet />
+          <Outlet key={outletContextKey} />
         </main>
       </div>
 

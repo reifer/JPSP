@@ -1,10 +1,66 @@
 import { PoolClient } from 'pg';
 import { pool } from '../../../config/database';
+import { AppError } from '../../../shared/errors/AppError';
 import {
   CreateReuniaoCelulaInput,
   MetricasReunioesQuery,
   UpdateReuniaoCelulaInput,
 } from '../schemas/celula.schemas';
+
+export async function assertReuniaoReferenciasSameTenant(
+  client: PoolClient,
+  igrejaId: string,
+  params: {
+    presencaPessoaIds?: string[];
+    visitantePessoaIds?: string[];
+    estudoId?: string | null;
+  }
+): Promise<void> {
+  const uniquePessoaIds = Array.from(
+    new Set([...(params.presencaPessoaIds ?? []), ...(params.visitantePessoaIds ?? [])])
+  );
+  if (uniquePessoaIds.length > 0) {
+    const res = await client.query<{
+      id: string;
+      igreja_id: string | null;
+      deleted_at: Date | null;
+    }>(
+      `SELECT id, igreja_id, deleted_at FROM pessoas WHERE id = ANY($1::uuid[])`,
+      [uniquePessoaIds]
+    );
+    if (res.rows.length !== uniquePessoaIds.length || res.rows.some((r) => r.deleted_at !== null)) {
+      throw new AppError(
+        404,
+        'Uma ou mais pessoas informadas na reunião não foram encontradas.',
+        'NOT_FOUND'
+      );
+    }
+    if (res.rows.some((r) => r.igreja_id !== igrejaId)) {
+      throw new AppError(
+        403,
+        'Não é permitido vincular presença ou visitante de outra igreja na reunião.',
+        'FORBIDDEN_TENANT'
+      );
+    }
+  }
+
+  if (params.estudoId) {
+    const estRes = await client.query<{ id: string; escopo: string; igreja_id: string | null }>(
+      `SELECT id, escopo::text AS escopo, igreja_id
+       FROM ensino_estudos
+       WHERE id = $1 AND deleted_at IS NULL
+       LIMIT 1`,
+      [params.estudoId]
+    );
+    const estudo = estRes.rows[0];
+    if (!estudo) {
+      throw new AppError(404, 'Estudo informado não encontrado.', 'NOT_FOUND');
+    }
+    if (estudo.escopo === 'LOCAL' && estudo.igreja_id !== igrejaId) {
+      throw new AppError(403, 'Estudo informado pertence a outra igreja.', 'FORBIDDEN_TENANT');
+    }
+  }
+}
 
 export async function listReunioesByCelula(celulaId: string, membroPessoaId?: string | null) {
   const res = await pool.query(
@@ -58,6 +114,14 @@ export async function createReuniaoWithPresencas(
   }
 ) {
   const visitantesList = params.input.visitantes ?? [];
+  await assertReuniaoReferenciasSameTenant(client, params.igrejaId, {
+    presencaPessoaIds: params.input.presencas.map((p) => p.pessoa_id),
+    visitantePessoaIds: visitantesList
+      .map((v) => v.pessoa_id)
+      .filter((id): id is string => Boolean(id)),
+    estudoId: params.input.estudo_id ?? null,
+  });
+
   const qtdVisitantesConsolidada =
     visitantesList.length > 0 ? visitantesList.length : (params.input.qtd_visitantes ?? 0);
   const valorTotal = params.input.valor_total ?? 0;
@@ -149,8 +213,17 @@ export async function updateReuniaoWithPresencas(
   client: PoolClient,
   reuniaoId: string,
   celulaId: string,
+  igrejaId: string,
   input: UpdateReuniaoCelulaInput
 ) {
+  await assertReuniaoReferenciasSameTenant(client, igrejaId, {
+    presencaPessoaIds: input.presencas?.map((p) => p.pessoa_id) ?? [],
+    visitantePessoaIds: (input.visitantes ?? [])
+      .map((v) => v.pessoa_id)
+      .filter((id): id is string => Boolean(id)),
+    estudoId: input.estudo_id ?? null,
+  });
+
   const hasVisitantesArray = input.visitantes !== undefined;
   const qtdVisitantesParam = hasVisitantesArray
     ? input.visitantes!.length > 0

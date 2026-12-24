@@ -264,6 +264,21 @@ export async function listContatoCategorias(scope: FinanceiroScope) {
   return res.rows;
 }
 
+export async function findContatoCategoriaByIdRaw(id: string) {
+  const res = await pool.query<{
+    id: string;
+    escopo: 'PRESBITERIO' | 'LOCAL';
+    presbiterio_id: string | null;
+    igreja_id: string | null;
+    nome: string;
+  }>(
+    `SELECT id, escopo, presbiterio_id, igreja_id, nome
+     FROM financeiro_contato_categorias WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
+    [id]
+  );
+  return res.rows[0] ?? null;
+}
+
 export async function createContatoCategoria(scope: FinanceiroScope, input: CreateContatoCategoriaInput) {
   const res = await pool.query(
     `INSERT INTO financeiro_contato_categorias (escopo, presbiterio_id, igreja_id, nome)

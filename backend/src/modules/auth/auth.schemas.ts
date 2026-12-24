@@ -5,13 +5,18 @@ export const loginSchema = z.object({
   senha: z.string().min(6, 'Senha deve ter ao menos 6 caracteres'),
 });
 
-export const switchContextSchema = z.object({
-  modo: z.enum(['PRESBITERIO', 'LOCAL']),
-  igreja_id: z.string().uuid().nullable().optional(),
-  papel_codigo: z
-    .enum(['ADMIN_GLOBAL', 'ADMIN_LOCAL', 'LIDER_CELULA', 'MEMBRO'])
-    .optional(),
-});
+export const switchContextSchema = z
+  .object({
+    modo: z.enum(['PRESBITERIO', 'LOCAL']),
+    igreja_id: z.string().uuid().nullable().optional(),
+    papel_codigo: z
+      .enum(['ADMIN_GLOBAL', 'ADMIN_LOCAL', 'LIDER_CELULA', 'MEMBRO'])
+      .optional(),
+  })
+  .refine((data) => data.modo !== 'LOCAL' || Boolean(data.igreja_id), {
+    message: 'igreja_id é obrigatório quando modo for LOCAL.',
+    path: ['igreja_id'],
+  });
 
 export const forgotPasswordSchema = z.object({
   email: z.string().trim().email('E-mail inválido'),

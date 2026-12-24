@@ -8,7 +8,9 @@ name: Deploy HOM (lighthouse-v1)
 #   backend/dist e frontend/dist no runner do GitHub Actions, publicando os
 #   artefatos compilados.
 # - Job `deploy`: baixa os artefatos, transfere via SCP e faz deploy leve em
-#   /var/www/jpsp (sem rodar `tsc` ou `vite build` na VM).
+#   /var/www/jpsp (sem rodar `tsc`/`vite build`, nem `git checkout`/`git reset`
+#   na VM). Publica apenas artefatos de runtime, limpa docs/*.md/dev legados
+#   fora de node_modules e aplica gate bloqueante (exit 1) contra vazamento.
 #
 # Premissas da VM atual (lighthouse-v1 — 34.26.225.73):
 # - Caminho da aplicacao: /var/www/jpsp
@@ -102,8 +104,11 @@ jobs:
       - name: Testes do Frontend
         run: npm --workspace=frontend run test
 
-      - name: Build do Backend
-        run: npm run build:backend
+      - name: Build do Backend (incluindo migrations SQL de runtime)
+        run: |
+          npm run build:backend
+          mkdir -p backend/dist/database/migrations
+          cp -p backend/src/database/migrations/*.sql backend/dist/database/migrations/
 
       - name: Build do Frontend (PWA + SW)
         run: npm run build:frontend
@@ -111,16 +116,33 @@ jobs:
       - name: Validar artefatos compilados
         run: |
           test -f backend/dist/server.js
+          test -f backend/dist/database/migrate.js
+          test -f backend/dist/database/migrations/001_init_global_schema.sql
           test -f frontend/dist/sw.js
 
-      - name: Empacotar backend/dist e frontend/dist
+      - name: Empacotar apenas artefatos de runtime (sem docs nem Markdown)
         run: |
+          find backend/dist frontend/dist -type d -name docs -prune -exec rm -rf {} +
+          find backend/dist frontend/dist -type f \( -iname '*.md' -o -iname '*.markdown' \) -exec rm -f {} +
           mkdir -p .ci-artifacts
-          tar -czf .ci-artifacts/backend-dist.tar.gz -C backend dist
-          tar -czf .ci-artifacts/frontend-dist.tar.gz -C frontend dist
+          tar --exclude='*.md' --exclude='*.MD' --exclude='*.markdown' --exclude='docs' --exclude='docs/*' \
+            -czf .ci-artifacts/backend-dist.tar.gz -C backend dist
+          tar --exclude='*.md' --exclude='*.MD' --exclude='*.markdown' --exclude='docs' --exclude='docs/*' \
+            -czf .ci-artifacts/frontend-dist.tar.gz -C frontend dist
+          tar -czf .ci-artifacts/runtime-meta.tar.gz \
+            package.json \
+            package-lock.json \
+            backend/package.json \
+            frontend/package.json \
+            scripts/backup-db.sh
+          for archive in .ci-artifacts/backend-dist.tar.gz .ci-artifacts/frontend-dist.tar.gz .ci-artifacts/runtime-meta.tar.gz; do
+            test -s "$archive"
+            if tar -tzf "$archive" | grep -E -i '(^|/)docs(/|$)|\.(md|markdown)$|(^|/)(\.skills|\.gemini|\.claude|\.cursor|\.agents|\.github)(/|$)|(^|/)skills-lock\.json$|(^|/)\.env(\.|$)'; then
+              echo "::error::Artefato proibido detectado no pacote ${archive}"
+              exit 1
+            fi
+          done
           ls -lh .ci-artifacts/
-          test -s .ci-artifacts/backend-dist.tar.gz
-          test -s .ci-artifacts/frontend-dist.tar.gz
 
       - name: Publicar artefatos para o deploy
         uses: actions/upload-artifact@v4
@@ -151,6 +173,7 @@ jobs:
           ls -lh .ci-artifacts/
           test -s .ci-artifacts/backend-dist.tar.gz
           test -s .ci-artifacts/frontend-dist.tar.gz
+          test -s .ci-artifacts/runtime-meta.tar.gz
 
       - name: Validar secrets SSH obrigatórios
         shell: bash
@@ -187,6 +210,7 @@ jobs:
           scp -i ~/.ssh/hom_deploy_key -o StrictHostKeyChecking=yes \
             .ci-artifacts/backend-dist.tar.gz \
             .ci-artifacts/frontend-dist.tar.gz \
+            .ci-artifacts/runtime-meta.tar.gz \
             "${HOM_USERNAME}@${HOM_HOST}:/tmp/"
 
       - name: Executar deploy leve em /var/www/jpsp
@@ -212,10 +236,10 @@ jobs:
             docker start lighthouse_db >/dev/null 2>&1 || true
           fi
 
-          echo "==> Atualizando branch hom (preservando .env e node_modules)..."
-          git fetch origin hom
-          git checkout hom
-          git reset --hard origin/hom
+          echo "==> Sincronizando manifestos de runtime (sem git checkout/reset, preservando .env e node_modules)..."
+          mkdir -p "$APP_DIR/backend" "$APP_DIR/frontend" "$APP_DIR/scripts"
+          tar -xzf /tmp/runtime-meta.tar.gz -C "$APP_DIR"
+          rm -f /tmp/runtime-meta.tar.gz
 
           echo "==> Verificando lockfile para reinstalação condicional de node_modules..."
           LOCK_HASH="$(sha256sum package-lock.json | awk '{print $1}')"
@@ -235,7 +259,63 @@ jobs:
           rm -f /tmp/backend-dist.tar.gz /tmp/frontend-dist.tar.gz
 
           test -f "$APP_DIR/backend/dist/server.js"
+          test -f "$APP_DIR/backend/dist/database/migrate.js"
+          test -f "$APP_DIR/backend/dist/database/migrations/001_init_global_schema.sql"
           test -f "$APP_DIR/frontend/dist/sw.js"
+
+          echo "==> Limpando documentação e artefatos de dev/agentes fora de node_modules..."
+          rm -rf \
+            "$APP_DIR/docs" \
+            "$APP_DIR/backend/docs" \
+            "$APP_DIR/frontend/docs" \
+            "$APP_DIR/.skills" \
+            "$APP_DIR/.gemini" \
+            "$APP_DIR/.claude" \
+            "$APP_DIR/.cursor" \
+            "$APP_DIR/.agents" \
+            "$APP_DIR/.github" \
+            "$APP_DIR/skills-lock.json"
+
+          find "$APP_DIR" \
+            \( -name node_modules -o -name .git -o -name uploads -o -name backups \) -prune \
+            -o -type f \( -iname '*.md' -o -iname '*.markdown' \) ! -name '.env*' \
+            -exec rm -f {} +
+
+          echo "==> Gate de verificação: bloqueando deploy se documentação ou arquivos de dev/agentes existirem..."
+          if [ -e "$APP_DIR/docs" ] || [ -L "$APP_DIR/docs" ]; then
+            echo "ERRO [GATE]: /var/www/jpsp/docs existe após sincronização. Abortando deploy!"
+            exit 1
+          fi
+
+          for forbidden_path in \
+            "$APP_DIR/backend/docs" \
+            "$APP_DIR/frontend/docs" \
+            "$APP_DIR/.skills" \
+            "$APP_DIR/.gemini" \
+            "$APP_DIR/.claude" \
+            "$APP_DIR/.cursor" \
+            "$APP_DIR/.agents" \
+            "$APP_DIR/.github" \
+            "$APP_DIR/skills-lock.json"; do
+            if [ -e "$forbidden_path" ] || [ -L "$forbidden_path" ]; then
+              echo "ERRO [GATE]: Caminho proibido encontrado após sincronização: ${forbidden_path}"
+              exit 1
+            fi
+          done
+
+          LEAKED_MD="$(find "$APP_DIR" \
+            \( -name node_modules -o -name .git -o -name uploads -o -name backups \) -prune \
+            -o -type f \( -iname '*.md' -o -iname '*.markdown' \) -print)"
+          if [ -n "$LEAKED_MD" ]; then
+            echo "ERRO [GATE]: Arquivos Markdown encontrados fora de node_modules em ${APP_DIR}:"
+            echo "$LEAKED_MD"
+            exit 1
+          fi
+
+          if [ ! -f "$APP_DIR/.env" ]; then
+            echo "ERRO [GATE]: $APP_DIR/.env ausente após sincronização!"
+            exit 1
+          fi
 
           echo "==> Ajustando permissões de leitura em frontend/dist para o Nginx..."
           chmod o+x "$APP_DIR" "$APP_DIR/frontend"
@@ -272,8 +352,8 @@ jobs:
             exit 1
           fi
 
-          echo "==> Aplicando migrações pendentes (sem seed destrutivo)..."
-          npm run db:migrate
+          echo "==> Aplicando migrações pendentes (runner compilado, sem seed destrutivo)..."
+          NODE_PATH="$APP_DIR/backend/node_modules:$APP_DIR/node_modules" node "$APP_DIR/backend/dist/database/migrate.js"
 
           echo "==> Iniciando/Reiniciando PM2 (lighthouse-backend)..."
           if pm2 describe lighthouse-backend >/dev/null 2>&1; then

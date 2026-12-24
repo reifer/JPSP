@@ -397,7 +397,10 @@ export async function getIgrejaExtraData(params: {
             AND NOT EXISTS (SELECT 1 FROM celula_membros cm WHERE cm.pessoa_id = p.id AND cm.ativo = TRUE)) AS pessoas_sem_celula,
          (SELECT COUNT(DISTINCT m.pessoa_id)::int FROM ensino_turma_matriculas m
             JOIN ensino_turmas t ON t.id = m.turma_id
-            WHERE m.igreja_id = $1 AND t.status IN ('ABERTA', 'EM_ANDAMENTO')) AS alunos_ensino_ativos,
+            WHERE m.igreja_id = $1
+              AND m.status_matricula = 'ATIVO'
+              AND t.deleted_at IS NULL
+              AND t.status IN ('PREPARANDO', 'EM_ANDAMENTO')) AS alunos_ensino_ativos,
          COALESCE((
            SELECT SUM(c.saldo_inicial
              + COALESCE((SELECT SUM(t.valor) FROM financeiro_transacoes t WHERE t.conta_id = c.id AND t.deleted_at IS NULL AND t.status = 'PAGO' AND t.tipo IN ('RECEITA','TRANSF_RECEBIDA')), 0)

@@ -39,7 +39,14 @@ export async function getEventoDetail(req: Request, id: string) {
     throw new AppError(403, 'Acesso negado a evento de outra igreja.', 'FORBIDDEN_TENANT');
   }
 
-  return evento;
+  const minhaInscricao = req.user?.pessoa_id
+    ? await eventoRepo.findMinhaInscricaoByEvento(id, req.user.pessoa_id)
+    : null;
+
+  return {
+    ...evento,
+    minha_inscricao: minhaInscricao,
+  };
 }
 
 export async function createEvento(
@@ -247,8 +254,42 @@ export async function deleteEvento(req: Request, id: string) {
 }
 
 export async function listInscricoes(req: Request, eventoId: string) {
-  await getEventoDetail(req, eventoId);
-  const isGlobal = Boolean(req.activeRoles?.includes('ADMIN_GLOBAL'));
+  const evento = await getEventoDetail(req, eventoId);
+  const roles = req.activeRoles ?? [];
+  const isGlobal = roles.includes('ADMIN_GLOBAL');
+  const isFullReader =
+    isGlobal ||
+    roles.includes('ADMIN_LOCAL') ||
+    Boolean(req.activeDesignacoes?.includes('FINANCEIRO'));
+
+  if (!isFullReader) {
+    if (evento.status !== 'PUBLICADO') {
+      throw new AppError(
+        403,
+        'Inscrições indisponíveis para evento não publicado.',
+        'EVENT_NOT_PUBLISHED'
+      );
+    }
+    const rows = await eventoRepo.listInscricoesByEvento(
+      eventoId,
+      req.tenantIgrejaId ?? null
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      evento_id: row.evento_id,
+      igreja_id: row.igreja_id,
+      pessoa_id: row.pessoa_id,
+      nome_completo: row.nome_completo,
+      visitante_nome: row.visitante_nome,
+      igreja_nome: row.igreja_nome,
+      status_inscricao: row.status_inscricao,
+      codigo_checkin: row.codigo_checkin,
+      checkin_em: row.checkin_em,
+      checkin_por_usuario_id: row.checkin_por_usuario_id,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+    }));
+  }
 
   return eventoRepo.listInscricoesByEvento(
     eventoId,
@@ -266,15 +307,105 @@ export async function createInscricoes(
     throw new AppError(400, 'Selecione uma igreja local para inscrever participantes.', 'TENANT_REQUIRED');
   }
 
+  const roles = req.activeRoles ?? [];
+  const isGlobal = roles.includes('ADMIN_GLOBAL');
+  const isAdmin = isGlobal || roles.includes('ADMIN_LOCAL');
+  const isLiderOnly = !isAdmin && roles.includes('LIDER_CELULA');
+  const isMembroOnly = !isAdmin && !isLiderOnly;
+
   return withTransaction(async (client) => {
     const evento = await eventoRepo.findEventoForUpdate(client, eventoId);
     if (!evento) throw new AppError(404, 'Evento não encontrado.', 'NOT_FOUND');
+
+    if (evento.escopo === 'LOCAL' && evento.igreja_id !== igrejaId) {
+      throw new AppError(
+        403,
+        'Acesso negado para inscrição em evento de outra igreja.',
+        'FORBIDDEN_TENANT'
+      );
+    }
+
+    if (evento.status !== 'PUBLICADO') {
+      throw new AppError(
+        403,
+        'Inscrições só são permitidas em eventos publicados.',
+        'EVENT_NOT_PUBLISHED'
+      );
+    }
+
+    if (isMembroOnly) {
+      if (!input.pessoa_ids || input.pessoa_ids.length === 0 || Boolean(input.visitante_nome)) {
+        throw new AppError(
+          403,
+          'Membros só podem realizar a própria inscrição.',
+          'FORBIDDEN_ROLE'
+        );
+      }
+      if (input.pessoa_ids.some((pid) => pid !== req.user!.pessoa_id)) {
+        throw new AppError(
+          403,
+          'Você só pode inscrever a si mesmo no evento.',
+          'FORBIDDEN_ROLE'
+        );
+      }
+    }
+
+    if (input.pessoa_ids && input.pessoa_ids.length > 0) {
+      const uniqueIds = Array.from(new Set(input.pessoa_ids));
+      const pessoasRes = await client.query<{ id: string; igreja_id: string | null }>(
+        `SELECT id, igreja_id FROM pessoas WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL`,
+        [uniqueIds]
+      );
+      if (pessoasRes.rows.length !== uniqueIds.length) {
+        throw new AppError(
+          404,
+          'Uma ou mais pessoas informadas não foram encontradas.',
+          'NOT_FOUND'
+        );
+      }
+      if (pessoasRes.rows.some((p) => p.igreja_id !== igrejaId)) {
+        throw new AppError(
+          403,
+          'Não é permitido inscrever pessoa de outra igreja.',
+          'FORBIDDEN_TENANT'
+        );
+      }
+
+      if (isLiderOnly) {
+        const otherPessoaIds = uniqueIds.filter((pid) => pid !== req.user!.pessoa_id);
+        if (otherPessoaIds.length > 0) {
+          const allowedCelulas = req.allowedCelulaIds ?? [];
+          if (allowedCelulas.length === 0) {
+            throw new AppError(
+              403,
+              'Você só pode inscrever participantes dos grupos que lidera.',
+              'FORBIDDEN_CELULA'
+            );
+          }
+          const membersRes = await client.query<{ pessoa_id: string }>(
+            `SELECT DISTINCT pessoa_id
+             FROM celula_membros
+             WHERE pessoa_id = ANY($1::uuid[])
+               AND celula_id = ANY($2::uuid[])
+               AND ativo = TRUE`,
+            [otherPessoaIds, allowedCelulas]
+          );
+          if (membersRes.rows.length !== otherPessoaIds.length) {
+            throw new AppError(
+              403,
+              'Você só pode inscrever participantes dos grupos que lidera.',
+              'FORBIDDEN_CELULA'
+            );
+          }
+        }
+      }
+    }
 
     let ocupadas = await eventoRepo.countVagasOcupadas(client, eventoId);
     const createdList = [];
 
     const targets: Array<{ pessoaId: string | null }> = input.pessoa_ids
-      ? input.pessoa_ids.map((pid) => ({ pessoaId: pid }))
+      ? Array.from(new Set(input.pessoa_ids)).map((pid) => ({ pessoaId: pid }))
       : [{ pessoaId: null }];
 
     for (const target of targets) {
@@ -310,7 +441,38 @@ export async function cancelarInscricao(
   eventoId: string,
   inscricaoId: string
 ) {
+  const roles = req.activeRoles ?? [];
+  const isGlobal = roles.includes('ADMIN_GLOBAL');
+  const isAdminLocal = roles.includes('ADMIN_LOCAL');
+
   return withTransaction(async (client) => {
+    const existing = await eventoRepo.findInscricaoByIdForUpdate(client, eventoId, inscricaoId);
+    if (!existing) {
+      throw new AppError(404, 'Inscrição não encontrada ou já cancelada.', 'NOT_FOUND');
+    }
+
+    if (
+      !isGlobal &&
+      (existing.igreja_id !== req.tenantIgrejaId ||
+        (existing.evento_escopo === 'LOCAL' && existing.evento_igreja_id !== req.tenantIgrejaId))
+    ) {
+      throw new AppError(403, 'Acesso negado a inscrição de outra igreja.', 'FORBIDDEN_TENANT');
+    }
+
+    if (!isGlobal && !isAdminLocal) {
+      if (!existing.pessoa_id || existing.pessoa_id !== req.user!.pessoa_id) {
+        throw new AppError(
+          403,
+          'Você só pode cancelar a sua própria inscrição.',
+          'FORBIDDEN_ROLE'
+        );
+      }
+    }
+
+    if (existing.status_inscricao === 'CANCELADA') {
+      throw new AppError(404, 'Inscrição não encontrada ou já cancelada.', 'NOT_FOUND');
+    }
+
     const canceled = await eventoRepo.cancelarInscricao(client, eventoId, inscricaoId);
     if (!canceled) {
       throw new AppError(404, 'Inscrição não encontrada ou já cancelada.', 'NOT_FOUND');

@@ -438,26 +438,102 @@ export async function deleteCampoAdicionalController(req: Request, res: Response
 export async function createVinculoFamiliarController(req: Request, res: Response): Promise<void> {
   const pessoaId = String(req.params.id);
   const input = req.body as CreateVinculoFamiliarInput;
+  if (pessoaId === input.pessoa_relacionada_id) {
+    throw new AppError(
+      400,
+      'Não é permitido criar vínculo familiar da pessoa consigo mesma.',
+      'VALIDATION_ERROR'
+    );
+  }
+
   const pessoa = await pessoaRepo.findPessoaById(pessoaId);
-  if (!pessoa) throw new AppError(404, 'Pessoa não encontrada.', 'NOT_FOUND');
+  if (!pessoa || pessoa.deleted_at) {
+    throw new AppError(404, 'Pessoa não encontrada.', 'NOT_FOUND');
+  }
+
+  const isGlobal = Boolean(req.activeRoles?.includes('ADMIN_GLOBAL'));
+  if (!isGlobal && pessoa.igreja_id !== req.tenantIgrejaId) {
+    throw new AppError(403, 'Acesso negado a pessoa de outra igreja.', 'FORBIDDEN_TENANT');
+  }
 
   if (!pessoa.igreja_id) {
     throw new AppError(400, 'Vínculo familiar requer pessoa vinculada a uma igreja local.', 'VALIDATION_ERROR');
   }
+
+  const relacionada = await pessoaRepo.findPessoaById(input.pessoa_relacionada_id);
+  if (!relacionada || relacionada.deleted_at) {
+    throw new AppError(404, 'Pessoa relacionada não encontrada.', 'NOT_FOUND');
+  }
+  if (!isGlobal && relacionada.igreja_id !== req.tenantIgrejaId) {
+    throw new AppError(
+      403,
+      'Não é permitido criar vínculo familiar com pessoa de outra igreja.',
+      'FORBIDDEN_TENANT'
+    );
+  }
+  if (relacionada.igreja_id !== pessoa.igreja_id) {
+    throw new AppError(
+      403,
+      'Ambas as pessoas do vínculo familiar devem pertencer à mesma igreja.',
+      'FORBIDDEN_TENANT'
+    );
+  }
+
   const created = await auxRepo.createVinculoFamiliar({
     igrejaId: pessoa.igreja_id,
     pessoaId,
     pessoaRelacionadaId: input.pessoa_relacionada_id,
     tipoVinculo: input.tipo_vinculo,
   });
+
+  await recordAuditLog({
+    usuario_id: req.user!.id,
+    presbiterio_id: req.presbiterioId ?? null,
+    igreja_id: pessoa.igreja_id,
+    entidade: 'pessoa_vinculos_familiares',
+    entidade_id: created.id,
+    acao: 'CREATE',
+    dados_novos: created,
+    ip_address: req.ip ?? null,
+  });
+
   res.status(201).json({ data: created });
 }
 
 export async function deleteVinculoFamiliarController(req: Request, res: Response): Promise<void> {
+  const pessoaId = String(req.params.id);
+  const vinculoId = String(req.params.vinculoId);
+  const pessoa = await pessoaRepo.findPessoaById(pessoaId);
+  if (!pessoa) throw new AppError(404, 'Pessoa não encontrada.', 'NOT_FOUND');
+
+  const isGlobal = Boolean(req.activeRoles?.includes('ADMIN_GLOBAL'));
+  if (!isGlobal && pessoa.igreja_id !== req.tenantIgrejaId) {
+    throw new AppError(403, 'Acesso negado a pessoa de outra igreja.', 'FORBIDDEN_TENANT');
+  }
+
+  const vinculo = await auxRepo.findVinculoFamiliarById(pessoaId, vinculoId);
+  if (!vinculo) throw new AppError(404, 'Vínculo não encontrado.', 'NOT_FOUND');
+  if (!isGlobal && vinculo.igreja_id !== req.tenantIgrejaId) {
+    throw new AppError(403, 'Acesso negado a vínculo familiar de outra igreja.', 'FORBIDDEN_TENANT');
+  }
+
   const deleted = await auxRepo.deleteVinculoFamiliar(
-    String(req.params.id),
-    String(req.params.vinculoId)
+    pessoaId,
+    vinculoId,
+    isGlobal ? null : (req.tenantIgrejaId ?? null)
   );
   if (!deleted) throw new AppError(404, 'Vínculo não encontrado.', 'NOT_FOUND');
+
+  await recordAuditLog({
+    usuario_id: req.user!.id,
+    presbiterio_id: req.presbiterioId ?? null,
+    igreja_id: vinculo.igreja_id,
+    entidade: 'pessoa_vinculos_familiares',
+    entidade_id: vinculoId,
+    acao: 'DELETE',
+    dados_anteriores: vinculo,
+    ip_address: req.ip ?? null,
+  });
+
   res.status(200).json({ deleted: true });
 }

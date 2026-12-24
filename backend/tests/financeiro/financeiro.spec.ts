@@ -3,6 +3,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { app } from '../../src/app';
 import { pool } from '../../src/config/database';
+import { formatRelatorioPdfBuffer } from '../../src/modules/financeiro/services/relatorios.service';
 
 describe('Módulo Financeiro (Segregação de Caixas, RBAC, Transferências e Orçamentos)', () => {
   let igrejaAId: string;
@@ -123,25 +124,46 @@ describe('Módulo Financeiro (Segregação de Caixas, RBAC, Transferências e Or
     await pool.end();
   });
 
-  it('deve garantir isolamento estrito entre caixas, bloquear LIDER_CELULA (403) e restringir MEMBRO', async () => {
-    // 1. LIDER_CELULA bloqueado em todas as rotas financeiras
-    const liderVisao = await request(app)
-      .get('/api/v1/financeiro/visao-geral')
-      .set('Authorization', `Bearer ${liderAToken}`);
+  it('deve garantir isolamento estrito entre caixas, liberar /meus-comprovantes apenas ao titular e manter 403 nas operações financeiras gerais (API-08)', async () => {
+    // 1. LIDER_CELULA bloqueado nas operações financeiras gerais, mas acessa apenas seus próprios comprovantes
+    const [liderVisao, liderTransacoes, liderContas, liderCreate] = await Promise.all([
+      request(app).get('/api/v1/financeiro/visao-geral').set('Authorization', `Bearer ${liderAToken}`),
+      request(app).get('/api/v1/financeiro/transacoes').set('Authorization', `Bearer ${liderAToken}`),
+      request(app).get('/api/v1/financeiro/contas').set('Authorization', `Bearer ${liderAToken}`),
+      request(app)
+        .post('/api/v1/financeiro/transacoes')
+        .set('Authorization', `Bearer ${liderAToken}`)
+        .send({
+          tipo: 'RECEITA',
+          status: 'PAGO',
+          descricao: 'Tentativa Líder',
+          valor: 50,
+          data_competencia: '2026-12-01',
+          data_vencimento: '2026-12-01',
+        }),
+    ]);
     expect(liderVisao.status).toBe(403);
+    expect(liderTransacoes.status).toBe(403);
+    expect(liderContas.status).toBe(403);
+    expect(liderCreate.status).toBe(403);
 
     const liderComp = await request(app)
       .get('/api/v1/financeiro/transacoes/meus-comprovantes')
       .set('Authorization', `Bearer ${liderAToken}`);
-    expect(liderComp.status).toBe(403);
+    expect(liderComp.status).toBe(200);
+    expect(liderComp.body.data).toEqual([]);
 
     // 2. MEMBRO bloqueado na tesouraria, mas acessa meus-comprovantes apenas do seu pessoa_id
-    const membroVisao = await request(app)
-      .get('/api/v1/financeiro/visao-geral')
-      .set('Authorization', `Bearer ${membroAToken}`);
+    const [membroVisao, membroTransacoes, membroContas] = await Promise.all([
+      request(app).get('/api/v1/financeiro/visao-geral').set('Authorization', `Bearer ${membroAToken}`),
+      request(app).get('/api/v1/financeiro/transacoes').set('Authorization', `Bearer ${membroAToken}`),
+      request(app).get('/api/v1/financeiro/contas').set('Authorization', `Bearer ${membroAToken}`),
+    ]);
     expect(membroVisao.status).toBe(403);
+    expect(membroTransacoes.status).toBe(403);
+    expect(membroContas.status).toBe(403);
 
-    // Criar um lançamento vinculado ao membroA e outro ao membroB
+    // Criar um lançamento vinculado ao membroA e outro vinculado ao membroB (em outra igreja)
     const tARes = await request(app)
       .post('/api/v1/financeiro/transacoes')
       .set('Authorization', `Bearer ${tesoureiroAToken}`)
@@ -157,10 +179,20 @@ describe('Módulo Financeiro (Segregação de Caixas, RBAC, Transferências e Or
       });
     expect(tARes.status).toBe(201);
 
+    await pool.query(
+      `INSERT INTO financeiro_transacoes (
+         escopo, igreja_id, pessoa_id, tipo, status, descricao, valor,
+         data_competencia, data_vencimento, data_pagamento
+       ) VALUES ('LOCAL', $1, $2, 'RECEITA', 'PAGO', 'Dízimo Membro B', 200.00, '2026-12-01', '2026-12-01', '2026-12-01')`,
+      [igrejaBId, membroBPessoaId]
+    );
+
     const membroComp = await request(app)
       .get('/api/v1/financeiro/transacoes/meus-comprovantes')
       .set('Authorization', `Bearer ${membroAToken}`);
-    expect(membroComp.status).toBe(403);
+    expect(membroComp.status).toBe(200);
+    expect(membroComp.body.data).toHaveLength(1);
+    expect(membroComp.body.data[0].descricao).toBe('Dízimo Membro A');
 
     // 3. ADMIN_LOCAL não acessa consolidado do Presbitério nem caixa de outra igreja
     const localConsolidado = await request(app)
@@ -174,12 +206,57 @@ describe('Módulo Financeiro (Segregação de Caixas, RBAC, Transferências e Or
       .set('X-Context-Igreja-Id', igrejaBId);
     expect(crossTenant.status).toBe(403);
 
-    // 4. ADMIN_GLOBAL em modo PRESBITERIO acessa consolidado das 13 igrejas
-    const globalConsolidado = await request(app)
-      .get('/api/v1/financeiro/consolidado-presbiterio')
-      .set('Authorization', `Bearer ${adminGlobalToken}`)
-      .set('X-Context-Modo', 'PRESBITERIO');
+    // 4. ADMIN_GLOBAL segue estritamente bloqueado (403) nas operações financeiras gerais (PRESBITERIO e LOCAL)
+    const [
+      globalConsolidado,
+      globalVisaoPresb,
+      globalTransacoesPresb,
+      globalContasLocal,
+      globalOrcamentosLocal,
+      globalCreateLocal,
+    ] = await Promise.all([
+      request(app)
+        .get('/api/v1/financeiro/consolidado-presbiterio')
+        .set('Authorization', `Bearer ${adminGlobalToken}`)
+        .set('X-Context-Modo', 'PRESBITERIO'),
+      request(app)
+        .get('/api/v1/financeiro/visao-geral')
+        .set('Authorization', `Bearer ${adminGlobalToken}`)
+        .set('X-Context-Modo', 'PRESBITERIO'),
+      request(app)
+        .get('/api/v1/financeiro/transacoes')
+        .set('Authorization', `Bearer ${adminGlobalToken}`)
+        .set('X-Context-Modo', 'PRESBITERIO'),
+      request(app)
+        .get('/api/v1/financeiro/contas')
+        .set('Authorization', `Bearer ${adminGlobalToken}`)
+        .set('X-Context-Modo', 'LOCAL')
+        .set('X-Context-Igreja-Id', igrejaAId),
+      request(app)
+        .get('/api/v1/financeiro/orcamentos')
+        .set('Authorization', `Bearer ${adminGlobalToken}`)
+        .set('X-Context-Modo', 'LOCAL')
+        .set('X-Context-Igreja-Id', igrejaAId),
+      request(app)
+        .post('/api/v1/financeiro/transacoes')
+        .set('Authorization', `Bearer ${adminGlobalToken}`)
+        .set('X-Context-Modo', 'LOCAL')
+        .set('X-Context-Igreja-Id', igrejaAId)
+        .send({
+          tipo: 'RECEITA',
+          status: 'PAGO',
+          descricao: 'Tentativa Admin Global',
+          valor: 100,
+          data_competencia: '2026-12-01',
+          data_vencimento: '2026-12-01',
+        }),
+    ]);
     expect(globalConsolidado.status).toBe(403);
+    expect(globalVisaoPresb.status).toBe(403);
+    expect(globalTransacoesPresb.status).toBe(403);
+    expect(globalContasLocal.status).toBe(403);
+    expect(globalOrcamentosLocal.status).toBe(403);
+    expect(globalCreateLocal.status).toBe(403);
   });
 
   it('deve calcular saldo com saldo_inicial, executar transferência atômica e soft delete conjunto sem distorcer receitas/despesas', async () => {
@@ -321,5 +398,194 @@ describe('Módulo Financeiro (Segregação de Caixas, RBAC, Transferências e Or
       .set('Authorization', `Bearer ${tesoureiroAToken}`)
       .send({ nome: 'Tentativa pós-encerramento' });
     expect(editEncerrado.status).toBe(409);
+  });
+
+  it('PR-02 (API-03, API-13): bloqueia liquidação de inscricao_evento_id cross-tenant/CANCELADA, pessoa_id cross-tenant e FKs de orçamento/contato', async () => {
+    const ts = Date.now();
+
+    // Criar evento local na Igreja A e inscrições (1 ativa na Igreja B e 1 CANCELADA na Igreja A)
+    const evRes = await pool.query<{ id: string }>(
+      `INSERT INTO agenda_eventos (escopo, igreja_id, titulo, inicio_em, pago, valor_inscricao, status)
+       VALUES ('LOCAL', $1, $2, NOW() + INTERVAL '5 days', TRUE, 50.00, 'PUBLICADO') RETURNING id`,
+      [igrejaAId, `Evento Fin PR02 ${ts}`]
+    );
+    const evId = evRes.rows[0]!.id;
+
+    const inscBRes = await pool.query<{ id: string }>(
+      `INSERT INTO agenda_evento_inscricoes (evento_id, igreja_id, pessoa_id, status_inscricao, codigo_checkin)
+       VALUES ($1, $2, $3, 'PENDENTE', $4) RETURNING id`,
+      [evId, igrejaBId, membroBPessoaId, `FINB${String(ts).slice(-6)}`]
+    );
+    const inscBId = inscBRes.rows[0]!.id;
+
+    const inscCancelARes = await pool.query<{ id: string }>(
+      `INSERT INTO agenda_evento_inscricoes (evento_id, igreja_id, pessoa_id, status_inscricao, codigo_checkin)
+       VALUES ($1, $2, $3, 'CANCELADA', $4) RETURNING id`,
+      [evId, igrejaAId, membroAPessoaId, `FINC${String(ts).slice(-6)}`]
+    );
+    const inscCancelAId = inscCancelARes.rows[0]!.id;
+
+    // Categoria financeira e categoria de contato na Igreja B
+    const catFinBRes = await pool.query<{ id: string }>(
+      `INSERT INTO financeiro_categorias (escopo, igreja_id, nome, tipo)
+       VALUES ('LOCAL', $1, $2, 'RECEITA') RETURNING id`,
+      [igrejaBId, `Cat Fin B ${ts}`]
+    );
+    const catFinBId = catFinBRes.rows[0]!.id;
+
+    const catConBRes = await pool.query<{ id: string }>(
+      `INSERT INTO financeiro_contato_categorias (escopo, igreja_id, nome)
+       VALUES ('LOCAL', $1, $2) RETURNING id`,
+      [igrejaBId, `Cat Contato B ${ts}`]
+    );
+    const catConBId = catConBRes.rows[0]!.id;
+
+    const orcARes = await request(app)
+      .post('/api/v1/financeiro/orcamentos')
+      .set('Authorization', `Bearer ${tesoureiroAToken}`)
+      .send({ ano_fiscal: 2027, nome: `Orçamento PR02 ${ts}`, metodo_contabil: 'CAIXA' });
+    expect(orcARes.status).toBe(201);
+    const orcAId = orcARes.body.data.id as string;
+    createdOrcamentoIds.push(orcAId);
+
+    try {
+      // 1. Liquidação de inscricao_evento_id de outra igreja -> 403 FORBIDDEN_TENANT (e inscrição segue PENDENTE)
+      const liqCross = await request(app)
+        .post('/api/v1/financeiro/transacoes')
+        .set('Authorization', `Bearer ${tesoureiroAToken}`)
+        .send({
+          tipo: 'RECEITA',
+          status: 'PAGO',
+          descricao: 'Liquidação Cross Tenant',
+          valor: 50,
+          data_competencia: '2026-12-01',
+          data_vencimento: '2026-12-01',
+          data_pagamento: '2026-12-01',
+          inscricao_evento_id: inscBId,
+        });
+      expect(liqCross.status).toBe(403);
+      expect(liqCross.body.error).toBe('FORBIDDEN_TENANT');
+
+      const inscBCheck = await pool.query<{ status_inscricao: string }>(
+        `SELECT status_inscricao::text FROM agenda_evento_inscricoes WHERE id = $1`,
+        [inscBId]
+      );
+      expect(inscBCheck.rows[0]?.status_inscricao).toBe('PENDENTE');
+
+      // 2. Liquidação de inscrição CANCELADA -> 409 INSCRIPTION_CANCELED
+      const liqCanceled = await request(app)
+        .post('/api/v1/financeiro/transacoes')
+        .set('Authorization', `Bearer ${tesoureiroAToken}`)
+        .send({
+          tipo: 'RECEITA',
+          status: 'PAGO',
+          descricao: 'Liquidação Cancelada',
+          valor: 50,
+          data_competencia: '2026-12-01',
+          data_vencimento: '2026-12-01',
+          data_pagamento: '2026-12-01',
+          inscricao_evento_id: inscCancelAId,
+        });
+      expect(liqCanceled.status).toBe(409);
+      expect(liqCanceled.body.error).toBe('INSCRIPTION_CANCELED');
+
+      // 3. Transação com pessoa_id de outra igreja -> 403 FORBIDDEN_TENANT
+      const txCrossPessoa = await request(app)
+        .post('/api/v1/financeiro/transacoes')
+        .set('Authorization', `Bearer ${tesoureiroAToken}`)
+        .send({
+          tipo: 'RECEITA',
+          status: 'PAGO',
+          descricao: 'Pessoa Cross Tenant',
+          valor: 30,
+          data_competencia: '2026-12-01',
+          data_vencimento: '2026-12-01',
+          data_pagamento: '2026-12-01',
+          pessoa_id: membroBPessoaId,
+        });
+      expect(txCrossPessoa.status).toBe(403);
+      expect(txCrossPessoa.body.error).toBe('FORBIDDEN_TENANT');
+
+      // 4. Orçamento com categoria_id de outra igreja -> 403 FORBIDDEN_TENANT
+      const orcCross = await request(app)
+        .patch(`/api/v1/financeiro/orcamentos/${orcAId}/linhas`)
+        .set('Authorization', `Bearer ${tesoureiroAToken}`)
+        .send({
+          linhas: [{ categoria_id: catFinBId, mes: 1, valor_planejado: 100 }],
+        });
+      expect(orcCross.status).toBe(403);
+      expect(orcCross.body.error).toBe('FORBIDDEN_TENANT');
+
+      // 5. Contato com categoria_id de outra igreja -> 403 FORBIDDEN_TENANT
+      const contatoCross = await request(app)
+        .post('/api/v1/financeiro/contatos')
+        .set('Authorization', `Bearer ${tesoureiroAToken}`)
+        .send({
+          nome: 'Fornecedor Cross',
+          tipo_pessoa: 'PJ',
+          categoria_id: catConBId,
+        });
+      expect(contatoCross.status).toBe(403);
+      expect(contatoCross.body.error).toBe('FORBIDDEN_TENANT');
+    } finally {
+      await pool.query(`DELETE FROM agenda_evento_inscricoes WHERE id = ANY($1::uuid[])`, [
+        [inscBId, inscCancelAId],
+      ]);
+      await pool.query(`DELETE FROM agenda_eventos WHERE id = $1`, [evId]);
+      await pool.query(`DELETE FROM financeiro_categorias WHERE id = $1`, [catFinBId]);
+      await pool.query(`DELETE FROM financeiro_contato_categorias WHERE id = $1`, [catConBId]);
+    }
+  });
+
+  it('PR-05 (API-18): gera PDF multipágina válido (> 50 linhas) com acentuação WinAnsi e tabela xref alinhada', async () => {
+    const linhas = Array.from({ length: 60 }, (_, idx) => ({
+      indice: idx + 1,
+      descricao: `Lançamento nº ${idx + 1} — Doação Missões (áéíóúçãõ ÁÉÍÓÚÇÃÕ)`,
+      valor: `${(idx + 1) * 10}.00`,
+    }));
+
+    const pdfBuf = formatRelatorioPdfBuffer(
+      'Relatório de Doações & Ações',
+      ['indice', 'descricao', 'valor'],
+      linhas
+    );
+    const pdfStr = pdfBuf.toString('ascii');
+
+    expect(pdfStr.startsWith('%PDF-1.4\n')).toBe(true);
+    expect(pdfStr.trimEnd().endsWith('%%EOF')).toBe(true);
+    expect(pdfStr).toContain('/Encoding /WinAnsiEncoding');
+    // 60 linhas com 42 linhas/página => 2 páginas sem truncar na linha 45
+    expect(pdfStr).toContain('/Count 2');
+    expect(pdfStr.match(/\/Type \/Page\b/g)?.length).toBe(2);
+    expect(pdfStr).toContain('60 | Lan\\347amento n\\272 60');
+    // Verifica acentos em WinAnsi octal: á=\341 é=\351 í=\355 ó=\363 ú=\372 ç=\347 ã=\343 õ=\365
+    expect(pdfStr).toContain('\\341\\351\\355\\363\\372\\347\\343\\365');
+
+    // Valida startxref e todos os offsets da tabela xref
+    const startXrefMatch = /startxref\n(\d+)\n%%EOF/.exec(pdfStr);
+    expect(startXrefMatch).not.toBeNull();
+    const startXref = Number(startXrefMatch![1]);
+    expect(pdfBuf.subarray(startXref, startXref + 4).toString('ascii')).toBe('xref');
+
+    const xrefSection = pdfStr.slice(startXref, pdfStr.indexOf('trailer', startXref));
+    const xrefLines = xrefSection.trim().split('\n');
+    const entries = xrefLines.slice(3); // pula "xref", "0 N", "0000000000 65535 f"
+    expect(entries.length).toBeGreaterThanOrEqual(8);
+    entries.forEach((entry, idx) => {
+      const objId = idx + 1;
+      const objOffset = Number(entry.slice(0, 10));
+      const actualPrefix = pdfBuf
+        .subarray(objOffset, objOffset + `${objId} 0 obj`.length)
+        .toString('ascii');
+      expect(actualPrefix).toBe(`${objId} 0 obj`);
+    });
+
+    // Valida também o endpoint HTTP autenticado ?formato=pdf
+    const httpPdf = await request(app)
+      .get('/api/v1/financeiro/relatorios/fluxo-caixa-mensal?formato=pdf')
+      .set('Authorization', `Bearer ${tesoureiroAToken}`);
+    expect(httpPdf.status).toBe(200);
+    expect(httpPdf.headers['content-type']).toContain('application/pdf');
+    expect(httpPdf.headers['content-disposition']).toContain('fluxo-caixa-mensal.pdf');
   });
 });

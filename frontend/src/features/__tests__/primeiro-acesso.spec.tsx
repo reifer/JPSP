@@ -60,31 +60,17 @@ describe('Primeiro Acesso - Frontend', () => {
     cleanup();
   });
 
-  it('LoginPage exibe CTA de Primeiro acesso quando manifest indica pendência e aparelho não concluiu', async () => {
+  it('LoginPage exibe link de Primeiro acesso estaticamente independente do manifesto ou localStorage', async () => {
     mockApiFetch.mockResolvedValue({
       logo_url: null,
       name: 'Lighthouse',
-      has_pending_first_access: true,
     });
 
     renderWithProviders(<LoginPage />);
 
     expect(
-      await screen.findByRole('link', { name: /Primeiro acesso\? Receber senha inicial/i })
+      await screen.findByRole('link', { name: /Primeiro acesso\? Receber instruções/i })
     ).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Esqueci minha senha' })).toBeTruthy();
-  });
-
-  it('LoginPage oculta CTA quando has_pending_first_access é false ou flag local está gravada', async () => {
-    mockApiFetch.mockResolvedValue({
-      logo_url: null,
-      name: 'Lighthouse',
-      has_pending_first_access: false,
-    });
-
-    renderWithProviders(<LoginPage />);
-    await waitFor(() => expect(mockApiFetch).toHaveBeenCalledWith('/public/manifest'));
-    expect(screen.queryByRole('link', { name: /Primeiro acesso/i })).toBeNull();
     expect(screen.getByRole('link', { name: 'Esqueci minha senha' })).toBeTruthy();
 
     cleanup();
@@ -93,12 +79,13 @@ describe('Primeiro Acesso - Frontend', () => {
     mockApiFetch.mockResolvedValue({
       logo_url: null,
       name: 'Lighthouse',
-      has_pending_first_access: true,
     });
 
     renderWithProviders(<LoginPage />);
     await waitFor(() => expect(mockApiFetch).toHaveBeenCalledTimes(2));
-    expect(screen.queryByRole('link', { name: /Primeiro acesso/i })).toBeNull();
+    expect(
+      screen.getByRole('link', { name: /Primeiro acesso\? Receber instruções/i })
+    ).toBeTruthy();
   });
 
   it('PrimeiroAcessoPage envia POST /auth/first-access e exibe feedback genérico', async () => {
@@ -112,7 +99,7 @@ describe('Primeiro Acesso - Frontend', () => {
     fireEvent.change(screen.getByLabelText('E-mail cadastrado'), {
       target: { value: 'novo@igreja.org.br' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Receber senha inicial' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Receber link de primeiro acesso' }));
 
     await waitFor(() => {
       expect(mockApiFetch).toHaveBeenCalledWith(

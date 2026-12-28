@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { apiFetch } from '../../lib/api-client';
 
@@ -10,10 +10,16 @@ export function AutocadastroPublicoPage() {
   const [lgpd, setLgpd] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (submittingRef.current) return;
+
     setError(null);
+    submittingRef.current = true;
+    setSubmitting(true);
     try {
       await apiFetch(
         `/public/igrejas/${slug}/autocadastro`,
@@ -31,6 +37,9 @@ export function AutocadastroPublicoPage() {
       setDone(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao enviar cadastro');
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
     }
   }
 
@@ -44,7 +53,11 @@ export function AutocadastroPublicoPage() {
           </p>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-3">
-            {error && <p className="text-sm text-red-600">{error}</p>}
+            {error && (
+              <p role="alert" className="text-sm text-red-600">
+                {error}
+              </p>
+            )}
             <input
               required
               value={nome}
@@ -71,9 +84,10 @@ export function AutocadastroPublicoPage() {
             </label>
             <button
               type="submit"
-              className="w-full min-h-[44px] rounded-xl bg-primary text-white text-sm font-medium"
+              disabled={submitting}
+              className="w-full min-h-[44px] rounded-xl bg-primary text-white text-sm font-medium disabled:opacity-60"
             >
-              Enviar Cadastro
+              {submitting ? 'Enviando...' : 'Enviar Cadastro'}
             </button>
           </form>
         )}

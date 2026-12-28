@@ -15,6 +15,7 @@ import {
   logoutController,
   meController,
   refreshController,
+  resetPasswordController,
   switchContextController,
 } from './auth.controller';
 import {
@@ -22,6 +23,7 @@ import {
   firstAccessSchema,
   forgotPasswordSchema,
   loginSchema,
+  resetPasswordSchema,
   switchContextSchema,
 } from './auth.schemas';
 import {
@@ -33,10 +35,18 @@ import {
 import { biometriaRateLimit } from './biometria-rate-limit';
 import { firstAccessRateLimit } from './first-access-rate-limit';
 import { forgotPasswordRateLimit } from './forgot-password-rate-limit';
+import { loginRateLimit } from './login-rate-limit';
+import { refreshRateLimit } from './refresh-rate-limit';
+import { resetPasswordRateLimit } from './reset-password-rate-limit';
 
 export const authRouter = Router();
 
-authRouter.post('/login', validateDto({ body: loginSchema }), asyncHandler(loginController));
+authRouter.post(
+  '/login',
+  loginRateLimit,
+  validateDto({ body: loginSchema }),
+  asyncHandler(loginController)
+);
 authRouter.post(
   '/forgot-password',
   forgotPasswordRateLimit,
@@ -48,6 +58,12 @@ authRouter.post(
   firstAccessRateLimit,
   validateDto({ body: firstAccessSchema }),
   asyncHandler(firstAccessController)
+);
+authRouter.post(
+  '/reset-password',
+  resetPasswordRateLimit,
+  validateDto({ body: resetPasswordSchema }),
+  asyncHandler(resetPasswordController)
 );
 authRouter.post(
   '/change-password',
@@ -75,7 +91,7 @@ async function biometriaDesafioGuard(
   });
 }
 
-authRouter.post('/refresh', asyncHandler(refreshController));
+authRouter.post('/refresh', refreshRateLimit, asyncHandler(refreshController));
 authRouter.post('/logout', authMiddleware, tenantGuard, asyncHandler(logoutController));
 authRouter.get('/me', authMiddleware, tenantGuard, asyncHandler(meController));
 authRouter.post(

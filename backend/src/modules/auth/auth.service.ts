@@ -7,6 +7,10 @@ import { AppError } from '../../shared/errors/AppError';
 import { recordAuditLog } from '../../shared/middlewares/audit-log.interceptor';
 import { ContextoDisponivel, DesignacaoTipo, JwtPayload, PapelCodigo } from '../../shared/types/auth.types';
 import {
+  applyConfirmedPasswordToken,
+  consumeUsuarioAccessToken,
+  createUsuarioAccessToken,
+  deleteUsuarioAccessTokenById,
   findIgrejaBrandingById,
   findUsuarioByEmail,
   findUsuarioById,
@@ -14,9 +18,9 @@ import {
   getContextosDisponiveis,
   getDesignacoesAtivasByPessoa,
   getPresbiterioBrandingDefault,
+  invalidateRemainingTokensForUsuario,
+  markFirstAccessRequested,
   updatePasswordAndClearResetFlag,
-  updatePasswordForFirstAccess,
-  updatePasswordWithResetFlag,
   updateUltimoAcesso,
 } from './auth.repository';
 import {
@@ -24,13 +28,20 @@ import {
   FirstAccessInput,
   ForgotPasswordInput,
   LoginInput,
+  ResetPasswordInput,
   SwitchContextInput,
 } from './auth.schemas';
 import {
-  generateFirstAccessPassword,
-  resolvePrimaryGroupNameForPessoa,
-} from './first-access-password';
-import { getEmailService, sendFirstAccessEmail } from './resend-email.service';
+  recordLoginFailureForRateLimit,
+  recordLoginSuccessForRateLimit,
+} from './login-rate-limit';
+import { sendFirstAccessEmail, sendPasswordResetEmail } from './resend-email.service';
+
+const DUMMY_BCRYPT_HASH = bcrypt.hashSync('Lighthouse@AntiTimingDummy#2026', 10);
+
+function sha256Hex(value: string): string {
+  return crypto.createHash('sha256').update(value).digest('hex');
+}
 
 function signAccessToken(payload: JwtPayload): string {
   return jwt.sign(
@@ -123,16 +134,19 @@ export async function issueSessionForUsuario(
 }
 
 export async function login(input: LoginInput, ipAddress: string | null) {
-  const user = await findUsuarioByEmail(input.email_login);
-  if (!user || !user.ativo) {
+  const normalizedEmail = input.email_login.trim().toLowerCase();
+  const user = await findUsuarioByEmail(normalizedEmail);
+  const passwordValid = await bcrypt.compare(
+    input.senha,
+    user ? user.senha_hash : DUMMY_BCRYPT_HASH
+  );
+
+  if (!user || !user.ativo || !passwordValid) {
+    await recordLoginFailureForRateLimit(ipAddress ?? 'unknown');
     throw new AppError(401, 'Credenciais inválidas ou usuário inativo.', 'INVALID_CREDENTIALS');
   }
 
-  const passwordValid = await bcrypt.compare(input.senha, user.senha_hash);
-  if (!passwordValid) {
-    throw new AppError(401, 'Credenciais inválidas ou usuário inativo.', 'INVALID_CREDENTIALS');
-  }
-
+  await recordLoginSuccessForRateLimit(ipAddress ?? 'unknown', normalizedEmail);
   return issueSessionForUsuario(user, ipAddress, 'LOGIN');
 }
 
@@ -412,53 +426,36 @@ export async function switchContext(
   };
 }
 
-function generateTemporaryPassword(length = 14): string {
-  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-  const lower = 'abcdefghijkmnopqrstuvwxyz';
-  const digits = '23456789';
-  const symbols = '!@#$%&*';
-  const all = upper + lower + digits + symbols;
-
-  const chars: string[] = [
-    upper[crypto.randomInt(upper.length)]!,
-    lower[crypto.randomInt(lower.length)]!,
-    digits[crypto.randomInt(digits.length)]!,
-    symbols[crypto.randomInt(symbols.length)]!,
-  ];
-
-  for (let i = chars.length; i < length; i++) {
-    chars.push(all[crypto.randomInt(all.length)]!);
-  }
-
-  for (let i = chars.length - 1; i > 0; i--) {
-    const j = crypto.randomInt(i + 1);
-    const tmp = chars[i]!;
-    chars[i] = chars[j]!;
-    chars[j] = tmp;
-  }
-
-  return chars.join('');
-}
-
 const GENERIC_FORGOT_PASSWORD_MESSAGE =
-  'Se o e-mail informado estiver cadastrado, você receberá as instruções com uma senha provisória em instantes.';
+  'Se o e-mail informado estiver cadastrado, você receberá as instruções com um link de uso único para redefinir sua senha em instantes.';
 
 const GENERIC_FIRST_ACCESS_MESSAGE =
-  "Se o seu e-mail estiver elegível para o primeiro acesso, você receberá as instruções com a senha inicial em instantes. Caso já tenha acessado antes, utilize 'Esqueci minha senha'.";
+  "Se o seu e-mail estiver elegível para o primeiro acesso, você receberá as instruções com um link de uso único para definir sua senha em instantes. Caso já tenha acessado antes, utilize 'Esqueci minha senha'.";
 
 export async function firstAccess(
   input: FirstAccessInput,
   ipAddress: string | null
 ) {
-  const user = await findUsuarioByEmail(input.email);
+  const [user] = await Promise.all([
+    findUsuarioByEmail(input.email),
+    bcrypt.compare(input.email, DUMMY_BCRYPT_HASH),
+  ]);
 
   if (user && user.ativo && !user.primeiro_acesso_concluido) {
-    await withTransaction(async (client) => {
-      const groupName = await resolvePrimaryGroupNameForPessoa(client, user.pessoa_id, null);
-      const senhaInicial = generateFirstAccessPassword(groupName);
-      const senhaHash = await bcrypt.hash(senhaInicial, 10);
+    const rawToken = crypto.randomBytes(32).toString('base64url');
+    const tokenHash = sha256Hex(rawToken);
+    const expiresInMinutes = env.FIRST_ACCESS_TOKEN_TTL_MINUTES;
 
-      await updatePasswordForFirstAccess(client, user.usuario_id, senhaHash);
+    const tokenRow = await withTransaction(async (client) => {
+      await markFirstAccessRequested(client, user.usuario_id);
+
+      const createdToken = await createUsuarioAccessToken(client, {
+        usuarioId: user.usuario_id,
+        tipo: 'PRIMEIRO_ACESSO',
+        tokenHash,
+        expiresInMinutes,
+        ipAddress,
+      });
 
       await recordAuditLog(
         {
@@ -468,19 +465,29 @@ export async function firstAccess(
           acao: 'FIRST_ACCESS_REQUESTED',
           dados_novos: {
             email_login: user.email_login,
-            mustChangePassword: true,
+            expiresInMinutes,
           },
           ip_address: ipAddress,
         },
         client
       );
 
+      return createdToken;
+    });
+
+    const accessUrl = `${env.APP_WEB_URL}/redefinir-senha?token=${encodeURIComponent(rawToken)}&modo=primeiro-acesso`;
+    try {
       await sendFirstAccessEmail({
         to: user.email_login,
         nomeCompleto: user.nome_completo,
-        senhaInicial,
+        accessToken: rawToken,
+        accessUrl,
+        expiresInMinutes,
       });
-    });
+    } catch (err) {
+      await deleteUsuarioAccessTokenById(tokenRow.id).catch(() => {});
+      throw err;
+    }
   }
 
   return {
@@ -493,7 +500,10 @@ export async function forgotPassword(
   input: ForgotPasswordInput,
   ipAddress: string | null
 ) {
-  const user = await findUsuarioByEmail(input.email);
+  const [user] = await Promise.all([
+    findUsuarioByEmail(input.email),
+    bcrypt.compare(input.email, DUMMY_BCRYPT_HASH),
+  ]);
 
   if (!user || !user.ativo) {
     if (env.NODE_ENV === 'development') {
@@ -503,11 +513,18 @@ export async function forgotPassword(
       );
     }
   } else {
-    const senhaProvisoria = generateTemporaryPassword(14);
-    const senhaHash = await bcrypt.hash(senhaProvisoria, 10);
+    const rawToken = crypto.randomBytes(32).toString('base64url');
+    const tokenHash = sha256Hex(rawToken);
+    const expiresInMinutes = env.RESET_PASSWORD_TOKEN_TTL_MINUTES;
 
-    await withTransaction(async (client) => {
-      await updatePasswordWithResetFlag(client, user.usuario_id, senhaHash);
+    const tokenRow = await withTransaction(async (client) => {
+      const createdToken = await createUsuarioAccessToken(client, {
+        usuarioId: user.usuario_id,
+        tipo: 'RESET_SENHA',
+        tokenHash,
+        expiresInMinutes,
+        ipAddress,
+      });
 
       await recordAuditLog(
         {
@@ -517,17 +534,24 @@ export async function forgotPassword(
           acao: 'PASSWORD_RESET_REQUESTED',
           dados_novos: {
             email_login: user.email_login,
-            mustChangePassword: true,
+            expiresInMinutes,
           },
           ip_address: ipAddress,
         },
         client
       );
 
-      const sendResult = await getEmailService().sendTemporaryPasswordEmail({
+      return createdToken;
+    });
+
+    const resetUrl = `${env.APP_WEB_URL}/redefinir-senha?token=${encodeURIComponent(rawToken)}`;
+    try {
+      const sendResult = await sendPasswordResetEmail({
         to: user.email_login,
         nomeCompleto: user.nome_completo,
-        senhaProvisoria,
+        resetToken: rawToken,
+        resetUrl,
+        expiresInMinutes,
       });
 
       if (env.NODE_ENV === 'development') {
@@ -536,12 +560,88 @@ export async function forgotPassword(
           messageId: sendResult && typeof sendResult === 'object' ? sendResult.id ?? null : null,
         });
       }
-    });
+    } catch (err) {
+      await deleteUsuarioAccessTokenById(tokenRow.id).catch(() => {});
+      throw err;
+    }
   }
 
   return {
     success: true,
     message: GENERIC_FORGOT_PASSWORD_MESSAGE,
+  };
+}
+
+export async function resetPasswordWithToken(
+  input: ResetPasswordInput,
+  ipAddress: string | null
+) {
+  const tokenHash = sha256Hex(input.token);
+  const newHash = await bcrypt.hash(input.newPassword, 10);
+
+  await withTransaction(async (client) => {
+    const consumed = await consumeUsuarioAccessToken(client, tokenHash);
+    if (!consumed) {
+      throw new AppError(
+        400,
+        'Link inválido, expirado ou já utilizado.',
+        'INVALID_OR_EXPIRED_TOKEN'
+      );
+    }
+
+    const userRes = await client.query<{
+      id: string;
+      ativo: boolean;
+      primeiro_acesso_concluido: boolean;
+    }>(
+      `SELECT id, ativo, primeiro_acesso_concluido
+       FROM usuarios
+       WHERE id = $1
+       FOR UPDATE`,
+      [consumed.usuario_id]
+    );
+    const userRow = userRes.rows[0];
+    if (!userRow || !userRow.ativo) {
+      throw new AppError(
+        400,
+        'Link inválido, expirado ou já utilizado.',
+        'INVALID_OR_EXPIRED_TOKEN'
+      );
+    }
+
+    if (consumed.tipo === 'PRIMEIRO_ACESSO' && userRow.primeiro_acesso_concluido) {
+      throw new AppError(
+        400,
+        'O primeiro acesso desta conta já foi concluído. Utilize a recuperação de senha.',
+        'FIRST_ACCESS_ALREADY_COMPLETED'
+      );
+    }
+
+    await applyConfirmedPasswordToken(client, consumed.usuario_id, newHash);
+    await invalidateRemainingTokensForUsuario(client, consumed.usuario_id);
+
+    await recordAuditLog(
+      {
+        usuario_id: consumed.usuario_id,
+        entidade: 'usuarios',
+        entidade_id: consumed.usuario_id,
+        acao:
+          consumed.tipo === 'PRIMEIRO_ACESSO'
+            ? 'FIRST_ACCESS_COMPLETED'
+            : 'PASSWORD_RESET_COMPLETED',
+        dados_novos: {
+          mustChangePassword: false,
+          primeiro_acesso_concluido: true,
+        },
+        ip_address: ipAddress,
+      },
+      client
+    );
+  });
+
+  return {
+    success: true,
+    message: 'Sua senha foi definida com sucesso. Você já pode entrar no sistema.',
   };
 }
 

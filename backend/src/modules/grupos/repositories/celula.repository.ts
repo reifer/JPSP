@@ -153,8 +153,9 @@ export async function listCelulas(params: {
   };
 }
 
-export async function findCelulaById(id: string): Promise<CelulaRow | null> {
-  const res = await pool.query<CelulaRow>(
+export async function findCelulaById(id: string, client?: PoolClient): Promise<CelulaRow | null> {
+  const db = client ?? pool;
+  const res = await db.query<CelulaRow>(
     `SELECT c.*, il.nome_juventude AS igreja_nome, orig.nome AS celula_origem_nome,
             (SELECT COUNT(*)::int FROM celula_membros cm WHERE cm.celula_id = c.id AND cm.ativo = TRUE) AS total_membros
      FROM celulas c
@@ -272,7 +273,7 @@ export async function updateCelula(
     }
   }
 
-  if (fields.length === 0) return findCelulaById(id);
+  if (fields.length === 0) return findCelulaById(id, client);
 
   fields.push(`updated_at = NOW()`);
   values.push(id);

@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Fingerprint, ShieldCheck } from 'lucide-react';
-import { isFirstAccessDoneOnDevice, useAuth } from '../../contexts/AuthContext';
+import { useAuth } from '../../contexts/AuthContext';
 import { apiFetch, resolveAssetUrl } from '../../lib/api-client';
 import {
   formatWebAuthnError,
@@ -28,15 +28,11 @@ export function LoginPage() {
       apiFetch<{
         logo_url?: string | null;
         name?: string;
-        has_pending_first_access?: boolean;
       }>('/public/manifest'),
     retry: false,
     staleTime: 0,
     refetchOnMount: 'always',
   });
-
-  const showFirstAccess =
-    manifest?.has_pending_first_access === true && !isFirstAccessDoneOnDevice();
 
   const resolvedLogoUrl = resolveAssetUrl(manifest?.logo_url ?? null);
 
@@ -185,16 +181,14 @@ export function LoginPage() {
           </button>
         )}
 
-        {showFirstAccess && (
-          <div className="pt-1 border-t border-slate-100 text-center">
-            <Link
-              to="/primeiro-acesso"
-              className="min-h-[44px] w-full inline-flex items-center justify-center rounded-xl text-sm font-medium text-primary hover:bg-slate-50"
-            >
-              Primeiro acesso? Receber senha inicial
-            </Link>
-          </div>
-        )}
+        <div className="pt-1 border-t border-slate-100 text-center">
+          <Link
+            to="/primeiro-acesso"
+            className="min-h-[44px] w-full inline-flex items-center justify-center rounded-xl text-sm font-medium text-primary hover:bg-slate-50"
+          >
+            Primeiro acesso? Receber instruções
+          </Link>
+        </div>
       </form>
     </main>
   );

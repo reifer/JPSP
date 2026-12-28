@@ -242,8 +242,9 @@ export async function listPessoas(params: {
   };
 }
 
-export async function findPessoaById(id: string): Promise<PessoaRow | null> {
-  const res = await pool.query<PessoaRow>(
+export async function findPessoaById(id: string, client?: PoolClient): Promise<PessoaRow | null> {
+  const db = client ?? pool;
+  const res = await db.query<PessoaRow>(
     `SELECT
        p.*,
        COALESCE(NULLIF(TRIM(il.nome_igreja), ''), il.nome_juventude, 'Presbitério') AS igreja_nome,

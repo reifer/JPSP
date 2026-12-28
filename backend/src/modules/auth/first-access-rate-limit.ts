@@ -1,32 +1,10 @@
 import { NextFunction, Request, Response } from 'express';
 import { env } from '../../config/env';
-
-interface RateBucket {
-  count: number;
-  resetAt: number;
-}
-
-const ipBuckets = new Map<string, RateBucket>();
-const emailBuckets = new Map<string, RateBucket>();
-
-function isRateLimited(
-  store: Map<string, RateBucket>,
-  key: string,
-  max: number,
-  windowMs: number
-): boolean {
-  const now = Date.now();
-  const current = store.get(key);
-  if (!current || current.resetAt <= now) {
-    store.set(key, { count: 1, resetAt: now + windowMs });
-    return false;
-  }
-  if (current.count >= max) {
-    return true;
-  }
-  current.count += 1;
-  return false;
-}
+import {
+  consumeRateLimitBucket,
+  resetRateLimitScope,
+  sendRateLimitExceeded,
+} from '../../shared/middlewares/rate-limit.store';
 
 export function firstAccessRateLimit(
   req: Request,
@@ -36,38 +14,41 @@ export function firstAccessRateLimit(
   const ip = req.ip || 'unknown';
   const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
 
-  const ipLimited = isRateLimited(
-    ipBuckets,
-    ip,
-    env.FORGOT_PASSWORD_RATE_LIMIT_MAX,
-    env.FORGOT_PASSWORD_RATE_LIMIT_WINDOW_MS
-  );
+  void (async () => {
+    try {
+      const [ipResult, emailResult] = await Promise.all([
+        consumeRateLimitBucket(
+          'first_access:ip',
+          ip,
+          env.FORGOT_PASSWORD_RATE_LIMIT_MAX,
+          env.FORGOT_PASSWORD_RATE_LIMIT_WINDOW_MS
+        ),
+        rawEmail
+          ? consumeRateLimitBucket(
+              'first_access:email',
+              rawEmail,
+              env.FORGOT_PASSWORD_RATE_LIMIT_MAX,
+              env.FORGOT_PASSWORD_RATE_LIMIT_WINDOW_MS
+            )
+          : Promise.resolve({ limited: false, count: 0, retryAfterSec: 0 }),
+      ]);
 
-  const emailLimited = rawEmail
-    ? isRateLimited(
-        emailBuckets,
-        rawEmail,
-        env.FORGOT_PASSWORD_RATE_LIMIT_MAX,
-        env.FORGOT_PASSWORD_RATE_LIMIT_WINDOW_MS
-      )
-    : false;
-
-  if (ipLimited || emailLimited) {
-    res.status(429).json({
-      success: false,
-      error: {
-        code: 'RATE_LIMIT_EXCEEDED',
-        message:
+      if (ipResult.limited || emailResult.limited) {
+        sendRateLimitExceeded(
+          res,
           'Muitas solicitações de primeiro acesso. Aguarde alguns minutos antes de tentar novamente.',
-      },
-    });
-    return;
-  }
+          Math.max(ipResult.retryAfterSec, emailResult.retryAfterSec)
+        );
+        return;
+      }
 
-  next();
+      next();
+    } catch (err) {
+      next(err);
+    }
+  })();
 }
 
 export function resetFirstAccessRateLimit(): void {
-  ipBuckets.clear();
-  emailBuckets.clear();
+  void resetRateLimitScope('first_access:');
 }

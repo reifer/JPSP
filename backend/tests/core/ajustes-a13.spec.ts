@@ -541,24 +541,31 @@ describe('Fase A13 — Testes Automatizados e Validação Final (T26–T30)', ()
       expect(detailAfter.body.data.possuiUsuario).toBe(true);
       expect(detailAfter.body.data.usuarioEmail).toBe(expectedEmail);
 
-      // 3. E-mail de senha inicial é enviado somente via POST /api/v1/auth/first-access
+      // 3. E-mail de token de uso único é enviado somente via POST /api/v1/auth/first-access
       const firstAccessRes = await request(app)
         .post('/api/v1/auth/first-access')
         .send({ email: rawEmail });
       expect(firstAccessRes.status).toBe(200);
       expect(sentEmails.length).toBe(1);
       expect(sentEmails[0]!.to).toBe(expectedEmail);
-      expect(sentEmails[0]!.senhaProvisoria).toMatch(
-        /^(Amplie1|Amplie2|Connect1|Connect2|Connect3|OnlyWay|Equipe)(Light|House)\d{2}$/
-      );
+      expect(sentEmails[0]!.senhaProvisoria.length).toBeGreaterThanOrEqual(20);
+
+      // 3b. Confirmar token de primeiro acesso via POST /api/v1/auth/reset-password
+      const confirmRes = await request(app).post('/api/v1/auth/reset-password').send({
+        token: sentEmails[0]!.senhaProvisoria,
+        newPassword: 'SenhaPrimeiroAcesso@2026',
+        confirmNewPassword: 'SenhaPrimeiroAcesso@2026',
+      });
+      expect(confirmRes.status).toBe(200);
 
       // 4. Login com espaços e maiúsculas deve funcionar via LOWER(TRIM(...))
       const loginRes = await request(app).post('/api/v1/auth/login').send({
         email_login: `  ${expectedEmail.toUpperCase()}  `,
-        senha: sentEmails[0]!.senhaProvisoria,
+        senha: 'SenhaPrimeiroAcesso@2026',
       });
       expect(loginRes.status).toBe(200);
-      expect(loginRes.body.usuario.mustChangePassword).toBe(true);
+      expect(loginRes.body.usuario.mustChangePassword).toBe(false);
+      expect(loginRes.body.usuario.primeiro_acesso_concluido).toBe(true);
     } finally {
       resetEmailServiceForTests();
     }

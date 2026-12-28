@@ -21,36 +21,62 @@ interface RegistroDesafio {
   usuario_id: string | null;
   email: string | null;
   finalidade: 'autenticacao' | 'registro';
-  expira_em: number;
+  invalido: boolean;
 }
 
-const TTL_DESAFIO_MS = 300_000; // 5 minutos
-const MAX_DESAFIOS_ATIVOS = 5000;
-const desafiosAtivos = new Map<string, RegistroDesafio>();
+const TTL_DESAFIO_SECONDS = 300; // 5 minutos
 
-function limparDesafiosExpirados(): void {
-  const agora = Date.now();
-  for (const [id, reg] of desafiosAtivos.entries()) {
-    if (reg.expira_em <= agora) {
-      desafiosAtivos.delete(id);
-    }
-  }
-  while (desafiosAtivos.size >= MAX_DESAFIOS_ATIVOS) {
-    const oldestKey = desafiosAtivos.keys().next().value;
-    if (!oldestKey) break;
-    desafiosAtivos.delete(oldestKey);
-  }
+async function limparDesafiosExpirados(): Promise<void> {
+  await pool.query(`DELETE FROM webauthn_desafios WHERE expira_em <= NOW()`).catch(() => {
+    // Cleanup oportunista
+  });
 }
 
-function consumirDesafio(desafioId: string): RegistroDesafio {
-  const entrada = desafiosAtivos.get(desafioId);
-  if (entrada) {
-    desafiosAtivos.delete(desafioId); // Uso único atômico
-  }
-  if (!entrada || entrada.expira_em <= Date.now()) {
+async function salvarDesafio(registro: RegistroDesafio): Promise<void> {
+  await pool.query(
+    `INSERT INTO webauthn_desafios (
+       id, desafio, usuario_id, email, finalidade, invalido, expira_em
+     ) VALUES (
+       $1, $2, $3, $4, $5, $6, NOW() + ($7::int * INTERVAL '1 second')
+     )`,
+    [
+      registro.desafio_id,
+      registro.desafio,
+      registro.usuario_id,
+      registro.email,
+      registro.finalidade,
+      registro.invalido,
+      TTL_DESAFIO_SECONDS,
+    ]
+  );
+}
+
+async function consumirDesafio(desafioId: string): Promise<RegistroDesafio> {
+  const res = await pool.query<{
+    id: string;
+    desafio: string;
+    usuario_id: string | null;
+    email: string | null;
+    finalidade: 'autenticacao' | 'registro';
+    invalido: boolean;
+  }>(
+    `DELETE FROM webauthn_desafios
+     WHERE id = $1 AND expira_em > NOW()
+     RETURNING id, desafio, usuario_id, email, finalidade, invalido`,
+    [desafioId]
+  );
+  const entrada = res.rows[0];
+  if (!entrada) {
     throw new AppError(401, 'Desafio biométrico expirado ou inválido.', 'INVALID_CHALLENGE');
   }
-  return entrada;
+  return {
+    desafio_id: entrada.id,
+    desafio: entrada.desafio,
+    usuario_id: entrada.usuario_id,
+    email: entrada.email,
+    finalidade: entrada.finalidade,
+    invalido: entrada.invalido,
+  };
 }
 
 function sha256(data: Buffer | string): Buffer {
@@ -91,7 +117,7 @@ export async function criarDesafioBiometria(
   usuarioAutenticadoId: string | null,
   ipAddress: string | null
 ) {
-  limparDesafiosExpirados();
+  void limparDesafiosExpirados();
 
   if (input.finalidade === 'registro') {
     if (!usuarioAutenticadoId) {
@@ -104,24 +130,23 @@ export async function criarDesafioBiometria(
 
     const desafioId = crypto.randomUUID();
     const desafio = crypto.randomBytes(32).toString('base64url');
-    desafiosAtivos.set(desafioId, {
+    await salvarDesafio({
       desafio_id: desafioId,
       desafio,
       usuario_id: user.usuario_id,
       email: user.email_login,
       finalidade: 'registro',
-      expira_em: Date.now() + TTL_DESAFIO_MS,
+      invalido: false,
     });
 
-    const { credencialId } = extrairCredencialArmazenada(user.credencial_biometria_id);
     return {
       desafio_id: desafioId,
       desafio,
       rp_id: env.WEBAUTHN_RP_ID,
       rp_nome: env.WEBAUTHN_RP_NOME,
       origem: env.WEBAUTHN_ORIGEM,
-      expira_em_segundos: 300,
-      credencial_permitida_id: credencialId,
+      expira_em_segundos: TTL_DESAFIO_SECONDS,
+      credencial_permitida_id: null,
       usuario: {
         id: user.usuario_id,
         nome: user.nome_completo,
@@ -130,16 +155,17 @@ export async function criarDesafioBiometria(
     };
   }
 
+  const desafioId = crypto.randomUUID();
+  const desafio = crypto.randomBytes(32).toString('base64url');
+
   if (!input.email) {
-    const desafioId = crypto.randomUUID();
-    const desafio = crypto.randomBytes(32).toString('base64url');
-    desafiosAtivos.set(desafioId, {
+    await salvarDesafio({
       desafio_id: desafioId,
       desafio,
       usuario_id: null,
       email: null,
       finalidade: 'autenticacao',
-      expira_em: Date.now() + TTL_DESAFIO_MS,
+      invalido: false,
     });
 
     return {
@@ -148,50 +174,56 @@ export async function criarDesafioBiometria(
       rp_id: env.WEBAUTHN_RP_ID,
       rp_nome: env.WEBAUTHN_RP_NOME,
       origem: env.WEBAUTHN_ORIGEM,
-      expira_em_segundos: 300,
+      expira_em_segundos: TTL_DESAFIO_SECONDS,
       credencial_permitida_id: null,
     };
   }
 
-  const user = await findUsuarioByEmail(input.email);
-  if (!user || !user.ativo || !user.biometria_habilitada || !user.credencial_biometria_id) {
+  const normalizedEmail = input.email.trim().toLowerCase();
+  const user = await findUsuarioByEmail(normalizedEmail);
+  const elegivel = Boolean(
+    user && user.ativo && user.biometria_habilitada && user.credencial_biometria_id
+  );
+
+  if (!elegivel) {
     if (user?.usuario_id) {
       await recordAuditLog({
         usuario_id: user.usuario_id,
         entidade: 'usuarios',
         entidade_id: user.usuario_id,
         acao: 'BIOMETRIA_DESAFIO_NEGADO',
-        dados_novos: { email: input.email, motivo: 'biometria_nao_habilitada' },
+        dados_novos: { email: normalizedEmail, motivo: 'biometria_nao_habilitada' },
         ip_address: ipAddress,
       });
     }
-    throw new AppError(
-      401,
-      'Biometria não habilitada para esta conta ou usuário inativo.',
-      'BIOMETRY_NOT_ENABLED'
-    );
+
+    await salvarDesafio({
+      desafio_id: desafioId,
+      desafio,
+      usuario_id: null,
+      email: normalizedEmail,
+      finalidade: 'autenticacao',
+      invalido: true,
+    });
+  } else {
+    await salvarDesafio({
+      desafio_id: desafioId,
+      desafio,
+      usuario_id: user!.usuario_id,
+      email: user!.email_login,
+      finalidade: 'autenticacao',
+      invalido: false,
+    });
   }
 
-  const desafioId = crypto.randomUUID();
-  const desafio = crypto.randomBytes(32).toString('base64url');
-  desafiosAtivos.set(desafioId, {
-    desafio_id: desafioId,
-    desafio,
-    usuario_id: user.usuario_id,
-    email: user.email_login,
-    finalidade: 'autenticacao',
-    expira_em: Date.now() + TTL_DESAFIO_MS,
-  });
-
-  const { credencialId } = extrairCredencialArmazenada(user.credencial_biometria_id);
   return {
     desafio_id: desafioId,
     desafio,
     rp_id: env.WEBAUTHN_RP_ID,
     rp_nome: env.WEBAUTHN_RP_NOME,
     origem: env.WEBAUTHN_ORIGEM,
-    expira_em_segundos: 300,
-    credencial_permitida_id: credencialId,
+    expira_em_segundos: TTL_DESAFIO_SECONDS,
+    credencial_permitida_id: null,
   };
 }
 
@@ -200,7 +232,7 @@ export async function registrarCredencialBiometria(
   usuarioAutenticadoId: string,
   ipAddress: string | null
 ) {
-  const desafio = consumirDesafio(input.desafio_id);
+  const desafio = await consumirDesafio(input.desafio_id);
   if (desafio.finalidade !== 'registro') {
     throw new AppError(400, 'Finalidade do desafio inválida para registro.', 'INVALID_CHALLENGE');
   }
@@ -295,16 +327,31 @@ export async function verificarDesafioBiometria(
   input: BiometriaVerificarInput,
   ipAddress: string | null
 ) {
-  const desafio = consumirDesafio(input.desafio_id);
+  const desafio = await consumirDesafio(input.desafio_id);
   if (desafio.finalidade !== 'autenticacao') {
     throw new AppError(401, 'Finalidade do desafio inválida.', 'INVALID_CHALLENGE');
+  }
+  if (desafio.invalido) {
+    throw new AppError(401, 'Credenciais biométricas inválidas.', 'INVALID_CREDENTIALS');
   }
 
   const user = input.email
     ? await findUsuarioByEmail(input.email)
     : await findUsuarioByCredencialBiometriaId(input.credencial_id);
   if (!user || !user.ativo || !user.biometria_habilitada || !user.credencial_biometria_id) {
-    throw new AppError(403, 'Biometria não habilitada ou usuário inativo.', 'BIOMETRY_NOT_ENABLED');
+    throw new AppError(401, 'Credenciais biométricas inválidas.', 'INVALID_CREDENTIALS');
+  }
+
+  if (desafio.usuario_id !== null && desafio.usuario_id !== user.usuario_id) {
+    await recordAuditLog({
+      usuario_id: user.usuario_id,
+      entidade: 'usuarios',
+      entidade_id: user.usuario_id,
+      acao: 'LOGIN_BIOMETRIA_FALHA',
+      dados_novos: { motivo: 'desafio_usuario_divergente' },
+      ip_address: ipAddress,
+    });
+    throw new AppError(401, 'Credenciais biométricas inválidas.', 'INVALID_CREDENTIALS');
   }
 
   const { credencialId, spkiB64Url } = extrairCredencialArmazenada(user.credencial_biometria_id);

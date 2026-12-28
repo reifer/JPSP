@@ -26,6 +26,17 @@ export const firstAccessSchema = z.object({
   email: z.string().trim().email('E-mail inválido'),
 });
 
+export const resetPasswordSchema = z
+  .object({
+    token: z.string().trim().min(16, 'Token inválido ou ausente.'),
+    newPassword: z.string().min(8, 'A nova senha deve ter no mínimo 8 caracteres'),
+    confirmNewPassword: z.string().min(1, 'Confirmação da nova senha é obrigatória'),
+  })
+  .refine((data) => data.newPassword === data.confirmNewPassword, {
+    message: 'A confirmação da nova senha não confere.',
+    path: ['confirmNewPassword'],
+  });
+
 export const changePasswordSchema = z
   .object({
     currentPassword: z.string().min(1, 'Senha atual é obrigatória'),
@@ -45,4 +56,5 @@ export type LoginInput = z.infer<typeof loginSchema>;
 export type SwitchContextInput = z.infer<typeof switchContextSchema>;
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
 export type FirstAccessInput = z.infer<typeof firstAccessSchema>;
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

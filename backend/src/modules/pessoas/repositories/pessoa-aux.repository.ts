@@ -96,8 +96,9 @@ export async function createCategoria(params: {
   return res.rows[0]!;
 }
 
-export async function findCategoriaById(id: string) {
-  const res = await pool.query(
+export async function findCategoriaById(id: string, client?: PoolClient) {
+  const db = client ?? pool;
+  const res = await db.query(
     `SELECT * FROM pessoa_categorias WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
     [id]
   );
@@ -160,8 +161,9 @@ export async function createCargo(params: {
   return res.rows[0]!;
 }
 
-export async function findCargoById(id: string) {
-  const res = await pool.query(
+export async function findCargoById(id: string, client?: PoolClient) {
+  const db = client ?? pool;
+  const res = await db.query(
     `SELECT * FROM pessoa_cargos WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
     [id]
   );

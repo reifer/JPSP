@@ -1569,30 +1569,30 @@ export async function transferirCelula(
 export async function batchPessoas(req: Request, input: BatchPessoasInput) {
   const isGlobal = Boolean(req.activeRoles?.includes('ADMIN_GLOBAL'));
 
-  let refScope: { escopo: string; igreja_id: string | null } | null = null;
-  if (input.acao === 'ATRIBUIR_CATEGORIA' || input.acao === 'ATRIBUIR_CARGO') {
-    if (!input.referencia_id) {
-      throw new AppError(400, 'referencia_id é obrigatório para esta ação em lote.', 'VALIDATION_ERROR');
-    }
-    if (input.acao === 'ATRIBUIR_CATEGORIA') {
-      const cat = await auxRepo.findCategoriaById(input.referencia_id);
-      if (!cat) throw new AppError(404, 'Categoria não encontrada.', 'NOT_FOUND');
-      if (!isGlobal && cat.escopo === 'LOCAL' && cat.igreja_id !== req.tenantIgrejaId) {
-        throw new AppError(403, 'Categoria pertence a outra igreja.', 'FORBIDDEN_TENANT');
-      }
-      refScope = { escopo: cat.escopo, igreja_id: cat.igreja_id };
-    } else {
-      const cargo = await auxRepo.findCargoById(input.referencia_id);
-      if (!cargo) throw new AppError(404, 'Cargo não encontrado.', 'NOT_FOUND');
-      if (!isGlobal && cargo.escopo === 'LOCAL' && cargo.igreja_id !== req.tenantIgrejaId) {
-        throw new AppError(403, 'Cargo pertence a outra igreja.', 'FORBIDDEN_TENANT');
-      }
-      refScope = { escopo: cargo.escopo, igreja_id: cargo.igreja_id };
-    }
-  }
-
   let processados = 0;
   await withTransaction(async (client) => {
+    let refScope: { escopo: string; igreja_id: string | null } | null = null;
+    if (input.acao === 'ATRIBUIR_CATEGORIA' || input.acao === 'ATRIBUIR_CARGO') {
+      if (!input.referencia_id) {
+        throw new AppError(400, 'referencia_id é obrigatório para esta ação em lote.', 'VALIDATION_ERROR');
+      }
+      if (input.acao === 'ATRIBUIR_CATEGORIA') {
+        const cat = await auxRepo.findCategoriaById(input.referencia_id, client);
+        if (!cat) throw new AppError(404, 'Categoria não encontrada.', 'NOT_FOUND');
+        if (!isGlobal && cat.escopo === 'LOCAL' && cat.igreja_id !== req.tenantIgrejaId) {
+          throw new AppError(403, 'Categoria pertence a outra igreja.', 'FORBIDDEN_TENANT');
+        }
+        refScope = { escopo: cat.escopo, igreja_id: cat.igreja_id };
+      } else {
+        const cargo = await auxRepo.findCargoById(input.referencia_id, client);
+        if (!cargo) throw new AppError(404, 'Cargo não encontrado.', 'NOT_FOUND');
+        if (!isGlobal && cargo.escopo === 'LOCAL' && cargo.igreja_id !== req.tenantIgrejaId) {
+          throw new AppError(403, 'Cargo pertence a outra igreja.', 'FORBIDDEN_TENANT');
+        }
+        refScope = { escopo: cargo.escopo, igreja_id: cargo.igreja_id };
+      }
+    }
+
     for (const pessoaId of input.pessoa_ids) {
       const pRes = await client.query<{ id: string; igreja_id: string | null }>(
         `SELECT id, igreja_id FROM pessoas WHERE id = $1 LIMIT 1`,

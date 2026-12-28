@@ -1,6 +1,13 @@
 import { PoolClient } from 'pg';
 import { pool } from '../../../config/database';
+import { AppError } from '../../../shared/errors/AppError';
 import { ListPessoasQuery } from '../schemas/pessoa.schemas';
+
+export function normalizeEmail(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const normalized = raw.trim().toLowerCase();
+  return normalized.length > 0 ? normalized : null;
+}
 
 const SORT_WHITELIST: Record<string, string> = {
   codigo: 'p.codigo',
@@ -364,7 +371,7 @@ export async function createPessoaRecord(
       data.nome_social ?? null,
       data.cpf ?? null,
       data.documento_2 ?? null,
-      data.email ?? null,
+      normalizeEmail(data.email),
       data.telefone ?? null,
       data.telefone_2 ?? null,
       data.data_nascimento ?? null,
@@ -421,47 +428,225 @@ export async function updatePessoaRecord(
       else if (col === 'estado_civil') fields.push(`${col} = $${idx++}::estado_civil_enum`);
       else if (col === 'status') fields.push(`${col} = $${idx++}::status_pessoa_enum`);
       else fields.push(`${col} = $${idx++}`);
-      values.push(data[col]);
+      values.push(col === 'email' ? normalizeEmail(data[col]) : data[col]);
     }
   }
 
+  let updatedRow: PessoaRow | null = null;
   if (fields.length === 0) {
     const existing = await client.query<PessoaRow>(`SELECT * FROM pessoas WHERE id = $1`, [id]);
-    return existing.rows[0] ?? null;
+    updatedRow = existing.rows[0] ?? null;
+  } else {
+    fields.push(`updated_at = NOW()`);
+    values.push(id);
+
+    const res = await client.query<PessoaRow>(
+      `UPDATE pessoas SET ${fields.join(', ')} WHERE id = $${idx} RETURNING *`,
+      values
+    );
+    updatedRow = res.rows[0] ?? null;
   }
 
-  fields.push(`updated_at = NOW()`);
-  values.push(id);
+  if (updatedRow && data.email !== undefined) {
+    const normalizedEmail = normalizeEmail(data.email);
+    const linkedUserRes = await client.query<{ id: string; email_login: string }>(
+      `SELECT id, email_login FROM usuarios WHERE pessoa_id = $1 FOR UPDATE`,
+      [id]
+    );
+    const linkedUser = linkedUserRes.rows[0];
+    if (linkedUser) {
+      if (normalizedEmail === null) {
+        throw new AppError(
+          400,
+          'Não é permitido remover o e-mail de uma pessoa que possui conta de acesso vinculada.',
+          'EMAIL_REQUIRED_FOR_USER'
+        );
+      }
+      if (linkedUser.email_login.trim().toLowerCase() !== normalizedEmail) {
+        const dupEmailRes = await client.query<{ id: string }>(
+          `SELECT id FROM usuarios WHERE LOWER(TRIM(email_login)) = $1 AND id <> $2 LIMIT 1`,
+          [normalizedEmail, linkedUser.id]
+        );
+        if (dupEmailRes.rows[0]) {
+          throw new AppError(409, 'E-mail já utilizado por outro usuário.', 'EMAIL_ALREADY_IN_USE');
+        }
+        try {
+          await client.query(
+            `UPDATE usuarios SET email_login = $2, updated_at = NOW() WHERE id = $1`,
+            [linkedUser.id, normalizedEmail]
+          );
+        } catch (err) {
+          if (err && typeof err === 'object' && 'code' in err && (err as { code?: string }).code === '23505') {
+            throw new AppError(409, 'E-mail já utilizado por outro usuário.', 'EMAIL_ALREADY_IN_USE');
+          }
+          throw err;
+        }
+      }
+    }
+  }
 
-  const res = await client.query<PessoaRow>(
-    `UPDATE pessoas SET ${fields.join(', ')} WHERE id = $${idx} RETURNING *`,
-    values
-  );
-  return res.rows[0] ?? null;
+  return updatedRow;
 }
 
 export async function archiveOrRestorePessoa(
   client: PoolClient,
   id: string,
-  arquivar: boolean
+  arquivar: boolean,
+  targetStatus?: 'ATIVO' | 'VISITANTE' | 'PENDENTE_REVISAO'
 ): Promise<PessoaRow | null> {
+  const currentRes = await client.query<{
+    id: string;
+    igreja_id: string | null;
+    status: string;
+  }>(`SELECT id, igreja_id, status::text AS status FROM pessoas WHERE id = $1 FOR UPDATE`, [id]);
+  const current = currentRes.rows[0];
+  if (!current) return null;
+
+  if (arquivar) {
+    const res = await client.query<PessoaRow>(
+      `UPDATE pessoas
+       SET deleted_at = NOW(),
+           status = 'INATIVO'::status_pessoa_enum,
+           sem_celula = TRUE,
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING *`,
+      [id]
+    );
+
+    await client.query(
+      `UPDATE celula_membros
+       SET ativo = FALSE, data_saida = COALESCE(data_saida, CURRENT_DATE)
+       WHERE pessoa_id = $1 AND ativo = TRUE`,
+      [id]
+    );
+
+    await client.query(
+      `UPDATE igreja_designacoes
+       SET ativo = FALSE, revogado_em = NOW()
+       WHERE pessoa_id = $1 AND ativo = TRUE`,
+      [id]
+    );
+
+    const userRes = await client.query<{ id: string }>(
+      `UPDATE usuarios
+       SET ativo = FALSE,
+           versao_token = versao_token + 1,
+           updated_at = NOW()
+       WHERE pessoa_id = $1
+       RETURNING id`,
+      [id]
+    );
+    const usuarioId = userRes.rows[0]?.id;
+    if (usuarioId) {
+      await client.query(
+        `UPDATE usuario_papeis SET ativo = FALSE WHERE usuario_id = $1 AND ativo = TRUE`,
+        [usuarioId]
+      );
+      await client.query(
+        `UPDATE push_subscriptions SET ativo = FALSE, updated_at = NOW() WHERE usuario_id = $1 AND ativo = TRUE`,
+        [usuarioId]
+      );
+    }
+
+    return res.rows[0] ?? null;
+  }
+
+  let restoredStatus: 'ATIVO' | 'VISITANTE' | 'PENDENTE_REVISAO' = 'ATIVO';
+  if (targetStatus) {
+    restoredStatus = targetStatus;
+  } else if (current.status === 'VISITANTE' || current.status === 'PENDENTE_REVISAO') {
+    restoredStatus = current.status;
+  } else {
+    const lastAuditRes = await client.query<{ prev_status: string | null }>(
+      `SELECT dados_anteriores->>'status' AS prev_status
+       FROM audit_logs
+       WHERE entidade = 'pessoas'
+         AND entidade_id = $1
+         AND acao IN ('ARCHIVE', 'DEACTIVATE')
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [id]
+    );
+    const prevStatus = lastAuditRes.rows[0]?.prev_status;
+    if (prevStatus === 'VISITANTE' || prevStatus === 'PENDENTE_REVISAO') {
+      restoredStatus = prevStatus;
+    }
+  }
+
   const res = await client.query<PessoaRow>(
     `UPDATE pessoas
-     SET deleted_at = $2,
-         status = $3::status_pessoa_enum,
+     SET deleted_at = NULL,
+         status = $2::status_pessoa_enum,
          updated_at = NOW()
      WHERE id = $1
      RETURNING *`,
-    [id, arquivar ? new Date() : null, arquivar ? 'INATIVO' : 'ATIVO']
+    [id, restoredStatus]
   );
 
-  if (arquivar) {
-    await client.query(`UPDATE usuarios SET ativo = FALSE, updated_at = NOW() WHERE pessoa_id = $1`, [id]);
-  } else {
-    await client.query(`UPDATE usuarios SET ativo = TRUE, updated_at = NOW() WHERE pessoa_id = $1`, [id]);
+  const userRes = await client.query<{ id: string }>(
+    `UPDATE usuarios
+     SET ativo = TRUE, updated_at = NOW()
+     WHERE pessoa_id = $1
+     RETURNING id`,
+    [id]
+  );
+  const usuarioId = userRes.rows[0]?.id;
+  if (usuarioId && current.igreja_id) {
+    const activeRoleRes = await client.query<{ id: string }>(
+      `SELECT id FROM usuario_papeis WHERE usuario_id = $1 AND ativo = TRUE LIMIT 1`,
+      [usuarioId]
+    );
+    if (!activeRoleRes.rows[0]) {
+      await client.query(
+        `INSERT INTO usuario_papeis (usuario_id, papel_id, presbiterio_id, igreja_id, celula_id, ativo)
+         SELECT $1, p.id, NULL, $2, NULL, TRUE
+         FROM papeis p
+         WHERE p.codigo = 'MEMBRO'
+         ON CONFLICT DO NOTHING`,
+        [usuarioId, current.igreja_id]
+      );
+    }
   }
 
   return res.rows[0] ?? null;
+}
+
+export async function findPessoaOperationalHistory(
+  client: PoolClient,
+  pessoaId: string
+): Promise<string[]> {
+  const res = await client.query<{
+    has_presencas: boolean;
+    has_visitas: boolean;
+    has_transacoes: boolean;
+    has_matriculas: boolean;
+    has_acompanhamentos: boolean;
+    has_transferencias: boolean;
+    has_inscricoes: boolean;
+  }>(
+    `SELECT
+       EXISTS (SELECT 1 FROM celula_reuniao_presencas WHERE pessoa_id = $1) AS has_presencas,
+       EXISTS (SELECT 1 FROM celula_reuniao_visitantes WHERE pessoa_id = $1) AS has_visitas,
+       EXISTS (SELECT 1 FROM financeiro_transacoes WHERE pessoa_id = $1) AS has_transacoes,
+       EXISTS (SELECT 1 FROM ensino_turma_matriculas WHERE pessoa_id = $1) AS has_matriculas,
+       EXISTS (SELECT 1 FROM ensino_acompanhamento_participantes WHERE pessoa_id = $1) AS has_acompanhamentos,
+       EXISTS (SELECT 1 FROM pessoa_transferencias WHERE pessoa_id = $1) AS has_transferencias,
+       EXISTS (SELECT 1 FROM agenda_evento_inscricoes WHERE pessoa_id = $1) AS has_inscricoes`,
+    [pessoaId]
+  );
+  const row = res.rows[0];
+  if (!row) return [];
+
+  const vinculos: string[] = [];
+  if (row.has_presencas) vinculos.push('celula_reuniao_presencas');
+  if (row.has_visitas) vinculos.push('celula_reuniao_visitantes');
+  if (row.has_transacoes) vinculos.push('financeiro_transacoes');
+  if (row.has_matriculas) vinculos.push('ensino_turma_matriculas');
+  if (row.has_acompanhamentos) vinculos.push('ensino_acompanhamento_participantes');
+  if (row.has_transferencias) vinculos.push('pessoa_transferencias');
+  if (row.has_inscricoes) vinculos.push('agenda_evento_inscricoes');
+  return vinculos;
 }
 
 export async function isLastActiveAdminGlobal(client: PoolClient, pessoaId: string): Promise<boolean> {
@@ -489,11 +674,21 @@ export async function isLastActiveAdminGlobal(client: PoolClient, pessoaId: stri
 }
 
 export async function hardDeletePessoa(client: PoolClient, id: string): Promise<void> {
+  await client.query(`SELECT id FROM pessoas WHERE id = $1 FOR UPDATE`, [id]);
+
+  const vinculos = await findPessoaOperationalHistory(client, id);
+  if (vinculos.length > 0) {
+    throw new AppError(
+      409,
+      'Não é permitido excluir definitivamente uma pessoa que possui histórico operacional. Utilize o arquivamento do cadastro.',
+      'PERSON_HAS_OPERATIONAL_HISTORY',
+      { vinculos_historicos: vinculos }
+    );
+  }
+
   // 1. Remover usuário vinculado (ON DELETE RESTRICT em usuarios.pessoa_id; cascateia usuario_papeis, push e notificações)
   await client.query(`DELETE FROM usuarios WHERE pessoa_id = $1`, [id]);
-  // 2. Remover histórico de transferências entre igrejas (ON DELETE RESTRICT em pessoa_transferencias.pessoa_id)
-  await client.query(`DELETE FROM pessoa_transferencias WHERE pessoa_id = $1`, [id]);
-  // 3. Remover pessoa (cascateia vínculos/células/presenças/ensino; preserva financeiro_transacoes via ON DELETE SET NULL)
+  // 2. Remover pessoa somente sem histórico operacional (preservando ON DELETE RESTRICT em pessoa_transferencias)
   await client.query(`DELETE FROM pessoas WHERE id = $1`, [id]);
 }
 

@@ -78,15 +78,78 @@ export async function listIgrejas(igrejaIds?: string[], ativo?: boolean): Promis
   return res.rows;
 }
 
-export async function softDeleteIgreja(id: string): Promise<IgrejaRow | null> {
-  const res = await pool.query<IgrejaRow>(
+export async function softDeleteIgreja(
+  id: string,
+  client?: PoolClient
+): Promise<IgrejaRow | null> {
+  const db = client ?? pool;
+  const res = await db.query<IgrejaRow>(
     `UPDATE igrejas_locais
      SET ativo = FALSE, deleted_at = NOW(), updated_at = NOW()
      WHERE id = $1 AND deleted_at IS NULL
      RETURNING id, presbiterio_id, nome_igreja, nome_juventude, slug, logo_url, cor_primaria, cidade, bairro, ativo, created_at, updated_at`,
     [id]
   );
-  return res.rows[0] ?? null;
+  const deleted = res.rows[0] ?? null;
+  if (!deleted) return null;
+
+  const deactRolesRes = await db.query<{ usuario_id: string }>(
+    `UPDATE usuario_papeis
+     SET ativo = FALSE
+     WHERE ativo = TRUE
+       AND (
+         igreja_id = $1
+         OR celula_id IN (SELECT id FROM celulas WHERE igreja_id = $1)
+       )
+     RETURNING usuario_id`,
+    [id]
+  );
+
+  await db.query(
+    `UPDATE igreja_designacoes
+     SET ativo = FALSE, revogado_em = NOW()
+     WHERE igreja_id = $1 AND ativo = TRUE`,
+    [id]
+  );
+
+  await db.query(
+    `UPDATE celula_membros
+     SET ativo = FALSE, data_saida = COALESCE(data_saida, CURRENT_DATE)
+     WHERE igreja_id = $1 AND ativo = TRUE`,
+    [id]
+  );
+
+  await db.query(
+    `UPDATE push_subscriptions
+     SET ativo = FALSE, updated_at = NOW()
+     WHERE igreja_id = $1 AND ativo = TRUE`,
+    [id]
+  );
+
+  const affectedUsersRes = await db.query<{ id: string }>(
+    `SELECT u.id
+     FROM usuarios u
+     INNER JOIN pessoas p ON p.id = u.pessoa_id
+     WHERE p.igreja_id = $1`,
+    [id]
+  );
+  const affectedUserIds = Array.from(
+    new Set([
+      ...deactRolesRes.rows.map((r) => r.usuario_id),
+      ...affectedUsersRes.rows.map((r) => r.id),
+    ])
+  );
+  if (affectedUserIds.length > 0) {
+    await db.query(
+      `UPDATE usuarios
+       SET versao_token = versao_token + 1,
+           updated_at = NOW()
+       WHERE id = ANY($1::uuid[])`,
+      [affectedUserIds]
+    );
+  }
+
+  return deleted;
 }
 
 export async function getDefaultPresbiterioId(): Promise<string | null> {
@@ -297,6 +360,7 @@ export async function atribuirPapel(
   const res = await pool.query(
     `INSERT INTO usuario_papeis (usuario_id, papel_id, presbiterio_id, igreja_id, celula_id, ativo, atribuido_por_usuario_id)
      VALUES ($1, $2, NULL, $3, $4, TRUE, $5)
+     ON CONFLICT DO NOTHING
      RETURNING id, usuario_id, papel_id, igreja_id, celula_id, ativo, atribuido_em`,
     [
       input.usuario_id,
@@ -306,7 +370,7 @@ export async function atribuirPapel(
       atribuidoPorUsuarioId,
     ]
   );
-  return res.rows[0]!;
+  return res.rows[0] ?? null;
 }
 
 export async function revogarPapel(

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const loginSchema = z.object({
-  email_login: z.string().trim().email('E-mail inválido'),
+  email_login: z.string().trim().email('E-mail inválido').max(255),
   senha: z.string().min(6, 'Senha deve ter ao menos 6 caracteres'),
 });
 
@@ -19,11 +19,11 @@ export const switchContextSchema = z
   });
 
 export const forgotPasswordSchema = z.object({
-  email: z.string().trim().email('E-mail inválido'),
+  email: z.string().trim().email('E-mail inválido').max(255),
 });
 
 export const firstAccessSchema = z.object({
-  email: z.string().trim().email('E-mail inválido'),
+  email: z.string().trim().email('E-mail inválido').max(255),
 });
 
 export const resetPasswordSchema = z

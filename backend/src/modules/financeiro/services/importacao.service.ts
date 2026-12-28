@@ -1,5 +1,6 @@
+import crypto from 'node:crypto';
 import { Request } from 'express';
-import { withTransaction } from '../../../config/database';
+import { pool, withTransaction } from '../../../config/database';
 import { AppError } from '../../../shared/errors/AppError';
 import { recordAuditLog } from '../../../shared/middlewares/audit-log.interceptor';
 import { assertSameFinanceiroScope, resolveFinanceiroScope } from '../financeiro-scope';
@@ -13,6 +14,7 @@ interface ParsedItem {
   descricao: string;
   valor: number;
   tipo: 'RECEITA' | 'DESPESA';
+  import_hash: string;
   duplicada: boolean;
 }
 
@@ -39,12 +41,12 @@ function parseAmount(raw: string): number | null {
   return Number.isFinite(num) && num !== 0 ? Number(num.toFixed(2)) : null;
 }
 
-function parseCsv(conteudo: string): Array<Omit<ParsedItem, 'duplicada'>> {
+function parseCsv(conteudo: string): Array<Omit<ParsedItem, 'duplicada' | 'import_hash'>> {
   const lines = conteudo
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
-  const items: Array<Omit<ParsedItem, 'duplicada'>> = [];
+  const items: Array<Omit<ParsedItem, 'duplicada' | 'import_hash'>> = [];
 
   lines.forEach((line, idx) => {
     const sep = line.includes(';') ? ';' : ',';
@@ -70,9 +72,9 @@ function parseCsv(conteudo: string): Array<Omit<ParsedItem, 'duplicada'>> {
   return items;
 }
 
-function parseOfx(conteudo: string): Array<Omit<ParsedItem, 'duplicada'>> {
+function parseOfx(conteudo: string): Array<Omit<ParsedItem, 'duplicada' | 'import_hash'>> {
   const blocks = conteudo.split(/<STMTTRN>/i).slice(1);
-  const items: Array<Omit<ParsedItem, 'duplicada'>> = [];
+  const items: Array<Omit<ParsedItem, 'duplicada' | 'import_hash'>> = [];
 
   blocks.forEach((block, idx) => {
     const dtMatch = block.match(/<DTPOSTED>([^\r\n<]+)/i);
@@ -107,14 +109,51 @@ export async function importarTransacoes(req: Request, input: ImportarTransacoes
   const rawItems =
     input.formato === 'OFX' ? parseOfx(input.conteudo) : parseCsv(input.conteudo);
 
+  const occurrenceCounter = new Map<string, number>();
+  const hashedItems = rawItems.map((item) => {
+    const baseKey = [
+      scope.escopo,
+      scope.presbiterioId ?? scope.igrejaId ?? '',
+      input.conta_id ?? '',
+      item.tipo,
+      item.data,
+      item.valor.toFixed(2),
+      item.descricao.trim().toLowerCase(),
+    ].join('|');
+    const occ = (occurrenceCounter.get(baseKey) ?? 0) + 1;
+    occurrenceCounter.set(baseKey, occ);
+    const import_hash = crypto
+      .createHash('sha256')
+      .update(`${baseKey}|${occ}`)
+      .digest('hex');
+    return { ...item, import_hash, occ };
+  });
+
+  const existingHashesRes =
+    hashedItems.length > 0
+      ? await pool.query<{ import_hash: string }>(
+          `SELECT import_hash
+           FROM financeiro_transacoes
+           WHERE import_hash = ANY($1::varchar[])
+             AND deleted_at IS NULL`,
+          [hashedItems.map((h) => h.import_hash)]
+        )
+      : { rows: [] as Array<{ import_hash: string }> };
+  const existingHashSet = new Set(existingHashesRes.rows.map((r) => r.import_hash));
+
   const preview: ParsedItem[] = [];
-  for (const item of rawItems) {
-    const dup = await transacaoRepo.findDuplicateCandidate(scope, {
-      data_vencimento: item.data,
-      valor: item.valor,
-      descricao: item.descricao,
-    });
-    preview.push({ ...item, duplicada: Boolean(dup) });
+  for (const item of hashedItems) {
+    let duplicada = existingHashSet.has(item.import_hash);
+    if (!duplicada && item.occ === 1) {
+      const dup = await transacaoRepo.findDuplicateCandidate(scope, {
+        data_vencimento: item.data,
+        valor: item.valor,
+        descricao: item.descricao,
+      });
+      duplicada = Boolean(dup);
+    }
+    const { occ: _occ, ...rest } = item;
+    preview.push({ ...rest, duplicada });
   }
 
   if (!input.confirmar) {
@@ -134,8 +173,10 @@ export async function importarTransacoes(req: Request, input: ImportarTransacoes
       const res = await client.query<{ id: string }>(
         `INSERT INTO financeiro_transacoes (
            escopo, presbiterio_id, igreja_id, conta_id, tipo, status,
-           descricao, valor, data_competencia, data_vencimento, data_pagamento
-         ) VALUES ($1,$2,$3,$4,$5,'PAGO',$6,$7,$8,$8,$8)
+           descricao, valor, data_competencia, data_vencimento, data_pagamento, import_hash
+         ) VALUES ($1,$2,$3,$4,$5,'PAGO',$6,$7,$8,$8,$8,$9)
+         ON CONFLICT (import_hash) WHERE import_hash IS NOT NULL AND deleted_at IS NULL
+         DO NOTHING
          RETURNING id`,
         [
           scope.escopo,
@@ -146,9 +187,12 @@ export async function importarTransacoes(req: Request, input: ImportarTransacoes
           item.descricao,
           item.valor,
           item.data,
+          item.import_hash,
         ]
       );
-      ids.push(res.rows[0]!.id);
+      if (res.rows[0]) {
+        ids.push(res.rows[0].id);
+      }
     }
 
     await recordAuditLog(
@@ -162,7 +206,7 @@ export async function importarTransacoes(req: Request, input: ImportarTransacoes
         dados_novos: {
           formato: input.formato,
           importados: ids.length,
-          duplicados_ignorados: preview.length - novos.length,
+          duplicados_ignorados: preview.length - ids.length,
         },
         ip_address: req.ip ?? null,
       },
@@ -176,7 +220,7 @@ export async function importarTransacoes(req: Request, input: ImportarTransacoes
     confirmado: true,
     total_lidos: preview.length,
     importados: createdIds.length,
-    duplicados_ignorados: preview.length - novos.length,
+    duplicados_ignorados: preview.length - createdIds.length,
     itens: preview,
   };
 }

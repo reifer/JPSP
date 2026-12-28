@@ -137,7 +137,7 @@ export const CreateVisitanteCelulaSchema = z.object({
     .refine((val) => /^\+\d{12,15}$/.test(val), {
       message: 'Telefone deve conter DDD e número válido',
     }),
-  email: z.string().email().nullable().optional(),
+  email: z.string().trim().email().max(255).nullable().optional(),
   data_nascimento: z.string().date().nullable().optional(),
   genero: z.enum(['MASCULINO', 'FEMININO', 'NAO_INFORMADO']).default('NAO_INFORMADO'),
   lgpd_consent: z.literal(true, {

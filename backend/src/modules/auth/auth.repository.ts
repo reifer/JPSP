@@ -319,9 +319,12 @@ export async function getContextosDisponiveis(usuarioId: string): Promise<Contex
        c.nome AS celula_nome
      FROM usuario_papeis up
      INNER JOIN papeis pa ON pa.id = up.papel_id
-     LEFT JOIN igrejas_locais il ON il.id = up.igreja_id AND il.deleted_at IS NULL
-     LEFT JOIN celulas c ON c.id = up.celula_id AND c.deleted_at IS NULL
-     WHERE up.usuario_id = $1 AND up.ativo = TRUE
+     LEFT JOIN igrejas_locais il ON il.id = up.igreja_id
+     LEFT JOIN celulas c ON c.id = up.celula_id
+     WHERE up.usuario_id = $1
+       AND up.ativo = TRUE
+       AND (up.igreja_id IS NULL OR (il.id IS NOT NULL AND il.deleted_at IS NULL AND il.ativo = TRUE))
+       AND (up.celula_id IS NULL OR (c.id IS NOT NULL AND c.deleted_at IS NULL))
      ORDER BY pa.nivel_escopo, il.nome_juventude NULLS FIRST`,
     [usuarioId]
   );
@@ -362,7 +365,7 @@ export async function findIgrejaBrandingById(igrejaId: string): Promise<{
   }>(
     `SELECT id, presbiterio_id, slug, nome_igreja, nome_juventude, logo_url, cor_primaria
      FROM igrejas_locais
-     WHERE id = $1 AND deleted_at IS NULL
+     WHERE id = $1 AND deleted_at IS NULL AND ativo = TRUE
      LIMIT 1`,
     [igrejaId]
   );

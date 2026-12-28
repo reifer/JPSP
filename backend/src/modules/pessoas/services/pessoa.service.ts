@@ -242,23 +242,31 @@ async function provisionUserAccessForPessoa(
   const rawPassword = params.senhaInicial ?? crypto.randomBytes(24).toString('base64url');
   const senhaHash = await bcrypt.hash(rawPassword, 10);
 
-  const userRes = await client.query<{ id: string }>(
-    `INSERT INTO usuarios (
-       pessoa_id,
-       email_login,
-       senha_hash,
-       ativo,
-       precisa_trocar_senha,
-       primeiro_acesso_concluido,
-       primeiro_acesso_concluido_em,
-       primeiro_acesso_solicitado_em,
-       senha_redefinida_em
-     )
-     VALUES ($1, $2, $3, TRUE, TRUE, FALSE, NULL, NULL, NULL)
-     RETURNING id`,
-    [params.pessoaId, emailLogin, senhaHash]
-  );
-  const newUserId = userRes.rows[0]!.id;
+  let newUserId: string;
+  try {
+    const userRes = await client.query<{ id: string }>(
+      `INSERT INTO usuarios (
+         pessoa_id,
+         email_login,
+         senha_hash,
+         ativo,
+         precisa_trocar_senha,
+         primeiro_acesso_concluido,
+         primeiro_acesso_concluido_em,
+         primeiro_acesso_solicitado_em,
+         senha_redefinida_em
+       )
+       VALUES ($1, $2, $3, TRUE, TRUE, FALSE, NULL, NULL, NULL)
+       RETURNING id`,
+      [params.pessoaId, emailLogin, senhaHash]
+    );
+    newUserId = userRes.rows[0]!.id;
+  } catch (err) {
+    if (err && typeof err === 'object' && 'code' in err && (err as { code?: string }).code === '23505') {
+      throw new AppError(409, 'E-mail já utilizado por outro usuário.', 'EMAIL_ALREADY_IN_USE');
+    }
+    throw err;
+  }
 
   if (params.perfilAcesso === 'ADMIN_GLOBAL') {
     let presbId = params.presbiterioId;
@@ -271,19 +279,22 @@ async function provisionUserAccessForPessoa(
     }
     await client.query(
       `INSERT INTO usuario_papeis (usuario_id, papel_id, presbiterio_id, igreja_id, ativo)
-       SELECT $1, id, $2, NULL, TRUE FROM papeis WHERE codigo = 'ADMIN_GLOBAL'`,
+       SELECT $1, id, $2, NULL, TRUE FROM papeis WHERE codigo = 'ADMIN_GLOBAL'
+       ON CONFLICT DO NOTHING`,
       [newUserId, presbId]
     );
   } else if (params.perfilAcesso === 'LIDER_CELULA') {
     await client.query(
       `INSERT INTO usuario_papeis (usuario_id, papel_id, igreja_id, celula_id, ativo)
-       SELECT $1, id, $2, $3, TRUE FROM papeis WHERE codigo = 'LIDER_CELULA'`,
+       SELECT $1, id, $2, $3, TRUE FROM papeis WHERE codigo = 'LIDER_CELULA'
+       ON CONFLICT DO NOTHING`,
       [newUserId, params.targetIgrejaId, params.celulaId ?? null]
     );
   } else {
     await client.query(
       `INSERT INTO usuario_papeis (usuario_id, papel_id, igreja_id, ativo)
-       SELECT $1, id, $2, TRUE FROM papeis WHERE codigo = $3`,
+       SELECT $1, id, $2, TRUE FROM papeis WHERE codigo = $3
+       ON CONFLICT DO NOTHING`,
       [newUserId, params.targetIgrejaId, params.perfilAcesso]
     );
   }
@@ -906,33 +917,6 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
   const updated = await withTransaction(async (client) => {
     const p = await pessoaRepo.updatePessoaRecord(client, id, payload);
 
-    // Mantém usuarios.email_login sincronizado quando pessoas.email é atualizado (somente admin ou autoedição autenticada)
-    if (
-      (isGlobal || isAdminLocal || isSelf) &&
-      typeof payload.email === 'string' &&
-      payload.email.length > 0 &&
-      !grantAccessEmail
-    ) {
-      const linkedUser = await client.query<{ id: string; email_login: string }>(
-        `SELECT id, email_login FROM usuarios WHERE pessoa_id = $1 LIMIT 1`,
-        [id]
-      );
-      const u = linkedUser.rows[0];
-      if (u && u.email_login.trim().toLowerCase() !== payload.email) {
-        const dupEmail = await client.query<{ id: string }>(
-          `SELECT id FROM usuarios WHERE LOWER(TRIM(email_login)) = $1 AND id <> $2 LIMIT 1`,
-          [payload.email, u.id]
-        );
-        if (dupEmail.rows[0]) {
-          throw new AppError(409, 'E-mail já utilizado por outro usuário.', 'EMAIL_ALREADY_IN_USE');
-        }
-        await client.query(
-          `UPDATE usuarios SET email_login = $2, updated_at = NOW() WHERE id = $1`,
-          [u.id, payload.email]
-        );
-      }
-    }
-
     if ((isGlobal || isAdminLocal) && input.categoriaPessoa === 'TESOUREIRO' && before.igreja_id) {
       await client.query(
         `INSERT INTO igreja_designacoes (igreja_id, pessoa_id, tipo_designacao, ativo, atribuido_por_usuario_id)
@@ -1046,7 +1030,8 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
           if (!existsRole.rows[0]) {
             await client.query(
               `INSERT INTO usuario_papeis (usuario_id, papel_id, igreja_id, celula_id, ativo, atribuido_por_usuario_id)
-               SELECT $1, id, $2, $3, TRUE, $4 FROM papeis WHERE codigo = 'LIDER_CELULA'`,
+               SELECT $1, id, $2, $3, TRUE, $4 FROM papeis WHERE codigo = 'LIDER_CELULA'
+               ON CONFLICT DO NOTHING`,
               [usuarioId, before.igreja_id, cid, req.user!.id]
             );
             rbacChanged = true;
@@ -1061,7 +1046,8 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
           if (!remainingRoles.rows[0]) {
             await client.query(
               `INSERT INTO usuario_papeis (usuario_id, papel_id, igreja_id, ativo, atribuido_por_usuario_id)
-               SELECT $1, id, $2, TRUE, $3 FROM papeis WHERE codigo = 'MEMBRO'`,
+               SELECT $1, id, $2, TRUE, $3 FROM papeis WHERE codigo = 'MEMBRO'
+               ON CONFLICT DO NOTHING`,
               [usuarioId, before.igreja_id, req.user!.id]
             );
             rbacChanged = true;
@@ -1161,7 +1147,8 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
           if (!hasRole.rows[0]) {
             await client.query(
               `INSERT INTO usuario_papeis (usuario_id, papel_id, presbiterio_id, igreja_id, ativo, atribuido_por_usuario_id)
-               SELECT $1, id, $2, NULL, TRUE, $3 FROM papeis WHERE codigo = 'ADMIN_GLOBAL'`,
+               SELECT $1, id, $2, NULL, TRUE, $3 FROM papeis WHERE codigo = 'ADMIN_GLOBAL'
+               ON CONFLICT DO NOTHING`,
               [usuarioId, presbId, req.user!.id]
             );
             rbacChanged = true;
@@ -1203,7 +1190,8 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
             if (!hasRole.rows[0]) {
               await client.query(
                 `INSERT INTO usuario_papeis (usuario_id, papel_id, presbiterio_id, igreja_id, ativo, atribuido_por_usuario_id)
-                 SELECT $1, id, NULL, $2, TRUE, $3 FROM papeis WHERE codigo = 'ADMIN_LOCAL'`,
+                 SELECT $1, id, NULL, $2, TRUE, $3 FROM papeis WHERE codigo = 'ADMIN_LOCAL'
+                 ON CONFLICT DO NOTHING`,
                 [usuarioId, before.igreja_id, req.user!.id]
               );
               rbacChanged = true;
@@ -1251,7 +1239,8 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
                   if (!existsRole.rows[0]) {
                     await client.query(
                       `INSERT INTO usuario_papeis (usuario_id, papel_id, igreja_id, celula_id, ativo, atribuido_por_usuario_id)
-                       SELECT $1, id, $2, $3, TRUE, $4 FROM papeis WHERE codigo = 'LIDER_CELULA'`,
+                       SELECT $1, id, $2, $3, TRUE, $4 FROM papeis WHERE codigo = 'LIDER_CELULA'
+                       ON CONFLICT DO NOTHING`,
                       [usuarioId, before.igreja_id, cid, req.user!.id]
                     );
                     rbacChanged = true;
@@ -1270,7 +1259,8 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
                 if (!existsAnyLider.rows[0]) {
                   await client.query(
                     `INSERT INTO usuario_papeis (usuario_id, papel_id, igreja_id, celula_id, ativo, atribuido_por_usuario_id)
-                     SELECT $1, id, $2, NULL, TRUE, $3 FROM papeis WHERE codigo = 'LIDER_CELULA'`,
+                     SELECT $1, id, $2, NULL, TRUE, $3 FROM papeis WHERE codigo = 'LIDER_CELULA'
+                     ON CONFLICT DO NOTHING`,
                     [usuarioId, before.igreja_id, req.user!.id]
                   );
                   rbacChanged = true;
@@ -1311,7 +1301,8 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
             if (!hasRole.rows[0]) {
               await client.query(
                 `INSERT INTO usuario_papeis (usuario_id, papel_id, presbiterio_id, igreja_id, ativo, atribuido_por_usuario_id)
-                 SELECT $1, id, NULL, $2, TRUE, $3 FROM papeis WHERE codigo = 'MEMBRO'`,
+                 SELECT $1, id, NULL, $2, TRUE, $3 FROM papeis WHERE codigo = 'MEMBRO'
+                 ON CONFLICT DO NOTHING`,
                 [usuarioId, before.igreja_id, req.user!.id]
               );
               rbacChanged = true;
@@ -1394,7 +1385,12 @@ export async function updateStatusPessoa(req: Request, id: string, status: 'ATIV
 
   const arquivar = status === 'INATIVO';
   const updated = await withTransaction(async (client) => {
-    const p = await pessoaRepo.archiveOrRestorePessoa(client, id, arquivar);
+    const p = await pessoaRepo.archiveOrRestorePessoa(
+      client,
+      id,
+      arquivar,
+      arquivar ? undefined : 'ATIVO'
+    );
     await recordAuditLog(
       {
         usuario_id: req.user!.id,
@@ -1435,6 +1431,16 @@ export async function hardDeletePessoa(req: Request, id: string) {
         400,
         'Não é possível excluir o último ADMIN_GLOBAL ativo do sistema.',
         'LAST_ADMIN_GLOBAL_FORBIDDEN'
+      );
+    }
+
+    const vinculos = await pessoaRepo.findPessoaOperationalHistory(client, id);
+    if (vinculos.length > 0) {
+      throw new AppError(
+        409,
+        'Não é permitido excluir definitivamente uma pessoa que possui histórico operacional. Utilize o arquivamento do cadastro.',
+        'PERSON_HAS_OPERATIONAL_HISTORY',
+        { vinculos_historicos: vinculos }
       );
     }
 
@@ -1498,6 +1504,14 @@ export async function transferirCelula(
   }
 
   await withTransaction(async (client) => {
+    const lockedRes = await client.query<{ id: string }>(
+      `SELECT id FROM pessoas WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`,
+      [pessoaId]
+    );
+    if (!lockedRes.rows[0]) {
+      throw new AppError(404, 'Pessoa não encontrada ou inativa.', 'NOT_FOUND');
+    }
+
     const prevRes = await client.query<{ celula_id: string; funcao: string }>(
       `SELECT celula_id, funcao::text AS funcao
        FROM celula_membros
@@ -1512,25 +1526,13 @@ export async function transferirCelula(
       [pessoaId, celulaDestino.id]
     );
 
-    const existingDest = await client.query<{ id: string }>(
-      `SELECT id FROM celula_membros WHERE pessoa_id = $1 AND celula_id = $2 LIMIT 1`,
-      [pessoaId, celulaDestino.id]
+    await client.query(
+      `INSERT INTO celula_membros (igreja_id, celula_id, pessoa_id, funcao, data_entrada, ativo)
+       VALUES ($1, $2, $3, $4::funcao_celula_enum, CURRENT_DATE, TRUE)
+       ON CONFLICT (celula_id, pessoa_id) WHERE ativo = TRUE
+       DO UPDATE SET funcao = EXCLUDED.funcao`,
+      [pessoa.igreja_id, celulaDestino.id, pessoaId, input.funcao]
     );
-
-    if (existingDest.rows[0]) {
-      await client.query(
-        `UPDATE celula_membros
-         SET ativo = TRUE, funcao = $2::funcao_celula_enum, data_entrada = CURRENT_DATE, data_saida = NULL
-         WHERE id = $1`,
-        [existingDest.rows[0].id, input.funcao]
-      );
-    } else {
-      await client.query(
-        `INSERT INTO celula_membros (igreja_id, celula_id, pessoa_id, funcao, data_entrada, ativo)
-         VALUES ($1, $2, $3, $4::funcao_celula_enum, CURRENT_DATE, TRUE)`,
-        [pessoa.igreja_id, celulaDestino.id, pessoaId, input.funcao]
-      );
-    }
 
     await client.query(
       `UPDATE pessoas SET sem_celula = FALSE, updated_at = NOW() WHERE id = $1`,

@@ -1,12 +1,12 @@
 import { Request } from 'express';
 import { pool, withTransaction } from '../../../config/database';
+import { AppError } from '../../../shared/errors/AppError';
 import { recordAuditLog } from '../../../shared/middlewares/audit-log.interceptor';
 import { CelulaReuniaoSyncInput } from '../../dashboard/schemas/dashboard.schemas';
 import {
   INotificationService,
   notificationService as defaultNotificationService,
 } from '../../notificacoes/services/notification.service';
-import { assertReuniaoReferenciasSameTenant } from '../repositories/celula-reuniao.repository';
 import { assertCelulaAccess } from './celula.service';
 
 export async function syncReunioesOffline(
@@ -30,30 +30,38 @@ export async function syncReunioesOffline(
   }> = [];
 
   for (const item of input.reunioes) {
-    const existingRes = await pool.query<{ id: string }>(
-      `SELECT id FROM celula_reunioes WHERE offline_local_id = $1 LIMIT 1`,
-      [item.local_id]
-    );
+    const syncOutcome = await withTransaction(async (client) => {
+      const uniquePessoaIds = Array.from(new Set(item.presencas.map((p) => p.pessoa_id)));
+      let validPessoaIdSet = new Set<string>();
 
-    if (existingRes.rows[0]) {
-      resultados.push({
-        local_id: item.local_id,
-        reuniao_id: existingRes.rows[0].id,
-        status: 'JA_SINCRONIZADO',
-      });
-      continue;
-    }
+      if (uniquePessoaIds.length > 0) {
+        const pessoasRes = await client.query<{
+          id: string;
+          igreja_id: string | null;
+          deleted_at: Date | null;
+        }>(`SELECT id, igreja_id, deleted_at FROM pessoas WHERE id = ANY($1::uuid[])`, [
+          uniquePessoaIds,
+        ]);
 
-    const created = await withTransaction(async (client) => {
-      await assertReuniaoReferenciasSameTenant(client, celula.igreja_id, {
-        presencaPessoaIds: item.presencas.map((p) => p.pessoa_id),
-      });
+        if (pessoasRes.rows.some((r) => r.igreja_id !== celula.igreja_id)) {
+          throw new AppError(
+            403,
+            'Não é permitido vincular presença ou visitante de outra igreja na reunião.',
+            'FORBIDDEN_TENANT'
+          );
+        }
+
+        validPessoaIdSet = new Set(
+          pessoasRes.rows.filter((r) => r.deleted_at === null).map((r) => r.id)
+        );
+      }
 
       const rRes = await client.query<{ id: string; data_reuniao: string }>(
         `INSERT INTO celula_reunioes (
            igreja_id, celula_id, data_reuniao, qtd_visitantes, tema,
            registrado_por_usuario_id, offline_local_id
          ) VALUES ($1, $2, $3::date, $4, $5, $6, $7)
+         ON CONFLICT (offline_local_id) DO NOTHING
          RETURNING id, data_reuniao::text`,
         [
           celula.igreja_id,
@@ -65,9 +73,38 @@ export async function syncReunioesOffline(
           item.local_id,
         ]
       );
-      const reuniao = rRes.rows[0]!;
 
-      for (const p of item.presencas) {
+      if ((rRes.rowCount ?? 0) === 0) {
+        const existingRes = await client.query<{ id: string; celula_id: string }>(
+          `SELECT id, celula_id FROM celula_reunioes WHERE offline_local_id = $1 LIMIT 1`,
+          [item.local_id]
+        );
+        const existing = existingRes.rows[0];
+        if (!existing) {
+          throw new AppError(
+            409,
+            'Conflito de idempotência ao sincronizar reunião offline.',
+            'SYNC_CONFLICT'
+          );
+        }
+        if (existing.celula_id !== celulaId) {
+          throw new AppError(
+            403,
+            'O identificador offline informado pertence a outro grupo.',
+            'FORBIDDEN_TENANT'
+          );
+        }
+        return {
+          id: existing.id,
+          data_reuniao: item.data_reuniao,
+          status: 'JA_SINCRONIZADO' as const,
+        };
+      }
+
+      const reuniao = rRes.rows[0]!;
+      const presencasValidas = item.presencas.filter((p) => validPessoaIdSet.has(p.pessoa_id));
+
+      for (const p of presencasValidas) {
         await client.query(
           `INSERT INTO celula_reuniao_presencas (reuniao_id, pessoa_id, presente)
            VALUES ($1, $2, $3)
@@ -93,22 +130,30 @@ export async function syncReunioesOffline(
           entidade: 'celula_reunioes',
           entidade_id: reuniao.id,
           acao: 'SYNC_OFFLINE',
-          dados_novos: { local_id: item.local_id, data_reuniao: item.data_reuniao },
+          dados_novos: {
+            local_id: item.local_id,
+            data_reuniao: item.data_reuniao,
+            presencas_ignoradas: item.presencas.length - presencasValidas.length,
+          },
           ip_address: req.ip ?? null,
         },
         client
       );
 
-      return reuniao;
+      return {
+        id: reuniao.id,
+        data_reuniao: reuniao.data_reuniao,
+        status: 'SINCRONIZADO' as const,
+      };
     });
 
-    if (presbiterioId) {
+    if (syncOutcome.status === 'SINCRONIZADO' && presbiterioId) {
       void notifService
         .notificarRelatorioCelulaPreenchido({
-          reuniaoId: created.id,
+          reuniaoId: syncOutcome.id,
           celulaId,
           nomeCelula: celula.nome,
-          dataReuniao: created.data_reuniao,
+          dataReuniao: syncOutcome.data_reuniao,
           igrejaId: celula.igreja_id,
           presbiterioId,
           atorUsuarioId: req.user!.id,
@@ -120,8 +165,8 @@ export async function syncReunioesOffline(
 
     resultados.push({
       local_id: item.local_id,
-      reuniao_id: created.id,
-      status: 'SINCRONIZADO',
+      reuniao_id: syncOutcome.id,
+      status: syncOutcome.status,
     });
   }
 

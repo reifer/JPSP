@@ -132,22 +132,28 @@ export async function replaceOrcamentoLinhas(
   orcamentoId: string,
   linhas: UpsertOrcamentoLinhasInput['linhas']
 ) {
+  const dedupedMap = new Map<string, UpsertOrcamentoLinhasInput['linhas'][number]>();
+  for (const l of linhas) {
+    const key = `${l.categoria_id ?? ''}|${l.centro_custo_id ?? ''}|${l.mes}`;
+    dedupedMap.set(key, l);
+  }
+  const deduped = Array.from(dedupedMap.values());
+
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    for (const l of linhas) {
-      await client.query(
-        `DELETE FROM financeiro_orcamento_linhas
-         WHERE orcamento_id = $1
-           AND categoria_id IS NOT DISTINCT FROM $2::uuid
-           AND centro_custo_id IS NOT DISTINCT FROM $3::uuid
-           AND mes = $4`,
-        [orcamentoId, l.categoria_id ?? null, l.centro_custo_id ?? null, l.mes]
-      );
+    for (const l of deduped) {
       await client.query(
         `INSERT INTO financeiro_orcamento_linhas (
            orcamento_id, categoria_id, centro_custo_id, mes, valor_planejado
-         ) VALUES ($1, $2, $3, $4, $5)`,
+         ) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (
+           orcamento_id,
+           COALESCE(categoria_id, '00000000-0000-0000-0000-000000000000'::uuid),
+           COALESCE(centro_custo_id, '00000000-0000-0000-0000-000000000000'::uuid),
+           mes
+         )
+         DO UPDATE SET valor_planejado = EXCLUDED.valor_planejado`,
         [orcamentoId, l.categoria_id ?? null, l.centro_custo_id ?? null, l.mes, l.valor_planejado]
       );
     }

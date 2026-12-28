@@ -80,6 +80,19 @@ export async function fazerCheckinOnline(
     usuarioId: req.user!.id,
   });
 
+  if (!updated) {
+    const latest = await eventoRepo.findInscricaoByCodigo(eventoId, codigoCheckin);
+    if (!latest) {
+      throw new AppError(404, 'Código de check-in não encontrado para este evento.', 'NOT_FOUND');
+    }
+    throw new AppError(
+      409,
+      `Check-in já realizado em ${new Date(latest.checkin_em).toISOString()}.`,
+      'DUPLICATE_CHECKIN',
+      { checkin_em: latest.checkin_em }
+    );
+  }
+
   await recordAuditLog({
     usuario_id: req.user!.id,
     igreja_id: inscricao.igreja_id,
@@ -122,11 +135,15 @@ export async function sincronizarCheckinsOffline(
       continue;
     }
 
-    await eventoRepo.marcarCheckin({
+    const updated = await eventoRepo.marcarCheckin({
       inscricaoId: inscricao.id,
       checkinEm: reg.checkin_em,
       usuarioId: req.user!.id,
     });
+    if (!updated) {
+      ja_realizados++;
+      continue;
+    }
     await recordAuditLog({
       usuario_id: req.user!.id,
       igreja_id: inscricao.igreja_id,

@@ -1,4 +1,5 @@
-import { pool } from '../../../config/database';
+import { PoolClient } from 'pg';
+import { pool, withTransaction } from '../../../config/database';
 import {
   CreateEstudoCategoriaInput,
   CreateEstudoInput,
@@ -17,8 +18,9 @@ export async function listCategorias(tenantIgrejaId: string | null) {
   return res.rows;
 }
 
-export async function findCategoriaById(id: string) {
-  const res = await pool.query(
+export async function findCategoriaById(id: string, client?: PoolClient) {
+  const db = client ?? pool;
+  const res = await db.query(
     `SELECT * FROM ensino_estudo_categorias WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
     [id]
   );
@@ -140,8 +142,9 @@ export async function listEstudos(
   };
 }
 
-export async function findEstudoById(id: string, usuarioId?: string) {
-  const res = await pool.query(
+export async function findEstudoById(id: string, usuarioId?: string, client?: PoolClient) {
+  const db = client ?? pool;
+  const res = await db.query(
     `SELECT e.*, ec.nome AS categoria_nome,
             COALESCE(ARRAY(SELECT to_char(d, 'YYYY-MM-DD') FROM unnest(e.datas_planejadas) AS d ORDER BY d), '{}'::text[]) AS datas_planejadas,
             COALESCE(
@@ -185,15 +188,19 @@ export async function marcarEstudoComoLido(estudoId: string, usuarioId: string) 
   return res.rows[0]!;
 }
 
-export async function createEstudo(params: {
-  escopo: 'PRESBITERIO' | 'LOCAL';
-  presbiterioId: string | null;
-  igrejaId: string | null;
-  usuarioId: string;
-  input: CreateEstudoInput;
-}) {
+export async function createEstudo(
+  params: {
+    escopo: 'PRESBITERIO' | 'LOCAL';
+    presbiterioId: string | null;
+    igrejaId: string | null;
+    usuarioId: string;
+    input: CreateEstudoInput;
+  },
+  client?: PoolClient
+) {
+  const db = client ?? pool;
   const datasUnicas = Array.from(new Set(params.input.datas_planejadas ?? [])).sort();
-  const res = await pool.query(
+  const res = await db.query(
     `INSERT INTO ensino_estudos (
        escopo, presbiterio_id, igreja_id, categoria_id, titulo, texto_biblico, temporada_serie, data_referencia, datas_planejadas, conteudo_html, anexo_url, criado_por_usuario_id
      ) VALUES ($1::escopo_recurso_enum, $2, $3, $4, $5, $6, $7, $8::date, $9::date[], $10, $11, $12)
@@ -216,7 +223,8 @@ export async function createEstudo(params: {
   return res.rows[0]!;
 }
 
-export async function updateEstudo(id: string, input: UpdateEstudoInput) {
+export async function updateEstudo(id: string, input: UpdateEstudoInput, client?: PoolClient) {
+  const db = client ?? pool;
   const fields: string[] = ['updated_at = NOW()'];
   const values: unknown[] = [];
   let idx = 1;
@@ -256,7 +264,7 @@ export async function updateEstudo(id: string, input: UpdateEstudoInput) {
   }
 
   values.push(id);
-  const res = await pool.query(
+  const res = await db.query(
     `UPDATE ensino_estudos
      SET ${fields.join(', ')}
      WHERE id = $${idx} AND deleted_at IS NULL
@@ -266,46 +274,60 @@ export async function updateEstudo(id: string, input: UpdateEstudoInput) {
   return res.rows[0] ?? null;
 }
 
-export async function syncEstudoGrupos(estudoId: string, grupoIds: string[]): Promise<void> {
-  await pool.query(`DELETE FROM ensino_estudo_grupos WHERE estudo_id = $1`, [estudoId]);
+export async function syncEstudoGrupos(
+  estudoId: string,
+  grupoIds: string[],
+  client?: PoolClient
+): Promise<void> {
+  const db = client ?? pool;
+  await db.query(`DELETE FROM ensino_estudo_grupos WHERE estudo_id = $1`, [estudoId]);
   const uniqueIds = Array.from(new Set(grupoIds));
   for (const celulaId of uniqueIds) {
-    await pool.query(
+    await db.query(
       `INSERT INTO ensino_estudo_grupos (estudo_id, celula_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
       [estudoId, celulaId]
     );
   }
 }
 
-export async function prepararReunioesParaEstudo(params: {
-  estudoId: string;
-  titulo: string;
-  datas: string[];
-  grupos: Array<{ id: string; igreja_id: string }>;
-  usuarioId: string;
-}): Promise<number> {
+export async function prepararReunioesParaEstudo(
+  params: {
+    estudoId: string;
+    titulo: string;
+    datas: string[];
+    grupos: Array<{ id: string; igreja_id: string }>;
+    usuarioId: string;
+  },
+  client?: PoolClient
+): Promise<number> {
   const datasUnicas = Array.from(
     new Set(params.datas.map((d) => String(d).slice(0, 10)).filter(Boolean))
   ).sort();
 
-  let criadas = 0;
-  for (const grupo of params.grupos) {
-    for (const data of datasUnicas) {
-      const exists = await pool.query(
-        `SELECT 1 FROM celula_reunioes WHERE celula_id = $1 AND data_reuniao = $2::date AND estudo_id = $3 LIMIT 1`,
-        [grupo.id, data, params.estudoId]
-      );
-      if ((exists.rowCount ?? 0) === 0) {
-        await pool.query(
+  const execute = async (db: PoolClient): Promise<number> => {
+    let criadas = 0;
+    for (const grupo of params.grupos) {
+      for (const data of datasUnicas) {
+        const res = await db.query(
           `INSERT INTO celula_reunioes (igreja_id, celula_id, data_reuniao, tema, estudo_id, qtd_visitantes, valor_total, registrado_por_usuario_id)
-           VALUES ($1, $2, $3::date, $4, $5, 0, 0, $6)`,
+           VALUES ($1, $2, $3::date, $4, $5, 0, 0, $6)
+           ON CONFLICT (celula_id, data_reuniao, estudo_id) WHERE estudo_id IS NOT NULL
+           DO NOTHING
+           RETURNING id`,
           [grupo.igreja_id, grupo.id, data, params.titulo, params.estudoId, params.usuarioId]
         );
-        criadas++;
+        if ((res.rowCount ?? 0) > 0) {
+          criadas++;
+        }
       }
     }
+    return criadas;
+  };
+
+  if (client) {
+    return execute(client);
   }
-  return criadas;
+  return withTransaction(execute);
 }
 
 export async function softDeleteEstudo(id: string) {

@@ -288,8 +288,10 @@ export async function marcarCheckin(params: {
          checkin_por_usuario_id = $3,
          updated_at = NOW()
      WHERE id = $1
+       AND checkin_em IS NULL
+       AND status_inscricao <> 'CANCELADA'
      RETURNING *`,
     [params.inscricaoId, params.checkinEm, params.usuarioId]
   );
-  return res.rows[0]!;
+  return res.rows[0] ?? null;
 }

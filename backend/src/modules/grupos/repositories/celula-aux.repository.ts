@@ -143,7 +143,11 @@ export async function getRelatorioCelula(
              FROM pessoas p
              WHERE p.deleted_at IS NULL AND p.status = 'ATIVO'
                AND ($1::uuid IS NULL OR p.igreja_id = $1)
-               AND NOT EXISTS (SELECT 1 FROM celula_membros cm WHERE cm.pessoa_id = p.id AND cm.ativo = TRUE)
+               AND NOT EXISTS (
+                 SELECT 1 FROM celula_membros cm
+                 INNER JOIN celulas c ON c.id = cm.celula_id
+                 WHERE cm.pessoa_id = p.id AND cm.ativo = TRUE AND c.deleted_at IS NULL
+               )
              ORDER BY p.nome_completo ASC`;
       break;
     case 'categorias':
@@ -176,8 +180,10 @@ export async function getRelatorioCelula(
         tipo === 'lideres' ? 'LIDER' : tipo === 'co_lideres' ? 'CO_LIDER' : 'ANFITRIAO';
       sql = `SELECT p.nome_completo AS label, COUNT(cm.celula_id)::int AS total
              FROM celula_membros cm
+             INNER JOIN celulas c ON c.id = cm.celula_id
              INNER JOIN pessoas p ON p.id = cm.pessoa_id
-             WHERE cm.ativo = TRUE AND cm.funcao = '${funcao}'::funcao_celula_enum
+             WHERE cm.ativo = TRUE AND c.deleted_at IS NULL AND p.deleted_at IS NULL
+               AND cm.funcao = '${funcao}'::funcao_celula_enum
                AND ($1::uuid IS NULL OR cm.igreja_id = $1)
              GROUP BY p.nome_completo ORDER BY total DESC`;
       break;

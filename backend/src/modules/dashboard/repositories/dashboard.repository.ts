@@ -258,17 +258,21 @@ export async function getPresbiterioDashboardData(params: {
       `SELECT
          (SELECT COUNT(*)::int FROM pessoas p
           JOIN igrejas_locais ig ON ig.id = p.igreja_id
-          WHERE ig.presbiterio_id = $1 AND p.status = 'ATIVO' AND p.deleted_at IS NULL) AS jovens_ativos,
+          WHERE ig.presbiterio_id = $1 AND ig.deleted_at IS NULL AND ig.ativo = TRUE AND p.status = 'ATIVO' AND p.deleted_at IS NULL) AS jovens_ativos,
          (SELECT COUNT(*)::int FROM celulas c
           JOIN igrejas_locais ig ON ig.id = c.igreja_id
-          WHERE ig.presbiterio_id = $1 AND c.status = 'ATIVO' AND c.deleted_at IS NULL) AS celulas_ativas,
+          WHERE ig.presbiterio_id = $1 AND ig.deleted_at IS NULL AND ig.ativo = TRUE AND c.status = 'ATIVO' AND c.deleted_at IS NULL) AS celulas_ativas,
          (SELECT COUNT(*)::int FROM celulas c
           JOIN igrejas_locais ig ON ig.id = c.igreja_id
-          WHERE ig.presbiterio_id = $1 AND c.status = 'INATIVO' AND c.deleted_at IS NULL) AS celulas_inativas,
+          WHERE ig.presbiterio_id = $1 AND ig.deleted_at IS NULL AND ig.ativo = TRUE AND c.status = 'INATIVO' AND c.deleted_at IS NULL) AS celulas_inativas,
          (SELECT COUNT(*)::int FROM pessoas p
           JOIN igrejas_locais ig ON ig.id = p.igreja_id
-          WHERE ig.presbiterio_id = $1 AND p.status = 'ATIVO' AND p.deleted_at IS NULL
-            AND NOT EXISTS (SELECT 1 FROM celula_membros cm WHERE cm.pessoa_id = p.id AND cm.ativo = TRUE)) AS pessoas_sem_celula,
+          WHERE ig.presbiterio_id = $1 AND ig.deleted_at IS NULL AND ig.ativo = TRUE AND p.status = 'ATIVO' AND p.deleted_at IS NULL
+            AND NOT EXISTS (
+              SELECT 1 FROM celula_membros cm
+              INNER JOIN celulas c ON c.id = cm.celula_id
+              WHERE cm.pessoa_id = p.id AND cm.ativo = TRUE AND c.deleted_at IS NULL
+            )) AS pessoas_sem_celula,
          (SELECT COUNT(*)::int FROM agenda_evento_inscricoes aei
           JOIN agenda_eventos ae ON ae.id = aei.evento_id
           WHERE ae.escopo = 'PRESBITERIO' AND ae.presbiterio_id = $1 AND ae.status = 'PUBLICADO' AND ae.deleted_at IS NULL
@@ -315,7 +319,7 @@ export async function getPresbiterioDashboardData(params: {
           JOIN celula_reunioes cr ON cr.id = crp.reuniao_id
           WHERE cr.igreja_id = ig.id AND cr.data_reuniao BETWEEN $2::date AND $3::date) AS assiduidade_pct
        FROM igrejas_locais ig
-       WHERE ig.presbiterio_id = $1 AND ig.deleted_at IS NULL
+       WHERE ig.presbiterio_id = $1 AND ig.deleted_at IS NULL AND ig.ativo = TRUE
        ORDER BY assiduidade_pct DESC NULLS LAST, jovens_ativos DESC`,
       [params.presbiterioId, params.dataInicio, params.dataFim]
     ),
@@ -394,11 +398,17 @@ export async function getIgrejaExtraData(params: {
          (SELECT COUNT(*)::int FROM celulas WHERE igreja_id = $1 AND status = 'ATIVO' AND deleted_at IS NULL) AS celulas_ativas,
          (SELECT COUNT(*)::int FROM celulas WHERE igreja_id = $1 AND status = 'INATIVO' AND deleted_at IS NULL) AS celulas_inativas,
          (SELECT COUNT(*)::int FROM pessoas p WHERE p.igreja_id = $1 AND p.status = 'ATIVO' AND p.deleted_at IS NULL
-            AND NOT EXISTS (SELECT 1 FROM celula_membros cm WHERE cm.pessoa_id = p.id AND cm.ativo = TRUE)) AS pessoas_sem_celula,
+            AND NOT EXISTS (
+              SELECT 1 FROM celula_membros cm
+              INNER JOIN celulas c ON c.id = cm.celula_id
+              WHERE cm.pessoa_id = p.id AND cm.ativo = TRUE AND c.deleted_at IS NULL
+            )) AS pessoas_sem_celula,
          (SELECT COUNT(DISTINCT m.pessoa_id)::int FROM ensino_turma_matriculas m
             JOIN ensino_turmas t ON t.id = m.turma_id
+            JOIN pessoas p ON p.id = m.pessoa_id
             WHERE m.igreja_id = $1
               AND m.status_matricula = 'ATIVO'
+              AND p.deleted_at IS NULL
               AND t.deleted_at IS NULL
               AND t.status IN ('PREPARANDO', 'EM_ANDAMENTO')) AS alunos_ensino_ativos,
          COALESCE((
@@ -490,7 +500,10 @@ export async function getCelulaExtraData(params: {
     }>(
       `SELECT c.id, c.nome, c.status::text, c.ultima_reuniao_em::text,
               CASE WHEN c.ultima_reuniao_em IS NULL THEN NULL ELSE EXTRACT(DAY FROM (NOW() - c.ultima_reuniao_em))::int END AS dias_sem_reuniao,
-              (SELECT COUNT(*)::int FROM celula_membros cm WHERE cm.celula_id = c.id AND cm.ativo = TRUE) AS membros_ativos,
+              (SELECT COUNT(*)::int
+               FROM celula_membros cm
+               INNER JOIN pessoas p ON p.id = cm.pessoa_id
+               WHERE cm.celula_id = c.id AND cm.ativo = TRUE AND p.deleted_at IS NULL) AS membros_ativos,
               COALESCE((SELECT SUM(cr.qtd_visitantes)::int FROM celula_reunioes cr
                         WHERE cr.celula_id = c.id AND cr.data_reuniao BETWEEN $2::date AND $3::date), 0) AS visitantes_periodo
        FROM celulas c WHERE c.id = $1 AND c.deleted_at IS NULL`,

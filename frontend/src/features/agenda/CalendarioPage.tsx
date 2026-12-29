@@ -1,9 +1,11 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarPlus, Copy, Eye, Globe, Lock, Pencil, Trash2 } from 'lucide-react';
+import { CalendarPlus, ChevronLeft, ChevronRight, Copy, Eye, Globe, Lock, Pencil, Trash2 } from 'lucide-react';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
 import { useAuth } from '../../contexts/AuthContext';
 import { API_BASE_URL, apiFetch } from '../../lib/api-client';
+import { SAO_PAULO_TIMEZONE, todayLocalISO } from '../../lib/formatDate';
 import { IgrejaResumo } from '../../types/auth';
 import {
   CalendarioItem,
@@ -20,6 +22,42 @@ import {
 function toLocalDateTimeInput(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function shiftMonthISO(yearMonth: string, deltaMonths: number): string {
+  const match = yearMonth.match(/^(\d{4})-(\d{2})$/);
+  if (!match) return todayLocalISO().slice(0, 7);
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const target = new Date(Date.UTC(year, month - 1 + deltaMonths, 1));
+  return `${target.getUTCFullYear()}-${String(target.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+function shiftIsoDateLocal(isoDate: string, deltaDays: number): string {
+  const match = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return todayLocalISO();
+  const target = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + deltaDays));
+  return target.toISOString().slice(0, 10);
+}
+
+function getLastDayOfMonth(yearMonth: string): string {
+  const [yStr, mStr] = yearMonth.split('-');
+  const y = Number(yStr);
+  const m = Number(mStr);
+  if (!Number.isFinite(y) || !Number.isFinite(m) || m < 1 || m > 12) return '30';
+  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return String(lastDay).padStart(2, '0');
+}
+
+function formatMonthLabelPtBr(yearMonth: string): string {
+  const match = yearMonth.match(/^(\d{4})-(\d{2})$/);
+  if (!match) return yearMonth;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 15));
+  return new Intl.DateTimeFormat('pt-BR', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(date);
 }
 
 export function CalendarioPage() {
@@ -43,6 +81,13 @@ export function CalendarioPage() {
   };
 
   const [incluirGrupos, setIncluirGrupos] = useState(false);
+  const [modoPeriodo, setModoPeriodo] = useState<'mes' | 'proximos_30d' | 'personalizado'>('mes');
+  const [mesReferencia, setMesReferencia] = useState(() => todayLocalISO().slice(0, 7));
+  const [dataInicioCustom, setDataInicioCustom] = useState(() => `${todayLocalISO().slice(0, 7)}-01`);
+  const [dataFimCustom, setDataFimCustom] = useState(() => {
+    const ym = todayLocalISO().slice(0, 7);
+    return `${ym}-${getLastDayOfMonth(ym)}`;
+  });
   const [modalOpen, setModalOpen] = useState(false);
   const [titulo, setTitulo] = useState('');
   const [inicio, setInicio] = useState(() => toLocalDateTimeInput(new Date()));
@@ -63,11 +108,42 @@ export function CalendarioPage() {
   const [editCat, setEditCat] = useState<{ id: string; nome: string } | null>(null);
   const [deleteCat, setDeleteCat] = useState<{ id: string; nome: string } | null>(null);
 
-  const rangeStart = new Date(Date.now() - 7 * 86400_000).toISOString();
-  const rangeEnd = new Date(Date.now() + 30 * 86400_000).toISOString();
+  const { rangeStart, rangeEnd, labelPeriodo } = useMemo(() => {
+    if (modoPeriodo === 'proximos_30d') {
+      const hoje = todayLocalISO();
+      const inicioIso = shiftIsoDateLocal(hoje, -7);
+      const fimIso = shiftIsoDateLocal(hoje, 30);
+      return {
+        rangeStart: new Date(`${inicioIso}T00:00:00-03:00`).toISOString(),
+        rangeEnd: new Date(`${fimIso}T23:59:59.999-03:00`).toISOString(),
+        labelPeriodo: 'Últimos 7 dias e próximos 30 dias',
+      };
+    }
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['agenda', 'calendario', incluirGrupos],
+    if (modoPeriodo === 'personalizado') {
+      const inicioValido = /^\d{4}-\d{2}-\d{2}$/.test(dataInicioCustom)
+        ? dataInicioCustom
+        : `${todayLocalISO().slice(0, 7)}-01`;
+      const fimBase = /^\d{4}-\d{2}-\d{2}$/.test(dataFimCustom) ? dataFimCustom : inicioValido;
+      const fimValido = fimBase >= inicioValido ? fimBase : inicioValido;
+      return {
+        rangeStart: new Date(`${inicioValido}T00:00:00-03:00`).toISOString(),
+        rangeEnd: new Date(`${fimValido}T23:59:59.999-03:00`).toISOString(),
+        labelPeriodo: 'Período personalizado',
+      };
+    }
+
+    const ym = /^\d{4}-\d{2}$/.test(mesReferencia) ? mesReferencia : todayLocalISO().slice(0, 7);
+    const ultimoDia = getLastDayOfMonth(ym);
+    return {
+      rangeStart: new Date(`${ym}-01T00:00:00-03:00`).toISOString(),
+      rangeEnd: new Date(`${ym}-${ultimoDia}T23:59:59.999-03:00`).toISOString(),
+      labelPeriodo: formatMonthLabelPtBr(ym),
+    };
+  }, [modoPeriodo, mesReferencia, dataInicioCustom, dataFimCustom]);
+
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ['agenda', 'calendario', modoPeriodo, rangeStart, rangeEnd, incluirGrupos],
     queryFn: () => getCalendario(rangeStart, rangeEnd, { incluirCelulas: incluirGrupos }),
   });
 
@@ -226,8 +302,95 @@ export function CalendarioPage() {
         )}
       </div>
 
+      <div className="rounded-2xl bg-white p-3 sm:p-4 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Período do calendário"
+            value={modoPeriodo}
+            onChange={(e) => setModoPeriodo(e.target.value as 'mes' | 'proximos_30d' | 'personalizado')}
+            className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-700"
+          >
+            <option value="mes">Por mês</option>
+            <option value="proximos_30d">Próximos 30 dias (-7d a +30d)</option>
+            <option value="personalizado">Período personalizado</option>
+          </select>
+
+          {modoPeriodo === 'mes' && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                aria-label="Mês anterior"
+                onClick={() => setMesReferencia((m) => shiftMonthISO(m, -1))}
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <input
+                type="month"
+                aria-label="Mês de referência"
+                value={mesReferencia}
+                onChange={(e) => {
+                  if (e.target.value) setMesReferencia(e.target.value);
+                }}
+                className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-700"
+              />
+              <button
+                type="button"
+                aria-label="Próximo mês"
+                onClick={() => setMesReferencia((m) => shiftMonthISO(m, 1))}
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setMesReferencia(todayLocalISO().slice(0, 7))}
+                className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Hoje
+              </button>
+            </div>
+          )}
+
+          {modoPeriodo === 'personalizado' && (
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="date"
+                aria-label="Data inicial"
+                value={dataInicioCustom}
+                onChange={(e) => setDataInicioCustom(e.target.value)}
+                className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-700"
+              />
+              <span className="text-xs text-slate-500">até</span>
+              <input
+                type="date"
+                aria-label="Data final"
+                value={dataFimCustom}
+                onChange={(e) => setDataFimCustom(e.target.value)}
+                className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-700"
+              />
+            </div>
+          )}
+        </div>
+
+        <span className="text-xs sm:text-sm font-medium text-slate-600 capitalize">
+          {labelPeriodo}
+        </span>
+      </div>
+
       {isLoading ? (
-        <p className="text-sm text-slate-500 py-8 text-center">Carregando calendário...</p>
+        <LoadingState label="Carregando calendário..." />
+      ) : isError ? (
+        <ErrorState
+          title="Não foi possível carregar o calendário."
+          error={error}
+          onRetry={() => void refetch()}
+        />
+      ) : (data?.data ?? []).length === 0 ? (
+        <EmptyState
+          title="Nenhuma atividade neste período."
+          description="Altere o período selecionado ou cadastre uma nova atividade."
+        />
       ) : (
         <div className="space-y-2">
           {(data?.data ?? []).map((item, idx) => {
@@ -252,7 +415,11 @@ export function CalendarioPage() {
                     )}
                   </div>
                   <p className="text-xs text-slate-500 mt-1">
-                    {item.inicio_em ? new Date(item.inicio_em).toLocaleString('pt-BR') : 'Recorrente'}
+                    {item.inicio_em
+                      ? new Date(item.inicio_em).toLocaleString('pt-BR', {
+                          timeZone: SAO_PAULO_TIMEZONE,
+                        })
+                      : 'Recorrente'}
                     {item.local ? ` • ${item.local}` : ''}
                   </p>
                 </div>
@@ -491,7 +658,14 @@ export function CalendarioPage() {
             <h3 className="font-semibold text-slate-900 text-base">{viewItem.titulo}</h3>
             <p><strong>Origem:</strong> {formatOrigemLabel(viewItem.origem)}</p>
             <p><strong>Escopo:</strong> {viewItem.escopo}</p>
-            <p><strong>Início:</strong> {viewItem.inicio_em ? new Date(viewItem.inicio_em).toLocaleString('pt-BR') : 'Recorrente'}</p>
+            <p>
+              <strong>Início:</strong>{' '}
+              {viewItem.inicio_em
+                ? new Date(viewItem.inicio_em).toLocaleString('pt-BR', {
+                    timeZone: SAO_PAULO_TIMEZONE,
+                  })
+                : 'Recorrente'}
+            </p>
             {viewItem.local && <p><strong>Local:</strong> {viewItem.local}</p>}
             <div className="flex justify-end pt-2">
               <button type="button" onClick={() => setViewItem(null)} className="min-h-[44px] px-4 rounded-xl border border-slate-300">

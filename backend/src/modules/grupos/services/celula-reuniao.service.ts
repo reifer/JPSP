@@ -1,6 +1,8 @@
 import { Request } from 'express';
 import { pool, withTransaction } from '../../../config/database';
+import { AppError } from '../../../shared/errors/AppError';
 import { recordAuditLog } from '../../../shared/middlewares/audit-log.interceptor';
+import { toDateOnlyISO } from '../../../shared/utils/timezone';
 import {
   INotificationService,
   notificationService as defaultNotificationService,
@@ -39,7 +41,7 @@ export async function getMetricasReunioes(
   return reuniaoRepo.getMetricasReunioesByCelula(celulaId, query);
 }
 
-async function dispararNotificacaoRelatorioFinalizado(params: {
+export async function dispararNotificacaoRelatorioFinalizado(params: {
   reuniaoId: string;
   celulaId: string;
   nomeCelula: string;
@@ -150,6 +152,9 @@ export async function atualizarReuniao(
       celula.igreja_id,
       input
     );
+    if (!row) {
+      throw new AppError(404, 'Reunião não encontrada neste grupo.', 'NOT_FOUND');
+    }
     await recordAuditLog(
       {
         usuario_id: req.user!.id,
@@ -166,10 +171,7 @@ export async function atualizarReuniao(
   });
 
   if (updated) {
-    const dataReuniaoStr =
-      (updated.data_reuniao as unknown) instanceof Date
-        ? (updated.data_reuniao as unknown as Date).toISOString().slice(0, 10)
-        : String(updated.data_reuniao);
+    const dataReuniaoStr = toDateOnlyISO(updated.data_reuniao as unknown as Date | string);
     await dispararNotificacaoRelatorioFinalizado({
       reuniaoId: updated.id,
       celulaId,

@@ -119,11 +119,16 @@ export const AddMembroCelulaSchema = z.object({
   data_entrada: z.string().date().optional(),
 });
 
-export const UpdateMembroCelulaSchema = z.object({
-  funcao: FuncaoCelulaSchema.optional(),
-  ativo: z.boolean().optional(),
-  data_saida: z.string().date().nullable().optional(),
-});
+export const UpdateMembroCelulaSchema = z
+  .object({
+    funcao: FuncaoCelulaSchema.optional(),
+    ativo: z.boolean().optional(),
+    data_saida: z.string().date().nullable().optional(),
+  })
+  .refine(
+    (d) => d.funcao !== undefined || d.ativo !== undefined || d.data_saida !== undefined,
+    { message: 'Informe ao menos um campo para atualização do membro' }
+  );
 
 export const CreateVisitanteCelulaSchema = z.object({
   nome_completo: z.string().trim().min(3).max(180),
@@ -137,7 +142,7 @@ export const CreateVisitanteCelulaSchema = z.object({
     .refine((val) => /^\+\d{12,15}$/.test(val), {
       message: 'Telefone deve conter DDD e número válido',
     }),
-  email: z.string().email().nullable().optional(),
+  email: z.string().trim().email().max(255).nullable().optional(),
   data_nascimento: z.string().date().nullable().optional(),
   genero: z.enum(['MASCULINO', 'FEMININO', 'NAO_INFORMADO']).default('NAO_INFORMADO'),
   lgpd_consent: z.literal(true, {

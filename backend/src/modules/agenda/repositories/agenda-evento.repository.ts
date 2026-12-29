@@ -33,8 +33,9 @@ export async function listEventos(params: {
   return res.rows;
 }
 
-export async function findEventoById(id: string) {
-  const res = await pool.query(
+export async function findEventoById(id: string, client?: PoolClient) {
+  const db = client ?? pool;
+  const res = await db.query(
     `SELECT e.*,
             (SELECT COUNT(*)::int FROM agenda_evento_inscricoes i WHERE i.evento_id = e.id AND i.status_inscricao IN ('PENDENTE', 'CONFIRMADA')) AS vagas_ocupadas,
             (SELECT COUNT(*)::int FROM agenda_evento_inscricoes i WHERE i.evento_id = e.id AND i.checkin_em IS NOT NULL) AS total_checkins
@@ -154,7 +155,7 @@ export async function updateEvento(
     }
   }
 
-  if (fields.length === 0) return findEventoById(id);
+  if (fields.length === 0) return findEventoById(id, client);
 
   fields.push(`updated_at = NOW()`);
   values.push(id);
@@ -287,8 +288,10 @@ export async function marcarCheckin(params: {
          checkin_por_usuario_id = $3,
          updated_at = NOW()
      WHERE id = $1
+       AND checkin_em IS NULL
+       AND status_inscricao <> 'CANCELADA'
      RETURNING *`,
     [params.inscricaoId, params.checkinEm, params.usuarioId]
   );
-  return res.rows[0]!;
+  return res.rows[0] ?? null;
 }

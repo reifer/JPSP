@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Columns3, Filter, Phone, Plus, Search, Trash2, X } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useAuth } from '../../contexts/AuthContext';
 import { isAdminRole } from '../../lib/rbac';
@@ -37,6 +38,9 @@ export function PessoasListPage() {
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
   const [colsOpen, setColsOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<PessoaItem | null>(null);
+  const [deactivateTarget, setDeactivateTarget] = useState<PessoaItem | null>(null);
+  const [batchArchiveOpen, setBatchArchiveOpen] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [reviewTarget, setReviewTarget] = useState<PessoaItem | null>(null);
   const isAdmin = isAdminRole(contextoAtivo?.papel_codigo);
   const canHardDelete = isAdmin;
@@ -50,7 +54,7 @@ export function PessoasListPage() {
     'status',
   ]);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['pessoas', 'list', status, q, genero, categoriaIdsParam, page, perPage],
     queryFn: () =>
       listPessoas({
@@ -66,22 +70,41 @@ export function PessoasListPage() {
   const statusMut = useMutation({
     mutationFn: ({ id, status: nextStatus }: { id: string; status: 'ATIVO' | 'INATIVO' }) =>
       updateStatusPessoa(id, nextStatus),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['pessoas'] }),
+    onSuccess: () => {
+      setActionError(null);
+      setDeactivateTarget(null);
+      void queryClient.invalidateQueries({ queryKey: ['pessoas'] });
+    },
+    onError: (err: Error) => {
+      setDeactivateTarget(null);
+      setActionError(err.message || 'Erro ao atualizar status da pessoa.');
+    },
   });
 
   const hardDeleteMut = useMutation({
     mutationFn: (id: string) => hardDeletePessoa(id),
     onSuccess: () => {
+      setActionError(null);
       setDeleteTarget(null);
       void queryClient.invalidateQueries({ queryKey: ['pessoas'] });
+    },
+    onError: (err: Error) => {
+      setDeleteTarget(null);
+      setActionError(err.message || 'Erro ao excluir pessoa.');
     },
   });
 
   const batchMut = useMutation({
     mutationFn: (ids: string[]) => batchPessoas({ pessoa_ids: ids, acao: 'ARQUIVAR' }),
     onSuccess: () => {
+      setActionError(null);
+      setBatchArchiveOpen(false);
       setSelectedIds([]);
       void queryClient.invalidateQueries({ queryKey: ['pessoas'] });
+    },
+    onError: (err: Error) => {
+      setBatchArchiveOpen(false);
+      setActionError(err.message || 'Erro ao arquivar pessoas em lote.');
     },
   });
 
@@ -206,12 +229,18 @@ export function PessoasListPage() {
         </div>
       </div>
 
+      {actionError && (
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
+          {actionError}
+        </div>
+      )}
+
       {isAdmin && selectedIds.length > 0 && (
         <div className="rounded-xl bg-slate-900 text-white px-4 py-2.5 flex items-center justify-between">
           <span className="text-sm">{selectedIds.length} selecionado(s)</span>
           <button
             type="button"
-            onClick={() => batchMut.mutate(selectedIds)}
+            onClick={() => setBatchArchiveOpen(true)}
             className="min-h-[44px] px-3 rounded-lg bg-red-600 text-xs font-medium inline-flex items-center gap-1"
           >
             <Trash2 className="h-4 w-4" /> Arquivar em Lote
@@ -220,11 +249,18 @@ export function PessoasListPage() {
       )}
 
       {isLoading ? (
-        <p className="text-sm text-slate-500 py-8 text-center">Carregando pessoas...</p>
+        <LoadingState label="Carregando pessoas..." />
+      ) : isError ? (
+        <ErrorState
+          title="Não foi possível carregar as pessoas."
+          error={error}
+          onRetry={() => void refetch()}
+        />
       ) : items.length === 0 ? (
-        <p className="text-sm text-slate-500 py-8 text-center bg-white rounded-2xl border border-slate-200">
-          Nenhum registro encontrado nesta aba.
-        </p>
+        <EmptyState
+          title="Nenhum registro encontrado nesta aba."
+          description="Ajuste os filtros de busca ou cadastre uma nova pessoa."
+        />
       ) : (
         <>
           {/* Mobile Cards (< 768px) */}
@@ -351,12 +387,13 @@ export function PessoasListPage() {
                       {isAdmin && (
                         <button
                           type="button"
-                          onClick={() =>
-                            statusMut.mutate({
-                              id: p.id,
-                              status: p.status === 'INATIVO' ? 'ATIVO' : 'INATIVO',
-                            })
-                          }
+                          onClick={() => {
+                            if (p.status === 'INATIVO') {
+                              statusMut.mutate({ id: p.id, status: 'ATIVO' });
+                            } else {
+                              setDeactivateTarget(p);
+                            }
+                          }}
                           className="text-xs text-slate-600 hover:text-amber-700"
                         >
                           {p.status === 'INATIVO' ? 'Reativar' : 'Desativar'}
@@ -449,6 +486,28 @@ export function PessoasListPage() {
         isLoading={hardDeleteMut.isPending}
         onCancel={() => setDeleteTarget(null)}
         onConfirm={() => deleteTarget && hardDeleteMut.mutate(deleteTarget.id)}
+      />
+
+      <ConfirmDeleteModal
+        open={Boolean(deactivateTarget)}
+        title="Desativar pessoa"
+        description={`Deseja desativar "${deactivateTarget?.nome_completo ?? ''}"? A pessoa deixará de constar como ativa.`}
+        confirmLabel="Desativar"
+        isLoading={statusMut.isPending}
+        onCancel={() => setDeactivateTarget(null)}
+        onConfirm={() =>
+          deactivateTarget && statusMut.mutate({ id: deactivateTarget.id, status: 'INATIVO' })
+        }
+      />
+
+      <ConfirmDeleteModal
+        open={batchArchiveOpen}
+        title="Arquivar em lote"
+        description={`Deseja arquivar ${selectedIds.length} pessoa(s) selecionada(s)?`}
+        confirmLabel="Arquivar selecionadas"
+        isLoading={batchMut.isPending}
+        onCancel={() => setBatchArchiveOpen(false)}
+        onConfirm={() => batchMut.mutate(selectedIds)}
       />
     </div>
   );

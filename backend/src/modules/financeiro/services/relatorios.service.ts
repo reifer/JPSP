@@ -3,25 +3,9 @@ import { pool } from '../../../config/database';
 import { AppError } from '../../../shared/errors/AppError';
 import { FinanceiroScope, resolveFinanceiroScope } from '../financeiro-scope';
 import * as cadastrosRepo from '../repositories/cadastros.repository';
-import { RelatorioQuery } from '../schemas/financeiro.schemas';
+import { RELATORIOS_FINANCEIROS_CATALOGO, RelatorioQuery } from '../schemas/financeiro.schemas';
 
-export const RELATORIOS_CATALOGO = [
-  'fluxo-caixa-mensal',
-  'fluxo-caixa-diario',
-  'saldos-por-conta',
-  'transferencias',
-  'inadimplencia-atrasos',
-  'receitas-por-categoria',
-  'receitas-por-centro-custo',
-  'receitas-por-conta',
-  'receitas-por-pessoa',
-  'receitas-pendentes',
-  'despesas-por-categoria',
-  'despesas-por-centro-custo',
-  'despesas-por-conta',
-  'despesas-por-contato',
-  'despesas-pendentes',
-] as const;
+export const RELATORIOS_CATALOGO = RELATORIOS_FINANCEIROS_CATALOGO;
 
 export type TipoRelatorioFinanceiro = (typeof RELATORIOS_CATALOGO)[number];
 

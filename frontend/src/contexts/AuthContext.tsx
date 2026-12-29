@@ -112,6 +112,7 @@ async function purgeClientSessionStorage(opts: { notifyPushBackend: boolean }): 
   clearBiometriaLocal();
   try {
     sessionStorage.removeItem('jpsp_prompt_biometria_pos_login');
+    window.localStorage.removeItem(FIRST_ACCESS_DONE_STORAGE_KEY);
   } catch {
     // ignore storage errors
   }
@@ -173,9 +174,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           data.usuario.biometria_habilitada ??
           (preserveActiveContext ? prev?.biometria_habilitada : undefined),
       }));
-      if (data.usuario?.primeiro_acesso_concluido === true) {
-        markFirstAccessDoneOnDevice();
-      }
       setPresbiterio(data.presbiterio ?? null);
       setCelulasLideradas(data.celulas_lideradas ?? []);
       setContextosDisponiveis(data.contextos_disponiveis);
@@ -375,6 +373,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearBiometriaLocal();
       try {
         sessionStorage.removeItem('jpsp_prompt_biometria_pos_login');
+        window.localStorage.removeItem(FIRST_ACCESS_DONE_STORAGE_KEY);
       } catch {
         // ignore storage errors
       }
@@ -486,7 +485,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const markPasswordChanged = useCallback(() => {
     clearBiometriaLocal();
-    markFirstAccessDoneOnDevice();
     setUsuario((prev) =>
       prev
         ? {

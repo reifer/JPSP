@@ -80,13 +80,14 @@ export async function createCategoria(params: {
 }
 
 export async function updateCategoria(id: string, nome?: string, descricao?: string | null) {
+  const hasDescricao = descricao !== undefined;
   const res = await pool.query(
     `UPDATE celula_categorias
      SET nome = COALESCE($2, nome),
-         descricao = COALESCE($3, descricao)
+         descricao = CASE WHEN $3::boolean THEN $4 ELSE descricao END
      WHERE id = $1 AND deleted_at IS NULL
      RETURNING *`,
-    [id, nome ?? null, descricao ?? null]
+    [id, nome ?? null, hasDescricao, descricao ?? null]
   );
   return res.rows[0] ?? null;
 }
@@ -103,31 +104,69 @@ export async function softDeleteCategoria(id: string, client?: PoolClient) {
 export async function getRelatorioCelula(
   tipo: string,
   tenantIgrejaId: string | null,
-  _query: RelatorioCelulaQuery
+  query: RelatorioCelulaQuery
 ) {
+  const params: unknown[] = [tenantIgrejaId];
+  let idx = 2;
+  const pushParam = (val: unknown) => {
+    params.push(val);
+    return `$${idx++}`;
+  };
+
+  const celulaIdParam = query.celula_id ? pushParam(query.celula_id) : null;
+  const categoriaIdParam = query.categoria_id ? pushParam(query.categoria_id) : null;
+  const dataInicioParam = query.data_inicio ? pushParam(query.data_inicio) : null;
+  const dataFimParam = query.data_fim ? pushParam(query.data_fim) : null;
+
+  const celulaFilter = (alias: string) => {
+    const conds: string[] = [];
+    if (celulaIdParam) conds.push(`${alias}.id = ${celulaIdParam}::uuid`);
+    if (categoriaIdParam) {
+      conds.push(
+        `EXISTS (SELECT 1 FROM celula_categoria_vinculos ccv_f WHERE ccv_f.celula_id = ${alias}.id AND ccv_f.categoria_id = ${categoriaIdParam}::uuid)`
+      );
+    }
+    return conds.length ? `AND ${conds.join(' AND ')}` : '';
+  };
+
+  const reuniaoFilter = (alias: string) => {
+    const conds: string[] = [];
+    if (celulaIdParam) conds.push(`${alias}.celula_id = ${celulaIdParam}::uuid`);
+    if (categoriaIdParam) {
+      conds.push(
+        `EXISTS (SELECT 1 FROM celula_categoria_vinculos ccv_f WHERE ccv_f.celula_id = ${alias}.celula_id AND ccv_f.categoria_id = ${categoriaIdParam}::uuid)`
+      );
+    }
+    if (dataInicioParam) conds.push(`${alias}.data_reuniao >= ${dataInicioParam}::date`);
+    if (dataFimParam) conds.push(`${alias}.data_reuniao <= ${dataFimParam}::date`);
+    return conds.length ? `AND ${conds.join(' AND ')}` : '';
+  };
+
   let sql = '';
   switch (tipo) {
     case 'reunioes':
       sql = `SELECT c.nome AS label, COUNT(cr.id)::int AS total
-             FROM celulas c LEFT JOIN celula_reunioes cr ON cr.celula_id = c.id
-             WHERE c.deleted_at IS NULL AND ($1::uuid IS NULL OR c.igreja_id = $1)
+             FROM celulas c
+             LEFT JOIN celula_reunioes cr ON cr.celula_id = c.id ${reuniaoFilter('cr')}
+             WHERE c.deleted_at IS NULL AND ($1::uuid IS NULL OR c.igreja_id = $1) ${celulaFilter('c')}
              GROUP BY c.nome ORDER BY total DESC`;
       break;
     case 'pessoas_vs_visitantes':
       sql = `SELECT 'Membros Presentes' AS label, COUNT(*) FILTER (WHERE crp.presente = TRUE)::int AS total
              FROM celula_reuniao_presencas crp
              INNER JOIN celula_reunioes cr ON cr.id = crp.reuniao_id
-             WHERE ($1::uuid IS NULL OR cr.igreja_id = $1)
+             WHERE ($1::uuid IS NULL OR cr.igreja_id = $1) ${reuniaoFilter('cr')}
              UNION ALL
              SELECT 'Visitantes' AS label, COALESCE(SUM(cr.qtd_visitantes), 0)::int AS total
-             FROM celula_reunioes cr WHERE ($1::uuid IS NULL OR cr.igreja_id = $1)`;
+             FROM celula_reunioes cr
+             WHERE ($1::uuid IS NULL OR cr.igreja_id = $1) ${reuniaoFilter('cr')}`;
       break;
     case 'pessoas_ausentes':
       sql = `SELECT p.nome_completo AS label, COUNT(*)::int AS total
              FROM celula_reuniao_presencas crp
              INNER JOIN celula_reunioes cr ON cr.id = crp.reuniao_id
              INNER JOIN pessoas p ON p.id = crp.pessoa_id
-             WHERE crp.presente = FALSE AND ($1::uuid IS NULL OR cr.igreja_id = $1)
+             WHERE crp.presente = FALSE AND ($1::uuid IS NULL OR cr.igreja_id = $1) ${reuniaoFilter('cr')}
              GROUP BY p.nome_completo ORDER BY total DESC LIMIT 20`;
       break;
     case 'pessoas_presentes':
@@ -135,7 +174,7 @@ export async function getRelatorioCelula(
              FROM celula_reuniao_presencas crp
              INNER JOIN celula_reunioes cr ON cr.id = crp.reuniao_id
              INNER JOIN pessoas p ON p.id = crp.pessoa_id
-             WHERE crp.presente = TRUE AND ($1::uuid IS NULL OR cr.igreja_id = $1)
+             WHERE crp.presente = TRUE AND ($1::uuid IS NULL OR cr.igreja_id = $1) ${reuniaoFilter('cr')}
              GROUP BY p.nome_completo ORDER BY total DESC LIMIT 20`;
       break;
     case 'pessoas_sem_grupos':
@@ -143,7 +182,11 @@ export async function getRelatorioCelula(
              FROM pessoas p
              WHERE p.deleted_at IS NULL AND p.status = 'ATIVO'
                AND ($1::uuid IS NULL OR p.igreja_id = $1)
-               AND NOT EXISTS (SELECT 1 FROM celula_membros cm WHERE cm.pessoa_id = p.id AND cm.ativo = TRUE)
+               AND NOT EXISTS (
+                 SELECT 1 FROM celula_membros cm
+                 INNER JOIN celulas c ON c.id = cm.celula_id
+                 WHERE cm.pessoa_id = p.id AND cm.ativo = TRUE AND c.deleted_at IS NULL
+               )
              ORDER BY p.nome_completo ASC`;
       break;
     case 'categorias':
@@ -152,21 +195,26 @@ export async function getRelatorioCelula(
              LEFT JOIN celula_categoria_vinculos ccv ON ccv.categoria_id = cc.id
              LEFT JOIN celulas c ON c.id = ccv.celula_id AND c.deleted_at IS NULL
              WHERE cc.deleted_at IS NULL AND ($1::uuid IS NULL OR c.igreja_id = $1 OR c.id IS NULL)
+               ${categoriaIdParam ? `AND cc.id = ${categoriaIdParam}::uuid` : ''}
+               ${celulaIdParam ? `AND c.id = ${celulaIdParam}::uuid` : ''}
              GROUP BY cc.nome ORDER BY total DESC`;
       break;
     case 'novos_grupos':
       sql = `SELECT COALESCE(TO_CHAR(c.data_abertura, 'YYYY-MM'), 'Sem data') AS label, COUNT(*)::int AS total
-             FROM celulas c WHERE c.deleted_at IS NULL AND ($1::uuid IS NULL OR c.igreja_id = $1)
+             FROM celulas c
+             WHERE c.deleted_at IS NULL AND ($1::uuid IS NULL OR c.igreja_id = $1) ${celulaFilter('c')}
+               ${dataInicioParam ? `AND c.data_abertura >= ${dataInicioParam}::date` : ''}
+               ${dataFimParam ? `AND c.data_abertura <= ${dataFimParam}::date` : ''}
              GROUP BY label ORDER BY label DESC`;
       break;
     case 'grupos_ativos':
       sql = `SELECT c.nome AS label, 1 AS total FROM celulas c
-             WHERE c.deleted_at IS NULL AND c.status = 'ATIVO' AND ($1::uuid IS NULL OR c.igreja_id = $1)
+             WHERE c.deleted_at IS NULL AND c.status = 'ATIVO' AND ($1::uuid IS NULL OR c.igreja_id = $1) ${celulaFilter('c')}
              ORDER BY c.nome ASC`;
       break;
     case 'grupos_inativos':
       sql = `SELECT c.nome AS label, 1 AS total FROM celulas c
-             WHERE c.deleted_at IS NULL AND c.status = 'INATIVO' AND ($1::uuid IS NULL OR c.igreja_id = $1)
+             WHERE c.deleted_at IS NULL AND c.status = 'INATIVO' AND ($1::uuid IS NULL OR c.igreja_id = $1) ${celulaFilter('c')}
              ORDER BY c.nome ASC`;
       break;
     case 'lideres':
@@ -176,26 +224,29 @@ export async function getRelatorioCelula(
         tipo === 'lideres' ? 'LIDER' : tipo === 'co_lideres' ? 'CO_LIDER' : 'ANFITRIAO';
       sql = `SELECT p.nome_completo AS label, COUNT(cm.celula_id)::int AS total
              FROM celula_membros cm
+             INNER JOIN celulas c ON c.id = cm.celula_id
              INNER JOIN pessoas p ON p.id = cm.pessoa_id
-             WHERE cm.ativo = TRUE AND cm.funcao = '${funcao}'::funcao_celula_enum
-               AND ($1::uuid IS NULL OR cm.igreja_id = $1)
+             WHERE cm.ativo = TRUE AND c.deleted_at IS NULL AND p.deleted_at IS NULL
+               AND cm.funcao = '${funcao}'::funcao_celula_enum
+               AND ($1::uuid IS NULL OR cm.igreja_id = $1) ${celulaFilter('c')}
              GROUP BY p.nome_completo ORDER BY total DESC`;
       break;
     }
     case 'mapa_grupos':
       sql = `SELECT c.id, c.nome AS label, c.latitude, c.longitude, c.bairro, c.cidade, 1 AS total
              FROM celulas c
-             WHERE c.deleted_at IS NULL AND ($1::uuid IS NULL OR c.igreja_id = $1)
+             WHERE c.deleted_at IS NULL AND ($1::uuid IS NULL OR c.igreja_id = $1) ${celulaFilter('c')}
              ORDER BY c.nome ASC`;
       break;
     case 'dias_horarios':
     default:
       sql = `SELECT c.dia_semana::text || ' - ' || COALESCE(c.turno::text, 'NAO_DEFINIDO') AS label, COUNT(*)::int AS total
-             FROM celulas c WHERE c.deleted_at IS NULL AND ($1::uuid IS NULL OR c.igreja_id = $1)
+             FROM celulas c
+             WHERE c.deleted_at IS NULL AND ($1::uuid IS NULL OR c.igreja_id = $1) ${celulaFilter('c')}
              GROUP BY label ORDER BY total DESC`;
       break;
   }
 
-  const res = await pool.query(sql, [tenantIgrejaId]);
+  const res = await pool.query(sql, params);
   return res.rows;
 }

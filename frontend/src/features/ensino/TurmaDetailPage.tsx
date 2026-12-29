@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
 import { useParams } from 'react-router-dom';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
 import { isAdminRole, useOptionalAuth } from '../../lib/rbac';
 import { listPessoas } from '../pessoas/pessoasApi';
 import {
@@ -23,13 +24,14 @@ export function TurmaDetailPage() {
   const [pessoaId, setPessoaId] = useState('');
   const [papel, setPapel] = useState<'ALUNO' | 'PROFESSOR'>('ALUNO');
   const [deleteTarget, setDeleteTarget] = useState<MatriculaItem | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  const { data: turmaData } = useQuery({
+  const turmaQuery = useQuery({
     queryKey: ['ensino', 'turma', id],
     queryFn: () => getTurma(id!),
     enabled: Boolean(id),
   });
-  const { data: matData } = useQuery({
+  const matQuery = useQuery({
     queryKey: ['ensino', 'matriculas', id],
     queryFn: () => listMatriculas(id!),
     enabled: Boolean(id),
@@ -43,27 +45,49 @@ export function TurmaDetailPage() {
   const addMut = useMutation({
     mutationFn: () => createMatricula(id!, { pessoa_id: pessoaId, papel }),
     onSuccess: () => {
+      setActionError(null);
       setPessoaId('');
       void qc.invalidateQueries({ queryKey: ['ensino', 'matriculas', id] });
     },
+    onError: (err: Error) => setActionError(err.message || 'Erro ao matricular participante.'),
   });
 
   const updateMut = useMutation({
     mutationFn: ({ pessoa_id, status_matricula }: { pessoa_id: string; status_matricula: string }) =>
       updateMatricula(id!, pessoa_id, { status_matricula }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['ensino', 'matriculas', id] }),
+    onSuccess: () => {
+      setActionError(null);
+      void qc.invalidateQueries({ queryKey: ['ensino', 'matriculas', id] });
+    },
+    onError: (err: Error) => setActionError(err.message || 'Erro ao atualizar matrícula.'),
   });
 
   const deleteMut = useMutation({
     mutationFn: (pessoa_id: string) => deleteMatricula(id!, pessoa_id),
     onSuccess: () => {
+      setActionError(null);
       setDeleteTarget(null);
       void qc.invalidateQueries({ queryKey: ['ensino', 'matriculas', id] });
     },
+    onError: (err: Error) => {
+      setDeleteTarget(null);
+      setActionError(err.message || 'Erro ao remover matrícula.');
+    },
   });
 
-  const turma = turmaData?.data;
-  if (!turma) return <p className="text-sm text-slate-500 py-8 text-center">Carregando turma...</p>;
+  if (turmaQuery.isLoading) return <LoadingState label="Carregando turma..." />;
+  if (turmaQuery.isError) {
+    return (
+      <ErrorState
+        title="Não foi possível carregar a turma."
+        error={turmaQuery.error}
+        onRetry={() => void turmaQuery.refetch()}
+      />
+    );
+  }
+  const turma = turmaQuery.data?.data;
+  if (!turma) return <EmptyState title="Turma não encontrada." />;
+  const matData = matQuery.data;
 
   return (
     <div className="space-y-4">
@@ -105,6 +129,24 @@ export function TurmaDetailPage() {
         </div>
       )}
 
+      {actionError && (
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
+          {actionError}
+        </div>
+      )}
+
+      {matQuery.isLoading ? (
+        <LoadingState label="Carregando matrículas..." compact />
+      ) : matQuery.isError ? (
+        <ErrorState
+          compact
+          title="Não foi possível carregar as matrículas."
+          error={matQuery.error}
+          onRetry={() => void matQuery.refetch()}
+        />
+      ) : (matData?.data ?? []).length === 0 ? (
+        <EmptyState compact title="Nenhum participante matriculado nesta turma." />
+      ) : (
       <div className="rounded-2xl bg-white border border-slate-200 divide-y divide-slate-100">
         {(matData?.data ?? []).map((m) => (
           <div key={m.pessoa_id} className="p-4 flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -145,6 +187,7 @@ export function TurmaDetailPage() {
           </div>
         ))}
       </div>
+      )}
 
       <ConfirmDeleteModal
         open={Boolean(deleteTarget)}

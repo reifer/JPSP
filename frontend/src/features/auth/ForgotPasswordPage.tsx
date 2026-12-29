@@ -43,7 +43,7 @@ export function ForgotPasswordPage() {
           </div>
           <div>
             <h1 className="text-lg font-semibold text-slate-900">Recuperar Senha</h1>
-            <p className="text-sm text-slate-500">Enviaremos uma senha provisória para o seu e-mail</p>
+            <p className="text-sm text-slate-500">Enviaremos um link de uso único para redefinir sua senha</p>
           </div>
         </div>
 
@@ -79,7 +79,7 @@ export function ForgotPasswordPage() {
           disabled={submitting}
           className="w-full min-h-[44px] rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-white transition hover:opacity-95 disabled:opacity-60"
         >
-          {submitting ? 'Enviando...' : 'Enviar senha provisória'}
+          {submitting ? 'Enviando...' : 'Enviar link de redefinição'}
         </button>
 
         <Link

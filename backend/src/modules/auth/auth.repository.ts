@@ -164,6 +164,112 @@ export async function hasPendingFirstAccess(): Promise<boolean> {
   return Boolean(result.rows[0]?.has_pending);
 }
 
+export async function markFirstAccessRequested(
+  client: PoolClient,
+  usuarioId: string
+): Promise<void> {
+  await client.query(
+    `UPDATE usuarios
+     SET primeiro_acesso_solicitado_em = NOW(),
+         updated_at = NOW()
+     WHERE id = $1`,
+    [usuarioId]
+  );
+}
+
+export async function createUsuarioAccessToken(
+  client: PoolClient,
+  params: {
+    usuarioId: string;
+    tipo: 'RESET_SENHA' | 'PRIMEIRO_ACESSO';
+    tokenHash: string;
+    expiresInMinutes: number;
+    ipAddress: string | null;
+  }
+): Promise<{ id: string; expira_em: string }> {
+  await client.query(
+    `UPDATE usuario_tokens_acesso
+     SET consumido_em = NOW()
+     WHERE usuario_id = $1 AND tipo = $2 AND consumido_em IS NULL`,
+    [params.usuarioId, params.tipo]
+  );
+
+  const res = await client.query<{ id: string; expira_em: string }>(
+    `INSERT INTO usuario_tokens_acesso (
+       usuario_id, tipo, token_hash, expira_em, ip_solicitacao
+     ) VALUES (
+       $1, $2, $3, NOW() + ($4::int * INTERVAL '1 minute'), $5
+     )
+     RETURNING id, expira_em::text`,
+    [
+      params.usuarioId,
+      params.tipo,
+      params.tokenHash,
+      params.expiresInMinutes,
+      params.ipAddress,
+    ]
+  );
+  return res.rows[0]!;
+}
+
+export async function deleteUsuarioAccessTokenById(tokenId: string): Promise<void> {
+  await pool.query(`DELETE FROM usuario_tokens_acesso WHERE id = $1`, [tokenId]);
+}
+
+export async function consumeUsuarioAccessToken(
+  client: PoolClient,
+  tokenHash: string
+): Promise<{ id: string; usuario_id: string; tipo: 'RESET_SENHA' | 'PRIMEIRO_ACESSO' } | null> {
+  const res = await client.query<{
+    id: string;
+    usuario_id: string;
+    tipo: 'RESET_SENHA' | 'PRIMEIRO_ACESSO';
+  }>(
+    `UPDATE usuario_tokens_acesso
+     SET consumido_em = NOW()
+     WHERE token_hash = $1
+       AND consumido_em IS NULL
+       AND expira_em > NOW()
+     RETURNING id, usuario_id, tipo`,
+    [tokenHash]
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function invalidateRemainingTokensForUsuario(
+  client: PoolClient,
+  usuarioId: string
+): Promise<void> {
+  await client.query(
+    `UPDATE usuario_tokens_acesso
+     SET consumido_em = NOW()
+     WHERE usuario_id = $1 AND consumido_em IS NULL`,
+    [usuarioId]
+  );
+}
+
+export async function applyConfirmedPasswordToken(
+  client: PoolClient,
+  usuarioId: string,
+  senhaHash: string
+): Promise<void> {
+  await client.query(
+    `UPDATE usuarios
+     SET senha_hash = $2,
+         precisa_trocar_senha = FALSE,
+         primeiro_acesso_concluido = TRUE,
+         primeiro_acesso_concluido_em = COALESCE(primeiro_acesso_concluido_em, NOW()),
+         senha_redefinida_em = NOW(),
+         biometria_habilitada = FALSE,
+         credencial_biometria_id = NULL,
+         biometria_sign_count = 0,
+         versao_token = versao_token + 1,
+         updated_at = NOW()
+     WHERE id = $1`,
+    [usuarioId, senhaHash]
+  );
+}
+
 export async function updatePasswordAndClearResetFlag(
   client: PoolClient,
   usuarioId: string,
@@ -213,9 +319,12 @@ export async function getContextosDisponiveis(usuarioId: string): Promise<Contex
        c.nome AS celula_nome
      FROM usuario_papeis up
      INNER JOIN papeis pa ON pa.id = up.papel_id
-     LEFT JOIN igrejas_locais il ON il.id = up.igreja_id AND il.deleted_at IS NULL
-     LEFT JOIN celulas c ON c.id = up.celula_id AND c.deleted_at IS NULL
-     WHERE up.usuario_id = $1 AND up.ativo = TRUE
+     LEFT JOIN igrejas_locais il ON il.id = up.igreja_id
+     LEFT JOIN celulas c ON c.id = up.celula_id
+     WHERE up.usuario_id = $1
+       AND up.ativo = TRUE
+       AND (up.igreja_id IS NULL OR (il.id IS NOT NULL AND il.deleted_at IS NULL AND il.ativo = TRUE))
+       AND (up.celula_id IS NULL OR (c.id IS NOT NULL AND c.deleted_at IS NULL))
      ORDER BY pa.nivel_escopo, il.nome_juventude NULLS FIRST`,
     [usuarioId]
   );
@@ -256,7 +365,7 @@ export async function findIgrejaBrandingById(igrejaId: string): Promise<{
   }>(
     `SELECT id, presbiterio_id, slug, nome_igreja, nome_juventude, logo_url, cor_primaria
      FROM igrejas_locais
-     WHERE id = $1 AND deleted_at IS NULL
+     WHERE id = $1 AND deleted_at IS NULL AND ativo = TRUE
      LIMIT 1`,
     [igrejaId]
   );

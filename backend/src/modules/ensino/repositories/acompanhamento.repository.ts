@@ -96,24 +96,49 @@ export async function updateAcompanhamento(
   id: string,
   input: UpdateAcompanhamentoInput
 ) {
+  const hasCelulaId = input.celula_id !== undefined;
+  const hasDataLimite = input.data_limite !== undefined;
+
   const res = await client.query(
     `UPDATE ensino_acompanhamentos
-     SET titulo = COALESCE($2, titulo),
-         progresso_percentual = COALESCE($3, progresso_percentual),
-         data_limite = COALESCE($4::date, data_limite),
-         status = COALESCE($5::status_acompanhamento_enum, status),
+     SET celula_id = CASE WHEN $2::boolean THEN $3::uuid ELSE celula_id END,
+         titulo = COALESCE($4, titulo),
+         progresso_percentual = COALESCE($5, progresso_percentual),
+         data_limite = CASE WHEN $6::boolean THEN $7::date ELSE data_limite END,
+         status = COALESCE($8::status_acompanhamento_enum, status),
          updated_at = NOW()
      WHERE id = $1 AND deleted_at IS NULL
      RETURNING *`,
     [
       id,
+      hasCelulaId,
+      input.celula_id ?? null,
       input.titulo ?? null,
       input.progresso_percentual ?? null,
+      hasDataLimite,
       input.data_limite ?? null,
       input.status ?? null,
     ]
   );
-  return res.rows[0] ?? null;
+  const acomp = res.rows[0] ?? null;
+  if (!acomp) return null;
+
+  if (input.participantes !== undefined) {
+    await client.query(
+      `DELETE FROM ensino_acompanhamento_participantes WHERE acompanhamento_id = $1`,
+      [id]
+    );
+    for (const part of input.participantes) {
+      await client.query(
+        `INSERT INTO ensino_acompanhamento_participantes (acompanhamento_id, pessoa_id, papel)
+         VALUES ($1, $2, $3::papel_acompanhamento_enum)
+         ON CONFLICT DO NOTHING`,
+        [id, part.pessoa_id, part.papel]
+      );
+    }
+  }
+
+  return acomp;
 }
 
 export async function softDeleteAcompanhamento(id: string) {

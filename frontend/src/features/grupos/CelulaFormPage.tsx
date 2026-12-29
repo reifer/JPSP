@@ -42,7 +42,11 @@ export function CelulaFormPage() {
   const [liderQuery, setLiderQuery] = useState('');
   const [selectedLideres, setSelectedLideres] = useState<Array<{ id: string; nome: string }>>([]);
   const [error, setError] = useState<string | null>(null);
+  const [invalidFields, setInvalidFields] = useState<Record<string, boolean>>({});
   const initializedIdRef = useRef<string | null>(null);
+  const igrejaSelectRef = useRef<HTMLSelectElement | null>(null);
+  const diaSemanaSelectRef = useRef<HTMLSelectElement | null>(null);
+  const perfilGeneroSelectRef = useRef<HTMLSelectElement | null>(null);
 
   const effectiveIgrejaId = isGlobalAdmin ? igrejaId : (contextoAtivo?.igreja_id ?? '');
 
@@ -192,12 +196,25 @@ export function CelulaFormPage() {
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    const nextInvalid: Record<string, boolean> = {};
     if (!isEditing && isGlobalAdmin && !igrejaId) {
+      nextInvalid.igrejaId = true;
+    }
+    if (!diaSemana) nextInvalid.diaSemana = true;
+    if (!perfilGenero) nextInvalid.perfilGenero = true;
+
+    setInvalidFields(nextInvalid);
+    if (nextInvalid.igrejaId) {
       setError('Selecione a igreja do grupo.');
+      igrejaSelectRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      igrejaSelectRef.current?.focus?.();
       return;
     }
-    if (!diaSemana || !perfilGenero) {
+    if (nextInvalid.diaSemana || nextInvalid.perfilGenero) {
       setError('Selecione explicitamente o dia da semana e o perfil de gênero.');
+      const targetRef = nextInvalid.diaSemana ? diaSemanaSelectRef : perfilGeneroSelectRef;
+      targetRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      targetRef.current?.focus?.();
       return;
     }
     mut.mutate();
@@ -208,11 +225,10 @@ export function CelulaFormPage() {
   );
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5 pb-24">
+    <form onSubmit={handleSubmit} className="space-y-5 pb-28">
       <h2 className="text-lg font-semibold text-slate-900">
         {isEditing ? 'Editar Grupo' : 'Novo Grupo'}
       </h2>
-      {error && <p className="rounded-xl bg-red-50 border border-red-200 p-3 text-sm text-red-700">{error}</p>}
 
       <div className="rounded-2xl bg-white p-5 border border-slate-200 space-y-4">
         <h3 className="text-sm font-semibold text-slate-900">Imagens do Grupo (Capa e Avatar)</h3>
@@ -279,10 +295,17 @@ export function CelulaFormPage() {
           <div className="md:col-span-2">
             <label className="block text-sm font-medium text-slate-700 mb-1">Igreja *</label>
             <select
+              ref={igrejaSelectRef}
               required
+              aria-invalid={invalidFields.igrejaId || undefined}
               value={igrejaId}
-              onChange={(e) => handleIgrejaChange(e.target.value)}
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+              onChange={(e) => {
+                handleIgrejaChange(e.target.value);
+                setInvalidFields((prev) => ({ ...prev, igrejaId: false }));
+              }}
+              className={`w-full min-h-[44px] rounded-xl border px-3 text-sm ${
+                invalidFields.igrejaId ? 'border-red-400 bg-red-50/40' : 'border-slate-300'
+              }`}
             >
               <option value="">Selecione uma igreja...</option>
               {(igrejasData?.data ?? []).map((ig) => (
@@ -306,10 +329,17 @@ export function CelulaFormPage() {
         <div>
           <label className="block text-sm font-medium text-slate-700 mb-1">Dia da Semana *</label>
           <select
+            ref={diaSemanaSelectRef}
             required
+            aria-invalid={invalidFields.diaSemana || undefined}
             value={diaSemana}
-            onChange={(e) => setDiaSemana(e.target.value)}
-            className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+            onChange={(e) => {
+              setDiaSemana(e.target.value);
+              setInvalidFields((prev) => ({ ...prev, diaSemana: false }));
+            }}
+            className={`w-full min-h-[44px] rounded-xl border px-3 text-sm ${
+              invalidFields.diaSemana ? 'border-red-400 bg-red-50/40' : 'border-slate-300'
+            }`}
           >
             <option value="">Selecione o dia...</option>
             {['DOMINGO', 'SEGUNDA', 'TERCA', 'QUARTA', 'QUINTA', 'SEXTA', 'SABADO'].map((d) => (
@@ -320,10 +350,17 @@ export function CelulaFormPage() {
         <div>
           <label className="block text-sm font-medium text-slate-700 mb-1">Perfil de Gênero *</label>
           <select
+            ref={perfilGeneroSelectRef}
             required
+            aria-invalid={invalidFields.perfilGenero || undefined}
             value={perfilGenero}
-            onChange={(e) => setPerfilGenero(e.target.value)}
-            className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+            onChange={(e) => {
+              setPerfilGenero(e.target.value);
+              setInvalidFields((prev) => ({ ...prev, perfilGenero: false }));
+            }}
+            className={`w-full min-h-[44px] rounded-xl border px-3 text-sm ${
+              invalidFields.perfilGenero ? 'border-red-400 bg-red-50/40' : 'border-slate-300'
+            }`}
           >
             <option value="">Selecione o perfil...</option>
             <option value="AMBOS">Ambos</option>
@@ -472,7 +509,12 @@ export function CelulaFormPage() {
         )}
       </div>
 
-      <div className="fixed bottom-16 md:bottom-0 left-0 right-0 z-20 bg-white border-t border-slate-200 px-4 py-3 flex justify-end gap-3">
+      <div className="fixed bottom-16 md:bottom-0 left-0 right-0 z-20 bg-white border-t border-slate-200 px-4 py-3 flex flex-wrap items-center justify-end gap-3">
+        {error && (
+          <p role="alert" className="w-full md:w-auto md:mr-auto text-xs font-medium text-red-700">
+            {error}
+          </p>
+        )}
         <button
           type="button"
           onClick={() => navigate('/celulas')}

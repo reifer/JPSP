@@ -1,5 +1,6 @@
 import { PoolClient } from 'pg';
 import { pool } from '../../../config/database';
+import { toDateOnlyISO } from '../../../shared/utils/timezone';
 
 export async function listCategorias(tenantIgrejaId: string | null) {
   const res = await pool.query(
@@ -96,8 +97,9 @@ export async function createCategoria(params: {
   return res.rows[0]!;
 }
 
-export async function findCategoriaById(id: string) {
-  const res = await pool.query(
+export async function findCategoriaById(id: string, client?: PoolClient) {
+  const db = client ?? pool;
+  const res = await db.query(
     `SELECT * FROM pessoa_categorias WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
     [id]
   );
@@ -160,8 +162,9 @@ export async function createCargo(params: {
   return res.rows[0]!;
 }
 
-export async function findCargoById(id: string) {
-  const res = await pool.query(
+export async function findCargoById(id: string, client?: PoolClient) {
+  const db = client ?? pool;
+  const res = await db.query(
     `SELECT * FROM pessoa_cargos WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
     [id]
   );
@@ -356,7 +359,7 @@ export async function syncPessoaCamposAdicionais(
         : null;
     const valorData =
       item.valor_data instanceof Date
-        ? item.valor_data.toISOString().slice(0, 10)
+        ? toDateOnlyISO(item.valor_data)
         : typeof item.valor_data === 'string' && item.valor_data.trim().length > 0
         ? item.valor_data.trim().slice(0, 10)
         : null;

@@ -82,6 +82,54 @@ export function getAccessToken(): string | null {
   return accessTokenMemory;
 }
 
+export class ApiError extends Error {
+  public readonly status: number;
+  public readonly code: string;
+  public readonly details?: unknown;
+
+  constructor(status: number, code: string, message: string, details?: unknown) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.details = details;
+    Object.setPrototypeOf(this, ApiError.prototype);
+  }
+}
+
+async function parseApiErrorResponse(
+  response: Response,
+  fallbackMessage?: (status: number, statusText?: string) => string
+): Promise<ApiError> {
+  const errorBody =
+    typeof response.json === 'function'
+      ? await response.json().catch(() => null)
+      : null;
+
+  const rawError = errorBody?.error;
+  const code =
+    typeof rawError === 'string' && rawError.trim()
+      ? rawError.trim()
+      : typeof rawError?.code === 'string' && rawError.code.trim()
+      ? rawError.code.trim()
+      : 'HTTP_ERROR';
+
+  const bodyMessage =
+    typeof errorBody?.message === 'string' && errorBody.message.trim()
+      ? errorBody.message.trim()
+      : typeof rawError?.message === 'string' && rawError.message.trim()
+      ? rawError.message.trim()
+      : '';
+
+  const message =
+    bodyMessage ||
+    (fallbackMessage
+      ? fallbackMessage(response.status, response.statusText)
+      : response.statusText?.trim() || `Erro HTTP ${response.status}`);
+
+  return new ApiError(response.status, code, message, errorBody?.details);
+}
+
 export function refreshSessionSingleFlight(): Promise<RefreshSessionResponse> {
   if (!refreshSessionPromise) {
     refreshSessionPromise = fetch(`${API_BASE_URL}/auth/refresh`, {
@@ -90,8 +138,7 @@ export function refreshSessionSingleFlight(): Promise<RefreshSessionResponse> {
     })
       .then(async (res) => {
         if (!res.ok) {
-          const errorBody = await res.json().catch(() => ({ message: res.statusText }));
-          throw new Error(errorBody.message ?? `Erro HTTP ${res.status}`);
+          throw await parseApiErrorResponse(res);
         }
         const data = (await res.json()) as RefreshSessionResponse;
         accessTokenMemory = data.access_token ?? null;
@@ -149,11 +196,17 @@ export async function apiFetch<T>(
   }
 
   if (!response.ok) {
-    const errorBody = await response.json().catch(() => ({ message: response.statusText }));
-    throw new Error(errorBody.message ?? `Erro HTTP ${response.status}`);
+    throw await parseApiErrorResponse(response);
   }
 
-  return response.json() as Promise<T>;
+  if (
+    response.status === 204 ||
+    response.headers?.get?.('content-length') === '0'
+  ) {
+    return undefined as T;
+  }
+
+  return (await response.json().catch(() => undefined)) as T;
 }
 
 export function extractFilenameFromContentDisposition(
@@ -230,14 +283,7 @@ export async function apiDownloadBlob(
   }
 
   if (!response.ok) {
-    let message: string | undefined;
-    if (typeof response.json === 'function') {
-      const errorBody = await response.json().catch(() => null);
-      if (errorBody && typeof errorBody.message === 'string' && errorBody.message.trim()) {
-        message = errorBody.message.trim();
-      }
-    }
-    throw new Error(message ?? getFriendlyDownloadErrorMessage(response.status, response.statusText));
+    throw await parseApiErrorResponse(response, getFriendlyDownloadErrorMessage);
   }
 
   const blob = await response.blob();

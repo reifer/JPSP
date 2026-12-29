@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Filter, Plus, ArrowLeftRight, Upload, Trash2, CheckCircle2, X, Eye, Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
+import { formatDateOnlyPtBr, todayLocalISO } from '../../lib/formatDate';
 import { financeiroApi, TransacaoFinanceira } from './financeiroApi';
 import { formatBRL } from './formatBRL';
 
@@ -31,7 +33,7 @@ export function TransacoesPage() {
   // Form estados
   const [desc, setDesc] = useState('');
   const [valor, setValor] = useState('');
-  const [dataVenc, setDataVenc] = useState(new Date().toISOString().slice(0, 10));
+  const [dataVenc, setDataVenc] = useState(() => todayLocalISO());
   const [statusForm, setStatusForm] = useState<'PAGO' | 'PENDENTE'>('PAGO');
   const [contaId, setContaId] = useState('');
   const [categoriaId, setCategoriaId] = useState('');
@@ -45,6 +47,9 @@ export function TransacoesPage() {
   const [importFormato, setImportFormato] = useState<'CSV' | 'OFX'>('CSV');
   const [importConteudo, setImportConteudo] = useState('');
   const [importPreview, setImportPreview] = useState<Array<{ linha: number; data: string; descricao: string; valor: number; tipo: string; duplicada: boolean }> | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importLoading, setImportLoading] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const params = new URLSearchParams({ page: String(page), per_page: String(perPage) });
   if (q.trim()) params.set('q', q.trim());
@@ -61,28 +66,34 @@ export function TransacoesPage() {
   const createMut = useMutation({
     mutationFn: (payload: Record<string, unknown>) => financeiroApi.createTransacao(payload),
     onSuccess: () => {
+      setActionError(null);
       void qc.invalidateQueries({ queryKey: ['financeiro'] });
       setModalTipo(null);
       setDesc('');
       setValor('');
     },
+    onError: (err: Error) => setActionError(err.message || 'Erro ao salvar transação.'),
   });
 
   const transfMut = useMutation({
     mutationFn: financeiroApi.createTransferencia,
     onSuccess: () => {
+      setActionError(null);
       void qc.invalidateQueries({ queryKey: ['financeiro'] });
       setModalTransf(false);
       setTransfValor('');
     },
+    onError: (err: Error) => setActionError(err.message || 'Erro ao realizar transferência.'),
   });
 
   const batchMut = useMutation({
     mutationFn: financeiroApi.batchStatus,
     onSuccess: () => {
+      setActionError(null);
       void qc.invalidateQueries({ queryKey: ['financeiro'] });
       setSelectedIds([]);
     },
+    onError: (err: Error) => setActionError(err.message || 'Erro ao atualizar transações em lote.'),
   });
 
   const updateMut = useMutation({
@@ -93,16 +104,23 @@ export function TransacoesPage() {
         status: editingItem!.status,
       }),
     onSuccess: () => {
+      setActionError(null);
       setEditingItem(null);
       void qc.invalidateQueries({ queryKey: ['financeiro'] });
     },
+    onError: (err: Error) => setActionError(err.message || 'Erro ao atualizar transação.'),
   });
 
   const deleteMut = useMutation({
     mutationFn: financeiroApi.deleteTransacao,
     onSuccess: () => {
+      setActionError(null);
       setDeleteTarget(null);
       void qc.invalidateQueries({ queryKey: ['financeiro'] });
+    },
+    onError: (err: Error) => {
+      setDeleteTarget(null);
+      setActionError(err.message || 'Erro ao excluir transação.');
     },
   });
 
@@ -223,6 +241,29 @@ export function TransacoesPage() {
           </select>
         </div>
 
+        {actionError && (
+          <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+            {actionError}
+          </div>
+        )}
+
+        {transacoesQuery.isLoading ? (
+          <LoadingState label="Carregando transações..." compact />
+        ) : transacoesQuery.isError ? (
+          <ErrorState
+            compact
+            title="Não foi possível carregar as transações."
+            error={transacoesQuery.error}
+            onRetry={() => void transacoesQuery.refetch()}
+          />
+        ) : items.length === 0 ? (
+          <EmptyState
+            compact
+            title="Nenhuma transação encontrada."
+            description="Ajuste os filtros ou registre uma nova receita ou despesa."
+          />
+        ) : (
+        <>
         {/* Tabela Desktop */}
         <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-sm">
@@ -249,7 +290,7 @@ export function TransacoesPage() {
                       className="h-4 w-4"
                     />
                   </td>
-                  <td className="py-2.5 pr-3 text-slate-600">{t.data_vencimento}</td>
+                  <td className="py-2.5 pr-3 text-slate-600">{formatDateOnlyPtBr(t.data_vencimento)}</td>
                   <td className="py-2.5 pr-3 font-medium text-slate-900">{t.descricao}</td>
                   <td className="py-2.5 pr-3 text-slate-600">{t.conta_nome ?? 'Sem conta'}</td>
                   <td className="py-2.5 pr-3 text-slate-600">{t.categoria_nome ?? 'Não classificado'}</td>
@@ -330,7 +371,7 @@ export function TransacoesPage() {
                     />
                     <div onClick={() => setExpandedId(expanded ? null : t.id)}>
                       <p className="text-sm font-semibold text-slate-900">{t.descricao}</p>
-                      <p className="text-xs text-slate-500">{t.data_vencimento}</p>
+                      <p className="text-xs text-slate-500">{formatDateOnlyPtBr(t.data_vencimento)}</p>
                     </div>
                   </div>
                   <div className="text-right">
@@ -353,8 +394,8 @@ export function TransacoesPage() {
                     </span>
                     <button
                       type="button"
-                      onClick={() => deleteMut.mutate(t.id)}
-                      className="text-rose-600 font-medium"
+                      onClick={() => setDeleteTarget(t)}
+                      className="min-h-[44px] inline-flex items-center px-2 text-rose-600 font-medium"
                     >
                       Excluir
                     </button>
@@ -364,6 +405,8 @@ export function TransacoesPage() {
             );
           })}
         </div>
+        </>
+        )}
 
         {/* Paginação */}
         {meta && (
@@ -403,7 +446,7 @@ export function TransacoesPage() {
               batchMut.mutate({
                 ids: selectedIds,
                 status: 'PAGO',
-                data_pagamento: new Date().toISOString().slice(0, 10),
+                data_pagamento: todayLocalISO(),
               })
             }
             className="min-h-[44px] inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 text-xs font-medium"
@@ -593,7 +636,7 @@ export function TransacoesPage() {
                     conta_origem_id: contaOrig,
                     conta_destino_id: contaDest,
                     valor: Number(transfValor),
-                    data_transferencia: new Date().toISOString().slice(0, 10),
+                    data_transferencia: todayLocalISO(),
                     descricao: 'Transferência entre contas',
                   })
                 }
@@ -630,12 +673,17 @@ export function TransacoesPage() {
               <div className="max-h-40 overflow-y-auto border border-slate-200 rounded-xl p-2 text-xs space-y-1">
                 {importPreview.map((p) => (
                   <div key={p.linha} className="flex justify-between">
-                    <span>{p.data} · {p.descricao}</span>
+                    <span>{formatDateOnlyPtBr(p.data)} · {p.descricao}</span>
                     <span className={p.duplicada ? 'text-amber-600' : 'text-emerald-700'}>
                       {formatBRL(p.valor)} {p.duplicada ? '(Duplicada)' : ''}
                     </span>
                   </div>
                 ))}
+              </div>
+            )}
+            {importError && (
+              <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                {importError}
               </div>
             )}
             <div className="flex justify-end gap-2">
@@ -644,6 +692,7 @@ export function TransacoesPage() {
                 onClick={() => {
                   setModalImport(false);
                   setImportPreview(null);
+                  setImportError(null);
                 }}
                 className="min-h-[44px] rounded-xl border border-slate-200 px-4 text-sm"
               >
@@ -651,23 +700,39 @@ export function TransacoesPage() {
               </button>
               <button
                 type="button"
+                disabled={importLoading || !importConteudo.trim()}
                 onClick={async () => {
-                  const res = await financeiroApi.importarTransacoes({
-                    formato: importFormato,
-                    conteudo: importConteudo,
-                    confirmar: Boolean(importPreview),
-                  });
-                  if (!res.data.confirmado) {
-                    setImportPreview(res.data.itens);
-                  } else {
-                    void qc.invalidateQueries({ queryKey: ['financeiro'] });
-                    setModalImport(false);
-                    setImportPreview(null);
+                  setImportError(null);
+                  setImportLoading(true);
+                  try {
+                    const res = await financeiroApi.importarTransacoes({
+                      formato: importFormato,
+                      conteudo: importConteudo,
+                      confirmar: Boolean(importPreview),
+                    });
+                    if (!res.data.confirmado) {
+                      setImportPreview(res.data.itens);
+                    } else {
+                      void qc.invalidateQueries({ queryKey: ['financeiro'] });
+                      setModalImport(false);
+                      setImportPreview(null);
+                      setImportConteudo('');
+                    }
+                  } catch (err) {
+                    setImportError(
+                      err instanceof Error ? err.message : 'Erro ao importar extrato.'
+                    );
+                  } finally {
+                    setImportLoading(false);
                   }
                 }}
-                className="min-h-[44px] rounded-xl bg-primary px-4 text-sm font-medium text-white"
+                className="min-h-[44px] rounded-xl bg-primary px-4 text-sm font-medium text-white disabled:opacity-50"
               >
-                {importPreview ? 'Confirmar Importação' : 'Pré-visualizar'}
+                {importLoading
+                  ? 'Processando...'
+                  : importPreview
+                  ? 'Confirmar Importação'
+                  : 'Pré-visualizar'}
               </button>
             </div>
           </div>
@@ -679,7 +744,7 @@ export function TransacoesPage() {
             <h3 className="font-semibold text-slate-900 text-base">{viewItem.descricao}</h3>
             <p><strong>Tipo:</strong> {viewItem.tipo}</p>
             <p><strong>Valor:</strong> {formatBRL(viewItem.valor)}</p>
-            <p><strong>Vencimento:</strong> {viewItem.data_vencimento}</p>
+            <p><strong>Vencimento:</strong> {formatDateOnlyPtBr(viewItem.data_vencimento)}</p>
             <p><strong>Status:</strong> {viewItem.status}</p>
             <p><strong>Conta:</strong> {viewItem.conta_nome ?? '—'}</p>
             <p><strong>Categoria:</strong> {viewItem.categoria_nome ?? '—'}</p>

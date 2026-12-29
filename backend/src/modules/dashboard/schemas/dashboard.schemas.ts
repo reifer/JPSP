@@ -44,6 +44,7 @@ export const celulaReuniaoSyncSchema = z.object({
         data_reuniao: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
         tema: z.string().max(200).optional().nullable(),
         qtd_visitantes: z.number().int().min(0).default(0),
+        nota_geral: z.number().int().min(1).max(10).nullable().optional(),
         presencas: z.array(
           z.object({
             pessoa_id: z.string().uuid(),

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { getDatePartsInSaoPaulo } from '../../../shared/utils/timezone';
 
 export const ESCOLARIDADE_VALUES = [
   'NENHUM',
@@ -197,7 +198,7 @@ export const createPessoaSchema = z
   .preprocess(normalizePessoaBody, createPessoaBaseSchema)
   .superRefine((data, ctx) => {
     if (data.data_nascimento && data.estado_civil === 'CASADO') {
-      const age = new Date().getFullYear() - data.data_nascimento.getFullYear();
+      const age = getDatePartsInSaoPaulo().year - data.data_nascimento.getFullYear();
       if (age < 14) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -314,14 +315,19 @@ export const aprovarPendenteSchema = z
     message: 'targetPessoaId é obrigatório para mesclar cadastro',
   });
 
-export const batchPessoasSchema = z.object({
-  pessoa_ids: z.array(z.string().uuid()).min(1).max(200),
-  acao: z.enum(['ARQUIVAR', 'ATRIBUIR_CATEGORIA', 'ATRIBUIR_CARGO']),
-  referencia_id: z.string().uuid().optional(),
-});
+export const batchPessoasSchema = z
+  .object({
+    pessoa_ids: z.array(z.string().uuid()).min(1).max(200),
+    acao: z.enum(['ARQUIVAR', 'ATRIBUIR_CATEGORIA', 'ATRIBUIR_CARGO']),
+    referencia_id: z.string().uuid().optional(),
+  })
+  .refine((d) => d.acao === 'ARQUIVAR' || Boolean(d.referencia_id), {
+    message: 'referencia_id é obrigatório para esta ação em lote',
+    path: ['referencia_id'],
+  });
 
 export const createCategoriaSchema = z.object({
-  escopo: z.enum(['PRESBITERIO', 'LOCAL']).default('LOCAL'),
+  escopo: z.enum(['PRESBITERIO', 'LOCAL']).optional(),
   nome: z.string().trim().min(2).max(100),
   descricao: z.string().max(500).nullable().optional(),
 });
@@ -329,14 +335,14 @@ export const createCategoriaSchema = z.object({
 export const updateCategoriaSchema = createCategoriaSchema.partial();
 
 export const createCargoSchema = z.object({
-  escopo: z.enum(['PRESBITERIO', 'LOCAL']).default('LOCAL'),
+  escopo: z.enum(['PRESBITERIO', 'LOCAL']).optional(),
   nome: z.string().trim().min(2).max(100),
 });
 
 export const updateCargoSchema = createCargoSchema.partial();
 
 export const createCampoAdicionalSchema = z.object({
-  escopo: z.enum(['PRESBITERIO', 'LOCAL']).default('LOCAL'),
+  escopo: z.enum(['PRESBITERIO', 'LOCAL']).optional(),
   rotulo: z.string().trim().min(2).max(120),
   tipo_campo: z.enum(TIPO_CAMPO_ADICIONAL_VALUES),
   opcoes_json: z.array(z.string()).nullable().optional(),

@@ -3,6 +3,15 @@ import { env } from './env';
 
 export const pool = new Pool({
   connectionString: env.DATABASE_URL,
+  options: '-c timezone=America/Sao_Paulo',
+  max: env.DB_POOL_MAX,
+  idleTimeoutMillis: env.DB_IDLE_TIMEOUT_MS,
+  connectionTimeoutMillis: env.DB_CONNECTION_TIMEOUT_MS,
+  statement_timeout: env.DB_STATEMENT_TIMEOUT_MS,
+});
+
+pool.on('error', (err) => {
+  console.error('[PostgreSQL Pool] Erro inesperado em cliente ocioso:', err);
 });
 
 export async function checkDatabaseConnection(): Promise<string> {

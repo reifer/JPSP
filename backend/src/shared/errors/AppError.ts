@@ -44,12 +44,71 @@ export function errorHandler(
     return;
   }
 
+  const httpErr = err as { type?: string; status?: number; statusCode?: number; message?: string };
+  if (
+    httpErr?.type === 'entity.too.large' ||
+    httpErr?.status === 413 ||
+    httpErr?.statusCode === 413
+  ) {
+    res.status(413).json({
+      error: 'PAYLOAD_TOO_LARGE',
+      message: 'O tamanho da requisição excede o limite permitido.',
+    });
+    return;
+  }
+
+  if (
+    httpErr?.type === 'entity.parse.failed' ||
+    (err instanceof SyntaxError && (httpErr?.status === 400 || httpErr?.statusCode === 400))
+  ) {
+    res.status(400).json({
+      error: 'INVALID_JSON',
+      message: 'JSON malformado no corpo da requisição.',
+    });
+    return;
+  }
+
+  if (
+    err instanceof Error &&
+    typeof err.message === 'string' &&
+    err.message.includes('Origem não permitida pelo CORS')
+  ) {
+    res.status(403).json({
+      error: 'CORS_FORBIDDEN',
+      message: 'Origem não permitida pelo CORS.',
+    });
+    return;
+  }
+
   const pgErr = err as { code?: string; detail?: string };
   if (pgErr?.code === '23505') {
     res.status(409).json({
       error: 'CONFLICT',
       message: 'Registro duplicado viola restrição de unicidade.',
-      details: pgErr.detail,
+    });
+    return;
+  }
+
+  if (pgErr?.code === '23503') {
+    res.status(409).json({
+      error: 'CONFLICT',
+      message: 'Operação não permitida pois o registro possui vínculos ativos.',
+    });
+    return;
+  }
+
+  if (pgErr?.code === '23514') {
+    res.status(400).json({
+      error: 'VALIDATION_ERROR',
+      message: 'Os dados informados violam uma regra de integridade.',
+    });
+    return;
+  }
+
+  if (pgErr?.code === '22001') {
+    res.status(400).json({
+      error: 'VALIDATION_ERROR',
+      message: 'Um ou mais campos excedem o tamanho máximo permitido.',
     });
     return;
   }

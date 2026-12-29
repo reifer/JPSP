@@ -142,6 +142,14 @@ export const InscricaoParamSchema = z.object({
   inscricaoId: z.string().uuid(),
 });
 
+export const FeedIcsQuerySchema = z.object({
+  categoria_id: z.string().uuid().optional(),
+});
+
+export const ListEventosQuerySchema = z.object({
+  status: StatusEventoSchema.optional(),
+});
+
 export const SlugParamSchema = z.object({
   slug: z.string().min(2).max(100),
 });

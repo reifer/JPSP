@@ -4,6 +4,8 @@ services:
     container_name: jpsp_postgres
     restart: unless-stopped
     environment:
+      TZ: America/Sao_Paulo
+      PGTZ: America/Sao_Paulo
       POSTGRES_USER: ${DB_USER:-jpsp_admin}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-jpsp_secret_dev}
       POSTGRES_DB: ${DB_NAME:-sistema_jovens_psp}

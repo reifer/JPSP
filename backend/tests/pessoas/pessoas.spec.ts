@@ -219,7 +219,7 @@ describe('Módulo Pessoas (MDM Global, LGPD, Transferência, Deduplicação e Cr
     expect(afterRes.body.data.igreja_id).toBe(igrejaBId);
   });
 
-  it('deve criar cadastro em PENDENTE_REVISAO via autocadastro público com detecção de duplicidade', async () => {
+  it('deve criar cadastro em PENDENTE_REVISAO via autocadastro público sem PII e expor duplicatas apenas em /pessoas/pendentes autenticado', async () => {
     const pubRes = await request(app)
       .post('/api/v1/public/igrejas/igreja-01/autocadastro')
       .send({
@@ -229,9 +229,23 @@ describe('Módulo Pessoas (MDM Global, LGPD, Transferência, Deduplicação e Cr
       });
 
     expect(pubRes.status).toBe(201);
-    expect(pubRes.body.data.pessoa.status).toBe('PENDENTE_REVISAO');
-    expect(pubRes.body.data.possiveis_duplicatas.length).toBeGreaterThanOrEqual(1);
-    createdPessoaIds.push(pubRes.body.data.pessoa.id);
+    expect(pubRes.body.data.status).toBe('PENDENTE_REVISAO');
+    expect(pubRes.body.data.id).toBeTruthy();
+    expect(pubRes.body.data.possiveis_duplicatas).toBeUndefined();
+    expect(pubRes.body.data.pessoa).toBeUndefined();
+    expect(pubRes.body.data.nome_completo).toBeUndefined();
+    expect(pubRes.body.data.telefone).toBeUndefined();
+    createdPessoaIds.push(pubRes.body.data.id);
+
+    const pendRes = await request(app)
+      .get('/api/v1/pessoas/pendentes')
+      .set('Authorization', `Bearer ${adminAToken}`);
+    expect(pendRes.status).toBe(200);
+    const createdItem = (pendRes.body.data as Array<{ id: string; possiveis_duplicatas: unknown[] }>).find(
+      (item) => item.id === pubRes.body.data.id
+    );
+    expect(createdItem).toBeTruthy();
+    expect(createdItem!.possiveis_duplicatas.length).toBeGreaterThanOrEqual(1);
   });
 
   it('deve disparar runAniversariantesJob notificando liderança e gravando BIRTHDAY_PUSH_SENT', async () => {

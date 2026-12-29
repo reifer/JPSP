@@ -41,7 +41,7 @@ export async function countActiveTurmasByEscola(escolaId: string): Promise<numbe
 export async function createEscola(params: {
   presbiterioId: string | null;
   igrejaId: string | null;
-  input: CreateEscolaInput;
+  input: CreateEscolaInput & { escopo: 'PRESBITERIO' | 'LOCAL' };
 }) {
   const res = await pool.query(
     `INSERT INTO ensino_escolas (escopo, presbiterio_id, igreja_id, nome, descricao)
@@ -59,14 +59,15 @@ export async function createEscola(params: {
 }
 
 export async function updateEscola(id: string, input: UpdateEscolaInput) {
+  const hasDescricao = input.descricao !== undefined;
   const res = await pool.query(
     `UPDATE ensino_escolas
      SET nome = COALESCE($2, nome),
-         descricao = COALESCE($3, descricao),
+         descricao = CASE WHEN $3::boolean THEN $4 ELSE descricao END,
          updated_at = NOW()
      WHERE id = $1 AND deleted_at IS NULL
      RETURNING *`,
-    [id, input.nome ?? null, input.descricao ?? null]
+    [id, input.nome ?? null, hasDescricao, input.descricao ?? null]
   );
   return res.rows[0] ?? null;
 }
@@ -140,7 +141,7 @@ export async function findTurmaById(id: string) {
 export async function createTurma(params: {
   presbiterioId: string | null;
   igrejaId: string | null;
-  input: CreateTurmaInput;
+  input: CreateTurmaInput & { escopo: 'PRESBITERIO' | 'LOCAL' };
 }) {
   const res = await pool.query(
     `INSERT INTO ensino_turmas (escopo, presbiterio_id, igreja_id, escola_id, nome, turno, status, descricao)
@@ -161,16 +162,24 @@ export async function createTurma(params: {
 }
 
 export async function updateTurma(id: string, input: UpdateTurmaInput) {
+  const hasDescricao = input.descricao !== undefined;
   const res = await pool.query(
     `UPDATE ensino_turmas
      SET nome = COALESCE($2, nome),
          turno = COALESCE($3::turno_enum, turno),
          status = COALESCE($4::status_turma_enum, status),
-         descricao = COALESCE($5, descricao),
+         descricao = CASE WHEN $5::boolean THEN $6 ELSE descricao END,
          updated_at = NOW()
      WHERE id = $1 AND deleted_at IS NULL
      RETURNING *`,
-    [id, input.nome ?? null, input.turno ?? null, input.status ?? null, input.descricao ?? null]
+    [
+      id,
+      input.nome ?? null,
+      input.turno ?? null,
+      input.status ?? null,
+      hasDescricao,
+      input.descricao ?? null,
+    ]
   );
   return res.rows[0] ?? null;
 }

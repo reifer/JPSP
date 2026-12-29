@@ -39,7 +39,9 @@ import {
   CreateEventoSchema,
   CreateInscricaoSchema,
   CreateMuralSchema,
+  FeedIcsQuerySchema,
   InscricaoParamSchema,
+  ListEventosQuerySchema,
   SlugParamSchema,
   UpdateAgendaCategoriaSchema,
   UpdateAtividadeSchema,
@@ -51,7 +53,7 @@ import {
 export const publicAgendaRouter = Router();
 publicAgendaRouter.get(
   '/:slug/agenda.ics',
-  validateDto({ params: SlugParamSchema }),
+  validateDto({ params: SlugParamSchema, query: FeedIcsQuerySchema }),
   asyncHandler(feedIcsController)
 );
 
@@ -105,7 +107,11 @@ agendaRouter.delete(
 );
 
 // Eventos, Inscrições & Check-in
-agendaRouter.get('/eventos', asyncHandler(listEventosController));
+agendaRouter.get(
+  '/eventos',
+  validateDto({ query: ListEventosQuerySchema }),
+  asyncHandler(listEventosController)
+);
 agendaRouter.post(
   '/eventos',
   roleGuard('ADMIN_GLOBAL', 'ADMIN_LOCAL'),

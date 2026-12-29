@@ -57,22 +57,31 @@ export async function createMural(params: {
 }
 
 export async function updateMural(id: string, input: UpdateMuralInput) {
+  const hasTitulo = input.titulo !== undefined;
+  const hasConteudo = input.conteudo_texto !== undefined;
+  const hasImagem = input.imagem_url !== undefined;
+  const hasExpira = input.expira_em !== undefined;
+
   const res = await pool.query(
     `UPDATE agenda_murais
-     SET titulo = COALESCE($2, titulo),
-         conteudo_texto = COALESCE($3, conteudo_texto),
-         imagem_url = COALESCE($4, imagem_url),
-         ordem_exibicao = COALESCE($5, ordem_exibicao),
-         expira_em = COALESCE($6::timestamptz, expira_em),
+     SET titulo = CASE WHEN $2::boolean THEN $3 ELSE titulo END,
+         conteudo_texto = CASE WHEN $4::boolean THEN $5 ELSE conteudo_texto END,
+         imagem_url = CASE WHEN $6::boolean THEN $7 ELSE imagem_url END,
+         ordem_exibicao = COALESCE($8, ordem_exibicao),
+         expira_em = CASE WHEN $9::boolean THEN $10::timestamptz ELSE expira_em END,
          updated_at = NOW()
      WHERE id = $1 AND deleted_at IS NULL
      RETURNING *`,
     [
       id,
+      hasTitulo,
       input.titulo ?? null,
+      hasConteudo,
       input.conteudo_texto ?? null,
+      hasImagem,
       input.imagem_url ?? null,
       input.ordem_exibicao ?? null,
+      hasExpira,
       input.expira_em ?? null,
     ]
   );

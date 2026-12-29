@@ -35,6 +35,24 @@ export async function updateMural(req: Request, id: string, input: UpdateMuralIn
   if (mural.escopo === 'LOCAL' && !req.activeRoles?.includes('ADMIN_GLOBAL') && mural.igreja_id !== req.tenantIgrejaId) {
     throw new AppError(403, 'Acesso negado a aviso de outra igreja.', 'FORBIDDEN_TENANT');
   }
+  const nextTipo = input.tipo_item ?? mural.tipo_item;
+  const nextConteudo =
+    input.conteudo_texto !== undefined ? input.conteudo_texto : mural.conteudo_texto;
+  const nextImagem = input.imagem_url !== undefined ? input.imagem_url : mural.imagem_url;
+  if (nextTipo === 'TEXTO' && !nextConteudo) {
+    throw new AppError(
+      400,
+      'conteudo_texto é obrigatório para aviso do tipo TEXTO.',
+      'VALIDATION_ERROR'
+    );
+  }
+  if (nextTipo === 'IMAGEM' && !nextImagem) {
+    throw new AppError(
+      400,
+      'imagem_url é obrigatório para aviso do tipo IMAGEM.',
+      'VALIDATION_ERROR'
+    );
+  }
   return muralRepo.updateMural(id, input);
 }
 

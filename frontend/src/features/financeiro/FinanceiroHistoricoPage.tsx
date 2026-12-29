@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
 import { financeiroApi } from './financeiroApi';
 
 export function FinanceiroHistoricoPage() {
@@ -21,26 +22,39 @@ export function FinanceiroHistoricoPage() {
         </p>
       </div>
 
-      <div className="divide-y divide-slate-100">
-        {items.map((item) => (
-          <div key={item.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-sm">
-            <div>
-              <p className="font-medium text-slate-900">
-                {item.acao} · {item.entidade}
-              </p>
-              <p className="text-xs text-slate-500">
-                Por {item.usuario_nome ?? item.usuario_email ?? 'Sistema'}
-              </p>
+      {query.isLoading ? (
+        <LoadingState label="Carregando histórico financeiro..." />
+      ) : query.isError ? (
+        <ErrorState
+          title="Não foi possível carregar o histórico financeiro."
+          error={query.error}
+          onRetry={() => void query.refetch()}
+        />
+      ) : items.length === 0 ? (
+        <EmptyState
+          compact
+          title="Nenhum evento financeiro registrado."
+          description="As movimentações e auditorias financeiras aparecerão aqui."
+        />
+      ) : (
+        <div className="divide-y divide-slate-100">
+          {items.map((item) => (
+            <div key={item.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-sm">
+              <div>
+                <p className="font-medium text-slate-900">
+                  {item.acao} · {item.entidade}
+                </p>
+                <p className="text-xs text-slate-500">
+                  Por {item.usuario_nome ?? item.usuario_email ?? 'Sistema'}
+                </p>
+              </div>
+              <span className="text-xs text-slate-500">
+                {new Date(item.created_at).toLocaleString('pt-BR')}
+              </span>
             </div>
-            <span className="text-xs text-slate-500">
-              {new Date(item.created_at).toLocaleString('pt-BR')}
-            </span>
-          </div>
-        ))}
-        {items.length === 0 && (
-          <p className="text-sm text-slate-500">Nenhum evento financeiro registrado.</p>
-        )}
-      </div>
+          ))}
+        </div>
+      )}
 
       {meta && meta.total_pages > 1 && (
         <div className="flex justify-end gap-2">

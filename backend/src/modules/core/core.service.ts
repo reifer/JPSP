@@ -6,7 +6,6 @@ import { withTransaction } from '../../config/database';
 import { AppError } from '../../shared/errors/AppError';
 import { recordAuditLog } from '../../shared/middlewares/audit-log.interceptor';
 import { getUploadsRootDir } from '../uploads/uploads.routes';
-import { hasPendingFirstAccess } from '../auth/auth.repository';
 import * as coreRepo from './core.repository';
 import {
   AtribuirDesignacaoInput,
@@ -88,10 +87,9 @@ export async function getPwaIconVariant(variante: string, igrejaSlug?: string): 
 }
 
 export async function getManifest(igrejaSlug?: string) {
-  const [igreja, presbiterio, pendingFirstAccess] = await Promise.all([
+  const [igreja, presbiterio] = await Promise.all([
     igrejaSlug ? coreRepo.findIgrejaBySlug(igrejaSlug) : Promise.resolve(null),
     coreRepo.getPresbiterioBranding(null),
-    hasPendingFirstAccess(),
   ]);
 
   const effectiveLogoUrl = igreja?.logo_url ?? presbiterio?.logo_url ?? null;
@@ -108,7 +106,6 @@ export async function getManifest(igrejaSlug?: string) {
       ? `${igreja.nome_igreja} — Lighthouse Sistema de Gestão Ministerial`
       : 'Lighthouse Sistema de Gestão Ministerial',
     logo_url: effectiveLogoUrl,
-    has_pending_first_access: pendingFirstAccess,
     presbiterio_nome: presbiterio?.nome_ministerio ?? 'Lighthouse Sistema de Gestão Ministerial',
     theme_color: igreja?.cor_primaria ?? '#1E3A8A',
     background_color: '#F8FAFC',
@@ -243,20 +240,25 @@ export async function deleteIgreja(req: Request, id: string) {
     throw new AppError(404, 'Igreja local não encontrada.', 'NOT_FOUND');
   }
 
-  const deleted = await coreRepo.softDeleteIgreja(id);
-  await recordAuditLog({
-    usuario_id: req.user!.id,
-    presbiterio_id: before.presbiterio_id,
-    igreja_id: id,
-    entidade: 'igrejas_locais',
-    entidade_id: id,
-    acao: 'DELETE',
-    dados_anteriores: before,
-    dados_novos: deleted,
-    ip_address: req.ip ?? null,
-  });
+  return withTransaction(async (client) => {
+    const deleted = await coreRepo.softDeleteIgreja(id, client);
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: before.presbiterio_id,
+        igreja_id: id,
+        entidade: 'igrejas_locais',
+        entidade_id: id,
+        acao: 'DELETE',
+        dados_anteriores: before,
+        dados_novos: deleted,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
 
-  return deleted;
+    return deleted;
+  });
 }
 
 export async function listDesignacoesByIgreja(req: Request, igrejaId: string) {
@@ -390,7 +392,11 @@ export async function atribuirPapel(
 
   const created = await coreRepo.atribuirPapel(igrejaId, req.user!.id, input);
   if (!created) {
-    throw new AppError(400, 'Papel informado não encontrado.', 'INVALID_ROLE');
+    throw new AppError(
+      409,
+      'Este usuário já possui este papel ativo neste escopo ou o papel é inválido.',
+      'ROLE_ALREADY_ASSIGNED'
+    );
   }
 
   await recordAuditLog({

@@ -4,6 +4,9 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { app } from '../../src/app';
 import { pool } from '../../src/config/database';
 import { resetForgotPasswordRateLimit } from '../../src/modules/auth/forgot-password-rate-limit';
+import { resetLoginRateLimit } from '../../src/modules/auth/login-rate-limit';
+import { resetRefreshRateLimit } from '../../src/modules/auth/refresh-rate-limit';
+import { resetPasswordTokenRateLimit } from '../../src/modules/auth/reset-password-rate-limit';
 import {
   resetEmailServiceForTests,
   setEmailServiceForTests,
@@ -81,6 +84,9 @@ describe('Auth — Recuperação via Resend, Rate Limit e Troca Obrigatória (Fa
 
   beforeEach(() => {
     resetForgotPasswordRateLimit();
+    resetLoginRateLimit();
+    resetRefreshRateLimit();
+    resetPasswordTokenRateLimit();
     resetEmailServiceForTests();
   });
 
@@ -96,7 +102,7 @@ describe('Auth — Recuperação via Resend, Rate Limit e Troca Obrigatória (Fa
     await pool.end();
   });
 
-  it('deve executar forgot-password com resposta genérica, rollback em falha do Resend, rate limit 429 e bloqueio PASSWORD_CHANGE_REQUIRED até change-password', async () => {
+  it('deve executar forgot-password com resposta genérica, token de uso único sem sobrescrever senha prévia, limpeza em falha do Resend e rate limit 429', async () => {
     const igRes = await pool.query<{ id: string }>(
       `SELECT id FROM igrejas_locais WHERE slug = 'igreja-01' LIMIT 1`
     );
@@ -133,7 +139,7 @@ describe('Auth — Recuperação via Resend, Rate Limit e Troca Obrigatória (Fa
     expect(inexistenteRes.status).toBe(200);
     expect(sendMock).not.toHaveBeenCalled();
 
-    // 2. Falha do Resend faz ROLLBACK preservando senha_hash e precisa_trocar_senha = false
+    // 2. Falha do Resend remove token e preserva senha_hash e precisa_trocar_senha = false
     setEmailServiceForTests({
       sendTemporaryPasswordEmail: vi.fn().mockRejectedValue(new Error('Resend unavailable')),
     });
@@ -149,11 +155,19 @@ describe('Auth — Recuperação via Resend, Rate Limit e Troca Obrigatória (Fa
     expect(dbAfterFail.rows[0]!.senha_hash).toBe(senhaHash);
     expect(dbAfterFail.rows[0]!.precisa_trocar_senha).toBe(false);
 
-    // 3. Sucesso no forgot-password envia senha provisória e marca precisa_trocar_senha = true
-    let capturedTempPassword = '';
+    const tokensAfterFail = await pool.query<{ total: string }>(
+      `SELECT COUNT(*)::text AS total FROM usuario_tokens_acesso WHERE usuario_id = $1`,
+      [usuarioId]
+    );
+    expect(Number(tokensAfterFail.rows[0]!.total)).toBe(0);
+
+    // 3. Sucesso no forgot-password gera token de uso único sem invalidar a senha ativa
+    let capturedResetToken = '';
     setEmailServiceForTests({
-      sendTemporaryPasswordEmail: vi.fn().mockImplementation(async ({ senhaProvisoria }) => {
-        capturedTempPassword = senhaProvisoria;
+      sendTemporaryPasswordEmail: vi.fn(),
+      sendPasswordResetTokenEmail: vi.fn().mockImplementation(async ({ resetToken }) => {
+        capturedResetToken = resetToken;
+        return { id: 'msg-reset' };
       }),
     });
 
@@ -162,62 +176,54 @@ describe('Auth — Recuperação via Resend, Rate Limit e Troca Obrigatória (Fa
       .send({ email: emailTeste });
     expect(okRes.status).toBe(200);
     expect(okRes.body.message).toBe(inexistenteRes.body.message);
-    expect(capturedTempPassword.length).toBeGreaterThanOrEqual(12);
+    expect(capturedResetToken.length).toBeGreaterThanOrEqual(20);
 
-    // T03: auditoria sem senha em texto puro e hash bcrypt persistido
+    // Auditoria sem token em texto puro e senha original intacta
     const auditPwd = await pool.query<{ total: string }>(
       `SELECT COUNT(*)::text AS total FROM audit_logs
        WHERE usuario_id = $1 AND acao = 'PASSWORD_RESET_REQUESTED'
          AND POSITION($2 IN COALESCE(dados_novos::text, '')) = 0`,
-      [usuarioId, capturedTempPassword]
+      [usuarioId, capturedResetToken]
     );
     expect(Number(auditPwd.rows[0]!.total)).toBeGreaterThanOrEqual(1);
-    const dbAfterOk = await pool.query<{ senha_hash: string; precisa_trocar_senha: boolean; senha_redefinida_em: string | null }>(
-      `SELECT senha_hash, precisa_trocar_senha, senha_redefinida_em FROM usuarios WHERE id = $1`,
+    const dbAfterOk = await pool.query<{ senha_hash: string; precisa_trocar_senha: boolean }>(
+      `SELECT senha_hash, precisa_trocar_senha FROM usuarios WHERE id = $1`,
       [usuarioId]
     );
-    expect(dbAfterOk.rows[0]!.senha_hash).not.toBe(capturedTempPassword);
-    expect(dbAfterOk.rows[0]!.senha_hash.startsWith('$2')).toBe(true);
-    expect(dbAfterOk.rows[0]!.precisa_trocar_senha).toBe(true);
-    expect(dbAfterOk.rows[0]!.senha_redefinida_em).not.toBeNull();
+    expect(dbAfterOk.rows[0]!.senha_hash).toBe(senhaHash);
+    expect(dbAfterOk.rows[0]!.precisa_trocar_senha).toBe(false);
 
-    // 4. Login com senha provisória retorna mustChangePassword: true e bloqueia /api/v1/pessoas com 403
-    const loginTempRes = await request(app).post('/api/v1/auth/login').send({
+    // 4. Senha original continua funcionando enquanto o token não for confirmado
+    const loginStillWorks = await request(app).post('/api/v1/auth/login').send({
       email_login: emailTeste,
-      senha: capturedTempPassword,
+      senha: 'SenhaOriginal@123',
     });
-    expect(loginTempRes.status).toBe(200);
-    expect(loginTempRes.body.data.user.mustChangePassword).toBe(true);
-    const tempToken = loginTempRes.body.access_token as string;
+    expect(loginStillWorks.status).toBe(200);
 
-    const blockedRes = await request(app)
+    // 5. Confirmação via token em POST /api/v1/auth/reset-password troca a senha e invalida reuso
+    const resetConfirmRes = await request(app).post('/api/v1/auth/reset-password').send({
+      token: capturedResetToken,
+      newPassword: 'NovaSenhaForte@2026',
+      confirmNewPassword: 'NovaSenhaForte@2026',
+    });
+    expect(resetConfirmRes.status).toBe(200);
+
+    const reuseRes = await request(app).post('/api/v1/auth/reset-password').send({
+      token: capturedResetToken,
+      newPassword: 'OutraSenhaForte@2026',
+      confirmNewPassword: 'OutraSenhaForte@2026',
+    });
+    expect(reuseRes.status).toBe(400);
+
+    const loginNewRes = await request(app).post('/api/v1/auth/login').send({
+      email_login: emailTeste,
+      senha: 'NovaSenhaForte@2026',
+    });
+    expect(loginNewRes.status).toBe(200);
+    const allowedAfterReset = await request(app)
       .get('/api/v1/pessoas')
-      .set('Authorization', `Bearer ${tempToken}`);
-    expect(blockedRes.status).toBe(403);
-    expect(blockedRes.body.error).toBe('PASSWORD_CHANGE_REQUIRED');
-
-    const meAllowedRes = await request(app)
-      .get('/api/v1/auth/me')
-      .set('Authorization', `Bearer ${tempToken}`);
-    expect(meAllowedRes.status).toBe(200);
-    expect(meAllowedRes.body.data.user.mustChangePassword).toBe(true);
-
-    // 5. Troca obrigatória de senha libera acesso
-    const changeRes = await request(app)
-      .post('/api/v1/auth/change-password')
-      .set('Authorization', `Bearer ${tempToken}`)
-      .send({
-        currentPassword: capturedTempPassword,
-        newPassword: 'NovaSenhaForte@2026',
-        confirmNewPassword: 'NovaSenhaForte@2026',
-      });
-    expect(changeRes.status).toBe(200);
-    expect(changeRes.body.data.mustChangePassword).toBe(false);
-
-    const allowedAfterChange = await request(app)
-      .get('/api/v1/pessoas')
-      .set('Authorization', `Bearer ${tempToken}`);
-    expect(allowedAfterChange.status).toBe(200);
+      .set('Authorization', `Bearer ${loginNewRes.body.access_token}`);
+    expect(allowedAfterReset.status).toBe(200);
 
     // 6. Rate limit 429 após exceder FORGOT_PASSWORD_RATE_LIMIT_MAX (5)
     resetForgotPasswordRateLimit();
@@ -228,6 +234,6 @@ describe('Auth — Recuperação via Resend, Rate Limit e Troca Obrigatória (Fa
       .post('/api/v1/auth/forgot-password')
       .send({ email: 'rate@teste.org' });
     expect(rateRes.status).toBe(429);
-    expect(rateRes.body.error.code).toBe('RATE_LIMIT_EXCEEDED');
+    expect(rateRes.body.error).toBe('RATE_LIMIT_EXCEEDED');
   });
 });

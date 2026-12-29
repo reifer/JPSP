@@ -112,7 +112,10 @@ export async function listCelulas(params: {
   const [rowsRes, countRes] = await Promise.all([
     pool.query<CelulaRow>(
       `SELECT c.*, il.nome_juventude AS igreja_nome,
-              (SELECT COUNT(*)::int FROM celula_membros cm WHERE cm.celula_id = c.id AND cm.ativo = TRUE) AS total_membros,
+              (SELECT COUNT(*)::int
+               FROM celula_membros cm
+               INNER JOIN pessoas p ON p.id = cm.pessoa_id
+               WHERE cm.celula_id = c.id AND cm.ativo = TRUE AND p.deleted_at IS NULL) AS total_membros,
               COALESCE(
                 (SELECT json_agg(json_build_object('id', cc.id, 'codigo', cc.codigo, 'nome', cc.nome) ORDER BY cc.nome)
                  FROM celula_categoria_vinculos ccv
@@ -128,7 +131,7 @@ export async function listCelulas(params: {
                 '[]'::json
               ) AS lideres
        FROM celulas c
-       INNER JOIN igrejas_locais il ON il.id = c.igreja_id
+       INNER JOIN igrejas_locais il ON il.id = c.igreja_id AND il.deleted_at IS NULL
        ${whereSql}
        ORDER BY c.nome ASC
        LIMIT $${idx} OFFSET $${idx + 1}`,
@@ -153,12 +156,16 @@ export async function listCelulas(params: {
   };
 }
 
-export async function findCelulaById(id: string): Promise<CelulaRow | null> {
-  const res = await pool.query<CelulaRow>(
+export async function findCelulaById(id: string, client?: PoolClient): Promise<CelulaRow | null> {
+  const db = client ?? pool;
+  const res = await db.query<CelulaRow>(
     `SELECT c.*, il.nome_juventude AS igreja_nome, orig.nome AS celula_origem_nome,
-            (SELECT COUNT(*)::int FROM celula_membros cm WHERE cm.celula_id = c.id AND cm.ativo = TRUE) AS total_membros
+            (SELECT COUNT(*)::int
+             FROM celula_membros cm
+             INNER JOIN pessoas p ON p.id = cm.pessoa_id
+             WHERE cm.celula_id = c.id AND cm.ativo = TRUE AND p.deleted_at IS NULL) AS total_membros
      FROM celulas c
-     INNER JOIN igrejas_locais il ON il.id = c.igreja_id
+     INNER JOIN igrejas_locais il ON il.id = c.igreja_id AND il.deleted_at IS NULL
      LEFT JOIN celulas orig ON orig.id = c.celula_origem_id AND orig.deleted_at IS NULL
      WHERE c.id = $1 AND c.deleted_at IS NULL
      LIMIT 1`,
@@ -272,7 +279,7 @@ export async function updateCelula(
     }
   }
 
-  if (fields.length === 0) return findCelulaById(id);
+  if (fields.length === 0) return findCelulaById(id, client);
 
   fields.push(`updated_at = NOW()`);
   values.push(id);
@@ -292,7 +299,71 @@ export async function archiveCelula(client: PoolClient, id: string): Promise<Cel
      RETURNING *`,
     [id]
   );
-  return res.rows[0] ?? null;
+  const archived = res.rows[0] ?? null;
+  if (!archived) return null;
+
+  const affectedMembersRes = await client.query<{ pessoa_id: string }>(
+    `UPDATE celula_membros
+     SET ativo = FALSE, data_saida = COALESCE(data_saida, CURRENT_DATE)
+     WHERE celula_id = $1 AND ativo = TRUE
+     RETURNING pessoa_id`,
+    [id]
+  );
+  const affectedPessoaIds = Array.from(new Set(affectedMembersRes.rows.map((r) => r.pessoa_id)));
+  if (affectedPessoaIds.length > 0) {
+    await client.query(
+      `UPDATE pessoas p
+       SET sem_celula = TRUE, updated_at = NOW()
+       WHERE p.id = ANY($1::uuid[])
+         AND p.igreja_id = $2
+         AND p.deleted_at IS NULL
+         AND NOT EXISTS (
+           SELECT 1
+           FROM celula_membros cm
+           INNER JOIN celulas c ON c.id = cm.celula_id
+           WHERE cm.pessoa_id = p.id
+             AND cm.ativo = TRUE
+             AND c.deleted_at IS NULL
+         )`,
+      [affectedPessoaIds, archived.igreja_id]
+    );
+  }
+
+  const deactRolesRes = await client.query<{ usuario_id: string }>(
+    `UPDATE usuario_papeis
+     SET ativo = FALSE
+     WHERE celula_id = $1 AND ativo = TRUE
+     RETURNING usuario_id`,
+    [id]
+  );
+  const affectedUserIds = Array.from(new Set(deactRolesRes.rows.map((r) => r.usuario_id)));
+  for (const usuarioId of affectedUserIds) {
+    const remainingRes = await client.query<{ id: string }>(
+      `SELECT id FROM usuario_papeis WHERE usuario_id = $1 AND ativo = TRUE LIMIT 1`,
+      [usuarioId]
+    );
+    if (!remainingRes.rows[0]) {
+      await client.query(
+        `INSERT INTO usuario_papeis (usuario_id, papel_id, presbiterio_id, igreja_id, celula_id, ativo)
+         SELECT $1, p.id, NULL, $2, NULL, TRUE
+         FROM papeis p
+         WHERE p.codigo = 'MEMBRO'
+         ON CONFLICT DO NOTHING`,
+        [usuarioId, archived.igreja_id]
+      );
+    }
+  }
+  if (affectedUserIds.length > 0) {
+    await client.query(
+      `UPDATE usuarios
+       SET versao_token = versao_token + 1,
+           updated_at = NOW()
+       WHERE id = ANY($1::uuid[])`,
+      [affectedUserIds]
+    );
+  }
+
+  return archived;
 }
 
 export async function syncCelulaCategorias(

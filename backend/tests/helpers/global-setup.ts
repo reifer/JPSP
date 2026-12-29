@@ -15,6 +15,15 @@ let createdPessoaId: string | null = null;
 const createdIgrejaIds: string[] = [];
 
 export async function setup() {
+  await pool.query(`
+    DO $$
+    BEGIN
+      IF to_regclass('public.auth_rate_limits') IS NOT NULL THEN
+        DELETE FROM auth_rate_limits;
+      END IF;
+    END $$;
+  `);
+
   const presbRes = await pool.query<{ id: string }>(`SELECT id FROM presbiterios LIMIT 1`);
   if (!presbRes.rows[0]) return;
   const presbiterioId = presbRes.rows[0].id;

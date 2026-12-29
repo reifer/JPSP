@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
 import { useAuth } from '../../contexts/AuthContext';
 import {
   createTurma,
@@ -30,8 +31,9 @@ export function TurmasPage() {
     status: TurmaItem['status'];
   } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TurmaItem | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  const { data } = useQuery({ queryKey: ['ensino', 'turmas'], queryFn: listTurmas });
+  const { data, isLoading, isError, error, refetch } = useQuery({ queryKey: ['ensino', 'turmas'], queryFn: listTurmas });
   const { data: escolasData } = useQuery({
     queryKey: ['ensino', 'escolas'],
     queryFn: listEscolas,
@@ -41,10 +43,12 @@ export function TurmasPage() {
   const createMut = useMutation({
     mutationFn: () => createTurma({ escola_id: escolaId, nome, turno, status: 'EM_ANDAMENTO' }),
     onSuccess: () => {
+      setActionError(null);
       setCreateOpen(false);
       setNome('');
       void qc.invalidateQueries({ queryKey: ['ensino', 'turmas'] });
     },
+    onError: (err: Error) => setActionError(err.message || 'Erro ao criar turma.'),
   });
 
   const updateMut = useMutation({
@@ -55,16 +59,23 @@ export function TurmasPage() {
         status: editing!.status,
       }),
     onSuccess: () => {
+      setActionError(null);
       setEditing(null);
       void qc.invalidateQueries({ queryKey: ['ensino', 'turmas'] });
     },
+    onError: (err: Error) => setActionError(err.message || 'Erro ao atualizar turma.'),
   });
 
   const deleteMut = useMutation({
     mutationFn: (id: string) => deleteTurma(id),
     onSuccess: () => {
+      setActionError(null);
       setDeleteTarget(null);
       void qc.invalidateQueries({ queryKey: ['ensino', 'turmas'] });
+    },
+    onError: (err: Error) => {
+      setDeleteTarget(null);
+      setActionError(err.message || 'Erro ao excluir turma.');
     },
   });
 
@@ -92,6 +103,26 @@ export function TurmasPage() {
         </div>
       )}
 
+      {actionError && (
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
+          {actionError}
+        </div>
+      )}
+
+      {isLoading ? (
+        <LoadingState label="Carregando turmas..." />
+      ) : isError ? (
+        <ErrorState
+          title="Não foi possível carregar as turmas."
+          error={error}
+          onRetry={() => void refetch()}
+        />
+      ) : (data?.data ?? []).length === 0 ? (
+        <EmptyState
+          title="Nenhuma turma cadastrada."
+          description="Crie uma turma vinculada a uma escola para gerenciar matrículas."
+        />
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {(data?.data ?? []).map((t) => {
           const canMutate = canManage && (isGlobal || t.escopo === 'LOCAL');
@@ -144,6 +175,7 @@ export function TurmasPage() {
           );
         })}
       </div>
+      )}
 
       {createOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">

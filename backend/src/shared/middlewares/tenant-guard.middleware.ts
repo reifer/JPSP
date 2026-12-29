@@ -44,7 +44,12 @@ export async function tenantGuard(req: Request, _res: Response, next: NextFuncti
          up.celula_id
        FROM usuario_papeis up
        INNER JOIN papeis p ON p.id = up.papel_id
-       WHERE up.usuario_id = $1 AND up.ativo = TRUE`,
+       LEFT JOIN igrejas_locais il ON il.id = up.igreja_id
+       LEFT JOIN celulas c ON c.id = up.celula_id
+       WHERE up.usuario_id = $1
+         AND up.ativo = TRUE
+         AND (up.igreja_id IS NULL OR (il.id IS NOT NULL AND il.deleted_at IS NULL AND il.ativo = TRUE))
+         AND (up.celula_id IS NULL OR (c.id IS NOT NULL AND c.deleted_at IS NULL))`,
       [req.user.id]
     );
 
@@ -95,7 +100,7 @@ export async function tenantGuard(req: Request, _res: Response, next: NextFuncti
         }
 
         const igrejaRes = await pool.query<{ id: string; presbiterio_id: string }>(
-          `SELECT id, presbiterio_id FROM igrejas_locais WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
+          `SELECT id, presbiterio_id FROM igrejas_locais WHERE id = $1 AND deleted_at IS NULL AND ativo = TRUE LIMIT 1`,
           [headerIgrejaId]
         );
         const igreja = igrejaRes.rows[0];
@@ -204,8 +209,14 @@ export async function tenantGuard(req: Request, _res: Response, next: NextFuncti
         .map((r) => r.celula_id as string);
 
       const celulasFromMembersRes = await pool.query<{ celula_id: string }>(
-        `SELECT celula_id FROM celula_membros
-         WHERE pessoa_id = $1 AND igreja_id = $2 AND ativo = TRUE AND funcao IN ('LIDER', 'CO_LIDER')`,
+        `SELECT cm.celula_id
+         FROM celula_membros cm
+         INNER JOIN celulas c ON c.id = cm.celula_id
+         WHERE cm.pessoa_id = $1
+           AND cm.igreja_id = $2
+           AND cm.ativo = TRUE
+           AND cm.funcao IN ('LIDER', 'CO_LIDER')
+           AND c.deleted_at IS NULL`,
         [req.user.pessoa_id, selectedIgrejaId]
       );
       const celulasFromMembers = celulasFromMembersRes.rows.map((r) => r.celula_id);

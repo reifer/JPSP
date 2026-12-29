@@ -98,13 +98,14 @@ describe('Primeiro Acesso (gerador, fluxo /first-access, conclusão, manifest e 
     expect(generateFirstAccessPassword(undefined)).toMatch(/^Equipe(Light|House)\d{2}$/);
   });
 
-  it('executa fluxo completo: anti-enumeração, rollback, primeiro acesso, conclusão, bloqueio pós-conclusão, integridade de forgot-password e rate limit', async () => {
+  it('executa fluxo completo: anti-enumeração, limpeza em falha do Resend, token de primeiro acesso, manifesto sem flag global, conclusão, bloqueio pós-conclusão, forgot-password e rate limit', async () => {
     const sendFirstAccessMock = vi.fn();
     const sendTempMock = vi.fn();
 
     setEmailServiceForTests({
       sendTemporaryPasswordEmail: sendTempMock,
       sendFirstAccessPasswordEmail: sendFirstAccessMock,
+      sendFirstAccessTokenEmail: sendFirstAccessMock,
     });
 
     // 1. E-mail inexistente -> 200 genérico sem disparo
@@ -115,10 +116,10 @@ describe('Primeiro Acesso (gerador, fluxo /first-access, conclusão, manifest e 
     expect(unknownRes.body.success).toBe(true);
     expect(sendFirstAccessMock).not.toHaveBeenCalled();
 
-    // 2. Falha no Resend -> 500 + rollback preservando senha_hash original
+    // 2. Falha no Resend -> 500 + preserva senha_hash original e remove token não enviado
     setEmailServiceForTests({
       sendTemporaryPasswordEmail: sendTempMock,
-      sendFirstAccessPasswordEmail: vi.fn().mockRejectedValue(new Error('Resend down')),
+      sendFirstAccessTokenEmail: vi.fn().mockRejectedValue(new Error('Resend down')),
     });
     const failRes = await request(app)
       .post('/api/v1/auth/first-access')
@@ -131,12 +132,18 @@ describe('Primeiro Acesso (gerador, fluxo /first-access, conclusão, manifest e 
     );
     expect(dbAfterRollback.rows[0]!.senha_hash).toBe(initialHash);
 
-    // 3. Solicitação válida para conta pendente no grupo Amplie I
-    let capturedInitialPw = '';
+    const tokensAfterFail = await pool.query<{ total: string }>(
+      `SELECT COUNT(*)::text AS total FROM usuario_tokens_acesso WHERE usuario_id = $1`,
+      [usuarioId]
+    );
+    expect(Number(tokensAfterFail.rows[0]!.total)).toBe(0);
+
+    // 3. Solicitação válida para conta pendente gera token de uso único sem sobrescrever senha prévia
+    let capturedAccessToken = '';
     setEmailServiceForTests({
       sendTemporaryPasswordEmail: sendTempMock,
-      sendFirstAccessPasswordEmail: vi.fn().mockImplementation(async ({ senhaInicial }) => {
-        capturedInitialPw = senhaInicial;
+      sendFirstAccessTokenEmail: vi.fn().mockImplementation(async ({ accessToken }) => {
+        capturedAccessToken = accessToken;
         return { id: 'msg-first-access' };
       }),
     });
@@ -146,66 +153,57 @@ describe('Primeiro Acesso (gerador, fluxo /first-access, conclusão, manifest e 
       .send({ email: emailPendente });
     expect(okRes.status).toBe(200);
     expect(okRes.body.message).toBe(unknownRes.body.message);
-    expect(capturedInitialPw).toMatch(/^Amplie1(Light|House)\d{2}$/);
+    expect(capturedAccessToken.length).toBeGreaterThanOrEqual(20);
 
-    // Senha nunca pode estar em texto puro em usuarios ou audit_logs
+    // Token e senha nunca podem estar em texto puro em usuarios ou audit_logs
     const userRow = await pool.query<{ senha_hash: string }>(
       `SELECT senha_hash FROM usuarios WHERE id = $1`,
       [usuarioId]
     );
-    expect(userRow.rows[0]!.senha_hash).not.toContain(capturedInitialPw);
+    expect(userRow.rows[0]!.senha_hash).toBe(initialHash);
 
     const auditRes = await pool.query<{ dados_novos: unknown }>(
       `SELECT dados_novos FROM audit_logs WHERE entidade_id = $1 AND acao = 'FIRST_ACCESS_REQUESTED'`,
       [usuarioId]
     );
     expect(auditRes.rowCount).toBeGreaterThanOrEqual(1);
-    expect(JSON.stringify(auditRes.rows[0]!.dados_novos)).not.toContain(capturedInitialPw);
+    expect(JSON.stringify(auditRes.rows[0]!.dados_novos)).not.toContain(capturedAccessToken);
 
-    // 4. Manifesto público retorna Cache-Control: no-store e has_pending_first_access: true
+    // 4. Manifesto público retorna Cache-Control: no-store e NÃO expõe has_pending_first_access (SEC-22)
     const manifestRes = await request(app).get('/api/v1/public/manifest');
     expect(manifestRes.status).toBe(200);
     expect(manifestRes.headers['cache-control']).toContain('no-store');
-    expect(manifestRes.body.has_pending_first_access).toBe(true);
+    expect(manifestRes.body.has_pending_first_access).toBeUndefined();
 
-    // 5. Login com senha amigável e conclusão via POST /api/v1/auth/change-password
-    const loginRes = await request(app).post('/api/v1/auth/login').send({
-      email_login: emailPendente,
-      senha: capturedInitialPw,
-    });
-    expect(loginRes.status).toBe(200);
-    expect(loginRes.body.usuario.precisa_trocar_senha).toBe(true);
-    expect(loginRes.body.usuario.primeiro_acesso_concluido).toBe(false);
-
-    const accessToken = loginRes.body.access_token as string;
-    const changeRes = await request(app)
-      .post('/api/v1/auth/change-password')
-      .set('Authorization', `Bearer ${accessToken}`)
+    // 5. Conclusão via token em POST /api/v1/auth/reset-password
+    const resetRes = await request(app)
+      .post('/api/v1/auth/reset-password')
       .send({
-        currentPassword: capturedInitialPw,
+        token: capturedAccessToken,
         newPassword: 'MinhaNovaSenha@2026',
         confirmNewPassword: 'MinhaNovaSenha@2026',
       });
-    expect(changeRes.status).toBe(200);
-    expect(changeRes.body.data.primeiro_acesso_concluido).toBe(true);
+    expect(resetRes.status).toBe(200);
 
     const afterComplete = await pool.query<{
       primeiro_acesso_concluido: boolean;
       primeiro_acesso_concluido_em: string | null;
+      precisa_trocar_senha: boolean;
       senha_hash: string;
     }>(
-      `SELECT primeiro_acesso_concluido, primeiro_acesso_concluido_em::text, senha_hash FROM usuarios WHERE id = $1`,
+      `SELECT primeiro_acesso_concluido, primeiro_acesso_concluido_em::text, precisa_trocar_senha, senha_hash FROM usuarios WHERE id = $1`,
       [usuarioId]
     );
     expect(afterComplete.rows[0]!.primeiro_acesso_concluido).toBe(true);
     expect(afterComplete.rows[0]!.primeiro_acesso_concluido_em).toBeTruthy();
+    expect(afterComplete.rows[0]!.precisa_trocar_senha).toBe(false);
     const hashAfterComplete = afterComplete.rows[0]!.senha_hash;
 
     // 6. Novo uso de /first-access após conclusão é recusado silenciosamente (200 genérico, sem e-mail nem troca)
     const sendAfterComplete = vi.fn();
     setEmailServiceForTests({
       sendTemporaryPasswordEmail: sendTempMock,
-      sendFirstAccessPasswordEmail: sendAfterComplete,
+      sendFirstAccessTokenEmail: sendAfterComplete,
     });
     const blockedRes = await request(app)
       .post('/api/v1/auth/first-access')
@@ -221,19 +219,20 @@ describe('Primeiro Acesso (gerador, fluxo /first-access, conclusão, manifest e 
     expect(hashCheck.rows[0]!.senha_hash).toBe(hashAfterComplete);
 
     // 7. Integridade do fluxo "Esqueci minha senha" após primeiro acesso concluído
-    let capturedForgotPw = '';
+    let capturedForgotToken = '';
     setEmailServiceForTests({
-      sendTemporaryPasswordEmail: vi.fn().mockImplementation(async ({ senhaProvisoria }) => {
-        capturedForgotPw = senhaProvisoria;
+      sendTemporaryPasswordEmail: sendTempMock,
+      sendPasswordResetTokenEmail: vi.fn().mockImplementation(async ({ resetToken }) => {
+        capturedForgotToken = resetToken;
         return { id: 'msg-forgot' };
       }),
-      sendFirstAccessPasswordEmail: sendAfterComplete,
+      sendFirstAccessTokenEmail: sendAfterComplete,
     });
     const forgotRes = await request(app)
       .post('/api/v1/auth/forgot-password')
       .send({ email: emailPendente });
     expect(forgotRes.status).toBe(200);
-    expect(capturedForgotPw.length).toBeGreaterThanOrEqual(14);
+    expect(capturedForgotToken.length).toBeGreaterThanOrEqual(20);
     expect(sendAfterComplete).not.toHaveBeenCalled();
 
     const stillConcluido = await pool.query<{ primeiro_acesso_concluido: boolean }>(
@@ -255,6 +254,6 @@ describe('Primeiro Acesso (gerador, fluxo /first-access, conclusão, manifest e 
       .post('/api/v1/auth/first-access')
       .send({ email: `rate.${ts}@teste.org` });
     expect(rateRes.status).toBe(429);
-    expect(rateRes.body.error?.code).toBe('RATE_LIMIT_EXCEEDED');
+    expect(rateRes.body.error).toBe('RATE_LIMIT_EXCEEDED');
   });
 });

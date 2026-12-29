@@ -9,6 +9,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
 import { useAuth } from '../../contexts/AuthContext';
 import { financeiroApi } from './financeiroApi';
 import { formatBRL } from './formatBRL';
@@ -157,6 +158,16 @@ export function FinanceiroOverviewPage() {
           </div>
 
           {/* 6 KPIs */}
+          {visaoQuery.isLoading ? (
+            <LoadingState label="Carregando visão geral financeira..." />
+          ) : visaoQuery.isError ? (
+            <ErrorState
+              title="Não foi possível carregar a visão geral financeira."
+              error={visaoQuery.error}
+              onRetry={() => void visaoQuery.refetch()}
+            />
+          ) : (
+            <>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             <KpiCard label="Recebido hoje" value={formatBRL(visao?.kpis.recebido_hoje)} tone="emerald" />
             <KpiCard label="Pago hoje" value={formatBRL(visao?.kpis.pago_hoje)} tone="rose" />
@@ -228,10 +239,14 @@ export function FinanceiroOverviewPage() {
                 </div>
               ))}
               {(visao?.resumo_mensal ?? []).length === 0 && (
-                <p className="text-xs text-slate-500">Sem movimentações pagas no mês atual.</p>
+                <div className="col-span-full">
+                  <EmptyState compact title="Sem movimentações pagas no mês atual." />
+                </div>
               )}
             </div>
           </div>
+            </>
+          )}
         </>
       )}
     </div>

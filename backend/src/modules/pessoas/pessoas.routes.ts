@@ -4,6 +4,7 @@ import { roleGuard } from '../../shared/middlewares/role-guard.middleware';
 import { tenantGuard } from '../../shared/middlewares/tenant-guard.middleware';
 import { validateDto } from '../../shared/middlewares/validate-dto.middleware';
 import { asyncHandler } from '../../shared/utils/async-handler';
+import { autocadastroRateLimit } from './autocadastro-rate-limit';
 import {
   aniversariantesController,
   aprovarPendenteController,
@@ -65,6 +66,7 @@ import {
 export const publicPessoasRouter = Router();
 publicPessoasRouter.post(
   '/igrejas/:slug/autocadastro',
+  autocadastroRateLimit,
   validateDto({ params: slugParamSchema, body: autocadastroPublicoSchema }),
   asyncHandler(autocadastroPublicoController)
 );

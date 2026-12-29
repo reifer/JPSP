@@ -149,14 +149,14 @@ export async function updateEvento(
     const mudouInicio =
       new Date(before.inicio_em).getTime() !== new Date(updated.inicio_em).getTime();
     const mudouLocal = (before.local_nome ?? '') !== (updated.local_nome ?? '');
-    const foiCancelado = updated.status === 'CANCELADO';
+    const foiCancelado = updated.status === 'ARQUIVADO';
 
     if (mudouInicio || mudouLocal || foiCancelado) {
       const resumoAlteracao = foiCancelado
         ? 'Evento cancelado.'
         : 'Data/horário ou local alterado.';
 
-      void notifService
+      await notifService
         .notificarEventoAtualizado({
           eventoId: updated.id,
           tituloEvento: updated.titulo,
@@ -221,7 +221,11 @@ export async function duplicarEvento(req: Request, id: string) {
   });
 }
 
-export async function deleteEvento(req: Request, id: string) {
+export async function deleteEvento(
+  req: Request,
+  id: string,
+  notifService: INotificationService = defaultNotificationService
+) {
   const before = await eventoRepo.findEventoById(id);
   if (!before) throw new AppError(404, 'Evento não encontrado.', 'NOT_FOUND');
 
@@ -234,7 +238,7 @@ export async function deleteEvento(req: Request, id: string) {
     throw new AppError(403, 'Acesso negado a evento de outra igreja.', 'FORBIDDEN_TENANT');
   }
 
-  return withTransaction(async (client) => {
+  const result = await withTransaction(async (client) => {
     await eventoRepo.softDeleteEvento(client, id);
     await recordAuditLog(
       {
@@ -251,6 +255,23 @@ export async function deleteEvento(req: Request, id: string) {
     );
     return { deleted: true, id };
   });
+
+  if (before.status === 'PUBLICADO') {
+    await notifService
+      .notificarEventoAtualizado({
+        eventoId: before.id,
+        tituloEvento: before.titulo,
+        inicioEm: before.inicio_em,
+        escopo: before.escopo,
+        presbiterioId: before.presbiterio_id ?? req.presbiterioId ?? null,
+        igrejaId: before.igreja_id ?? null,
+        atorUsuarioId: req.user!.id,
+        resumoAlteracao: 'Evento cancelado.',
+      })
+      .catch((err) => console.error('[EventoService] Erro push evento cancelado:', err));
+  }
+
+  return result;
 }
 
 export async function listInscricoes(req: Request, eventoId: string) {

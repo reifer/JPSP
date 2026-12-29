@@ -300,6 +300,24 @@ export async function batchUpdateStatus(req: Request, input: BatchStatusTransaca
         : `escopo = 'LOCAL' AND igreja_id = $2`;
     const scopeParam = scope.escopo === 'PRESBITERIO' ? scope.presbiterioId : scope.igrejaId;
 
+    const transfCheck = await client.query<{ id: string }>(
+      `SELECT id
+       FROM financeiro_transacoes
+       WHERE id = ANY($1::uuid[])
+         AND ${scopeCond}
+         AND deleted_at IS NULL
+         AND tipo IN ('TRANSF_ENVIADA', 'TRANSF_RECEBIDA')
+       LIMIT 1`,
+      [input.ids, scopeParam]
+    );
+    if (transfCheck.rows[0]) {
+      throw new AppError(
+        400,
+        'Transferências entre contas não podem ter o status alterado em lote; exclua e refaça a transferência.',
+        'INVALID_OPERATION'
+      );
+    }
+
     const res = await client.query(
       `UPDATE financeiro_transacoes
        SET status = $3,
@@ -308,6 +326,7 @@ export async function batchUpdateStatus(req: Request, input: BatchStatusTransaca
        WHERE id = ANY($1::uuid[])
          AND ${scopeCond}
          AND deleted_at IS NULL
+         AND tipo NOT IN ('TRANSF_ENVIADA', 'TRANSF_RECEBIDA')
        RETURNING id`,
       [
         input.ids,

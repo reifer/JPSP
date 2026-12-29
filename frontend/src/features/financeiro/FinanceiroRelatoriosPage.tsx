@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { AlertCircle, Download, Loader2, X } from 'lucide-react';
 import { useState } from 'react';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
 import { triggerBlobDownload } from '../../lib/api-client';
 import { financeiroApi, FormatoExportacaoRelatorio } from './financeiroApi';
 
@@ -193,26 +194,42 @@ export function FinanceiroRelatoriosPage() {
           </div>
         )}
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 text-left text-xs uppercase text-slate-500">
-                {(report?.colunas ?? []).map((c) => (
-                  <th key={c} className="py-2 pr-3">{c}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {(report?.linhas ?? []).map((row, idx) => (
-                <tr key={idx}>
+        {query.isLoading ? (
+          <LoadingState label="Carregando relatório..." />
+        ) : query.isError ? (
+          <ErrorState
+            title="Não foi possível carregar o relatório financeiro."
+            error={query.error}
+            onRetry={() => void query.refetch()}
+          />
+        ) : (report?.linhas ?? []).length === 0 ? (
+          <EmptyState
+            compact
+            title="Nenhum registro encontrado para o período selecionado."
+            description="Ajuste as datas ou escolha outro relatório no menu ao lado."
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-left text-xs uppercase text-slate-500">
                   {(report?.colunas ?? []).map((c) => (
-                    <td key={c} className="py-2 pr-3 text-slate-700">{String(row[c] ?? '')}</td>
+                    <th key={c} className="py-2 pr-3">{c}</th>
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {(report?.linhas ?? []).map((row, idx) => (
+                  <tr key={idx}>
+                    {(report?.colunas ?? []).map((c) => (
+                      <td key={c} className="py-2 pr-3 text-slate-700">{String(row[c] ?? '')}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );

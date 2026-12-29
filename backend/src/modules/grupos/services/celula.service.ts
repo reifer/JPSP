@@ -244,7 +244,8 @@ export async function createCelula(req: Request, input: CreateCelulaInput) {
            AND NOT EXISTS (
              SELECT 1 FROM usuario_papeis up
              WHERE up.usuario_id = u.id AND up.papel_id = p.id AND up.igreja_id = $2 AND up.celula_id = $3 AND up.ativo = TRUE
-           )`,
+           )
+         ON CONFLICT DO NOTHING`,
         [liderPessoaId, igrejaId, celula.id]
       );
     }
@@ -270,7 +271,8 @@ export async function createCelula(req: Request, input: CreateCelulaInput) {
         `INSERT INTO usuario_papeis (usuario_id, papel_id, igreja_id, celula_id, ativo)
          SELECT $1, id, $2, $3, TRUE
          FROM papeis
-         WHERE codigo = 'LIDER_CELULA'`,
+         WHERE codigo = 'LIDER_CELULA'
+         ON CONFLICT DO NOTHING`,
         [req.user!.id, igrejaId, celula.id]
       );
     }
@@ -405,7 +407,8 @@ async function syncCelulaMembroLeadershipRole(
              AND up.igreja_id = $2
              AND up.celula_id = $3
              AND up.ativo = TRUE
-         )`,
+         )
+       ON CONFLICT DO NOTHING`,
       [usuarioId, params.igrejaId, params.celulaId, params.actorUsuarioId]
     );
     return;
@@ -445,7 +448,8 @@ async function syncCelulaMembroLeadershipRole(
        )
        SELECT $1, p.id, NULL, $2, NULL, TRUE, $3
        FROM papeis p
-       WHERE p.codigo = 'MEMBRO'`,
+       WHERE p.codigo = 'MEMBRO'
+       ON CONFLICT DO NOTHING`,
       [usuarioId, params.igrejaId, params.actorUsuarioId]
     );
   }

@@ -5,6 +5,9 @@ import { recordAuditLog } from '../../../shared/middlewares/audit-log.intercepto
 import * as pessoaRepo from '../repositories/pessoa.repository';
 import { AprovarPendenteInput, AutocadastroPublicoInput } from '../schemas/pessoa.schemas';
 
+const DUPLICATE_IDENTITY_PUBLIC_MESSAGE =
+  'Não foi possível concluir o autocadastro com os dados informados. Procure a liderança da igreja.';
+
 export async function autocadastroPublico(
   slug: string,
   input: AutocadastroPublicoInput,
@@ -23,50 +26,60 @@ export async function autocadastroPublico(
   if (input.cpf) {
     const existingCpf = await pessoaRepo.findPessoaByCpfGlobal(input.cpf);
     if (existingCpf) {
-      throw new AppError(
-        409,
-        `CPF já cadastrado no presbitério (${existingCpf.igreja_nome}).`,
-        'DUPLICATE_IDENTITY',
-        { existingIgrejaNome: existingCpf.igreja_nome }
-      );
+      throw new AppError(409, DUPLICATE_IDENTITY_PUBLIC_MESSAGE, 'DUPLICATE_IDENTITY');
     }
   }
+
+  const normalizedEmail = input.email ? input.email.trim().toLowerCase() : null;
 
   const possiveisDuplicatas = await pessoaRepo.findPossiveisDuplicatas({
     igrejaId: igreja.id,
     nomeCompleto: input.nome_completo,
-    email: input.email ?? null,
+    email: normalizedEmail,
     telefone: input.telefone ?? null,
   });
 
-  const created = await withTransaction(async (client) => {
-    const pessoa = await pessoaRepo.createPessoaRecord(client, {
-      ...input,
-      igreja_id: igreja.id,
-      status: 'PENDENTE_REVISAO',
-      lgpd_consent: true,
-    });
-
-    await recordAuditLog(
-      {
-        usuario_id: null,
-        presbiterio_id: igreja.presbiterio_id,
+  let created: pessoaRepo.PessoaRow;
+  try {
+    created = await withTransaction(async (client) => {
+      const pessoa = await pessoaRepo.createPessoaRecord(client, {
+        ...input,
+        email: normalizedEmail,
         igreja_id: igreja.id,
-        entidade: 'pessoas',
-        entidade_id: pessoa.id,
-        acao: 'CREATE',
-        dados_novos: { origem: 'AUTOCADASTRO_PUBLICO', possiveis_duplicatas: possiveisDuplicatas.length },
-        ip_address: ipAddress,
-      },
-      client
-    );
+        status: 'PENDENTE_REVISAO',
+        lgpd_consent: true,
+      });
 
-    return pessoa;
-  });
+      await recordAuditLog(
+        {
+          usuario_id: null,
+          presbiterio_id: igreja.presbiterio_id,
+          igreja_id: igreja.id,
+          entidade: 'pessoas',
+          entidade_id: pessoa.id,
+          acao: 'CREATE',
+          dados_novos: {
+            origem: 'AUTOCADASTRO_PUBLICO',
+            possiveis_duplicatas: possiveisDuplicatas.length,
+          },
+          ip_address: ipAddress,
+        },
+        client
+      );
+
+      return pessoa;
+    });
+  } catch (err) {
+    if (err && typeof err === 'object' && 'code' in err && (err as { code?: string }).code === '23505') {
+      throw new AppError(409, DUPLICATE_IDENTITY_PUBLIC_MESSAGE, 'DUPLICATE_IDENTITY');
+    }
+    throw err;
+  }
 
   return {
-    pessoa: created,
-    possiveis_duplicatas: possiveisDuplicatas,
+    id: created.id,
+    status: 'PENDENTE_REVISAO' as const,
+    message: 'Cadastro recebido com sucesso e enviado para revisão.',
   };
 }
 
@@ -113,17 +126,17 @@ export async function aprovarPendente(
   pendenteId: string,
   input: AprovarPendenteInput
 ) {
-  const pendente = await pessoaRepo.findPessoaById(pendenteId);
-  if (!pendente || pendente.status !== 'PENDENTE_REVISAO') {
-    throw new AppError(404, 'Cadastro pendente não encontrado.', 'NOT_FOUND');
-  }
-
-  const isGlobal = req.activeRoles?.includes('ADMIN_GLOBAL');
-  if (!isGlobal && pendente.igreja_id !== req.tenantIgrejaId) {
-    throw new AppError(403, 'Acesso negado a cadastro de outra igreja.', 'FORBIDDEN_TENANT');
-  }
-
   return withTransaction(async (client) => {
+    const pendente = await pessoaRepo.findPessoaById(pendenteId, client);
+    if (!pendente || pendente.status !== 'PENDENTE_REVISAO') {
+      throw new AppError(404, 'Cadastro pendente não encontrado.', 'NOT_FOUND');
+    }
+
+    const isGlobal = req.activeRoles?.includes('ADMIN_GLOBAL');
+    if (!isGlobal && pendente.igreja_id !== req.tenantIgrejaId) {
+      throw new AppError(403, 'Acesso negado a cadastro de outra igreja.', 'FORBIDDEN_TENANT');
+    }
+
     if (input.acao === 'APROVAR_NOVO') {
       const updated = await pessoaRepo.updatePessoaRecord(client, pendenteId, {
         status: input.status_final,
@@ -146,16 +159,27 @@ export async function aprovarPendente(
     }
 
     // MESCLAR com targetPessoaId
-    const target = await pessoaRepo.findPessoaById(input.targetPessoaId!);
-    if (!target || target.igreja_id !== pendente.igreja_id) {
+    if (input.targetPessoaId === pendenteId) {
+      throw new AppError(
+        400,
+        'Não é permitido mesclar o cadastro pendente consigo mesmo.',
+        'VALIDATION_ERROR'
+      );
+    }
+
+    const target = await pessoaRepo.findPessoaById(input.targetPessoaId!, client);
+    if (!target || target.deleted_at !== null || target.igreja_id !== pendente.igreja_id) {
       throw new AppError(404, 'Pessoa destino para mesclagem não encontrada na igreja.', 'NOT_FOUND');
     }
 
     await pessoaRepo.updatePessoaRecord(client, target.id, {
-      email: target.email ?? pendente.email,
+      email: target.email ?? (pendente.email ? pendente.email.trim().toLowerCase() : null),
       telefone: target.telefone ?? pendente.telefone,
+      data_nascimento: target.data_nascimento ?? pendente.data_nascimento,
       endereco_cep: target.endereco_cep ?? pendente.endereco_cep,
       endereco_logradouro: target.endereco_logradouro ?? pendente.endereco_logradouro,
+      endereco_numero: target.endereco_numero ?? pendente.endereco_numero,
+      endereco_bairro: target.endereco_bairro ?? pendente.endereco_bairro,
     });
     await pessoaRepo.archiveOrRestorePessoa(client, pendenteId, true);
 
@@ -173,6 +197,6 @@ export async function aprovarPendente(
       client
     );
 
-    return pessoaRepo.findPessoaById(target.id);
+    return pessoaRepo.findPessoaById(target.id, client);
   });
 }

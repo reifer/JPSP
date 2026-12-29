@@ -209,6 +209,53 @@ export const RelatorioQuerySchema = z.object({
   formato: z.enum(['json', 'csv', 'xlsx', 'pdf']).default('json'),
 });
 
+export const RELATORIOS_FINANCEIROS_CATALOGO = [
+  'fluxo-caixa-mensal',
+  'fluxo-caixa-diario',
+  'saldos-por-conta',
+  'transferencias',
+  'inadimplencia-atrasos',
+  'receitas-por-categoria',
+  'receitas-por-centro-custo',
+  'receitas-por-conta',
+  'receitas-por-pessoa',
+  'receitas-pendentes',
+  'despesas-por-categoria',
+  'despesas-por-centro-custo',
+  'despesas-por-conta',
+  'despesas-por-contato',
+  'despesas-pendentes',
+] as const;
+
+export const UuidParamSchema = z.object({
+  id: z.string().uuid(),
+});
+
+export const RelatorioTipoParamSchema = z.object({
+  tipo: z.enum(RELATORIOS_FINANCEIROS_CATALOGO),
+});
+
+export const VisaoGeralQuerySchema = z.object({
+  janela: z.enum(['mes_atual', 'hoje', '7d', '1m', '3m', 'todo']).default('mes_atual'),
+});
+
+export const ConsolidadoQuerySchema = z.object({
+  ano_fiscal: z.coerce.number().int().min(2017).max(2100).optional(),
+});
+
+export const ListCategoriasFinanceirasQuerySchema = z.object({
+  tipo: z.enum(['RECEITA', 'DESPESA']).optional(),
+});
+
+export const ListContatosQuerySchema = z.object({
+  categoria_id: z.string().uuid().optional(),
+});
+
+export const ListOrcamentosQuerySchema = z.object({
+  ano_fiscal: z.coerce.number().int().min(2017).max(2100).optional(),
+  status: z.enum(['RASCUNHO', 'APROVADO', 'ENCERRADO', 'CANCELADO']).optional(),
+});
+
 export const HistoricoQuerySchema = z.object({
   data_inicio: z.string().date().optional(),
   data_fim: z.string().date().optional(),

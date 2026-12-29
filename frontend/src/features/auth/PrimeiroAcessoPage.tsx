@@ -44,7 +44,7 @@ export function PrimeiroAcessoPage() {
           <div>
             <h1 className="text-lg font-semibold text-slate-900">Primeiro Acesso</h1>
             <p className="text-sm text-slate-500">
-              Informe seu e-mail cadastrado para receber sua senha inicial temporária (ex.: Amplie1Light48) e definir sua senha pessoal.
+              Informe seu e-mail cadastrado para receber um link de uso único e definir sua senha pessoal.
             </p>
           </div>
         </div>
@@ -81,7 +81,7 @@ export function PrimeiroAcessoPage() {
           disabled={submitting}
           className="w-full min-h-[44px] rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-white transition hover:opacity-95 disabled:opacity-60"
         >
-          {submitting ? 'Enviando...' : 'Receber senha inicial'}
+          {submitting ? 'Enviando...' : 'Receber link de primeiro acesso'}
         </button>
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">

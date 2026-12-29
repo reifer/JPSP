@@ -5,7 +5,7 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { env } from './config/env';
 import { checkDatabaseConnection } from './config/database';
-import { errorHandler } from './shared/errors/AppError';
+import { AppError, errorHandler } from './shared/errors/AppError';
 import { authRouter } from './modules/auth/auth.routes';
 import {
   auditLogsRouter,
@@ -43,7 +43,7 @@ app.use(
         callback(null, true);
         return;
       }
-      callback(new Error('Origem não permitida pelo CORS'));
+      callback(new AppError(403, 'Origem não permitida pelo CORS.', 'CORS_FORBIDDEN'));
     },
     credentials: true,
   })
@@ -62,11 +62,12 @@ app.get('/api/v1/health', async (_req, res) => {
       timestamp,
     });
   } catch (error) {
+    console.error('[Healthcheck] Database connection failed:', error);
     res.status(503).json({
       status: 'error',
       service: 'lighthouse-sistema-gestao-ministerial-api',
       database: 'disconnected',
-      message: error instanceof Error ? error.message : 'Database unavailable',
+      message: 'Serviço temporariamente indisponível.',
     });
   }
 });
@@ -97,5 +98,12 @@ app.use('/api/v1/agenda', agendaRouter);
 app.use('/api/v1/ensino', ensinoRouter);
 app.use('/api/v1/financeiro', financeiroRouter);
 app.use('/api/v1/dashboard', dashboardRouter);
+
+app.use((_req, res) => {
+  res.status(404).json({
+    error: 'NOT_FOUND',
+    message: 'Rota não encontrada.',
+  });
+});
 
 app.use(errorHandler);

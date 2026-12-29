@@ -19,11 +19,20 @@ export async function listEscolas(req: Request) {
 }
 
 export async function createEscola(req: Request, input: CreateEscolaInput) {
-  assertCanMutateScope(input.escopo, req);
+  const isGlobal = Boolean(req.activeRoles?.includes('ADMIN_GLOBAL'));
+  const escopo: 'PRESBITERIO' | 'LOCAL' =
+    input.escopo ??
+    (isGlobal && req.contextModo === 'PRESBITERIO' && !req.tenantIgrejaId
+      ? 'PRESBITERIO'
+      : 'LOCAL');
+  assertCanMutateScope(escopo, req);
+  if (escopo === 'LOCAL' && !req.tenantIgrejaId) {
+    throw new AppError(400, 'Selecione uma igreja local para criar escola LOCAL.', 'TENANT_REQUIRED');
+  }
   return repo.createEscola({
     presbiterioId: req.presbiterioId ?? null,
     igrejaId: req.tenantIgrejaId ?? null,
-    input,
+    input: { ...input, escopo },
   });
 }
 
@@ -76,16 +85,22 @@ export async function getTurmaById(req: Request, id: string) {
 }
 
 export async function createTurma(req: Request, input: CreateTurmaInput) {
-  assertCanMutateScope(input.escopo, req);
   const escola = await repo.findEscolaById(input.escola_id);
   if (!escola) throw new AppError(404, 'Escola pai não encontrada.', 'NOT_FOUND');
 
   const isGlobal = Boolean(req.activeRoles?.includes('ADMIN_GLOBAL'));
+  const escopo: 'PRESBITERIO' | 'LOCAL' =
+    input.escopo ??
+    (escola.escopo === 'PRESBITERIO' && isGlobal && req.contextModo === 'PRESBITERIO' && !req.tenantIgrejaId
+      ? 'PRESBITERIO'
+      : 'LOCAL');
+  assertCanMutateScope(escopo, req);
+
   if (escola.escopo === 'LOCAL') {
     if (!isGlobal && escola.igreja_id !== req.tenantIgrejaId) {
       throw new AppError(403, 'Acesso negado a escola de outra igreja.', 'FORBIDDEN_TENANT');
     }
-    if (input.escopo === 'PRESBITERIO') {
+    if (escopo === 'PRESBITERIO') {
       throw new AppError(
         400,
         'Não é permitido criar turma de escopo PRESBITERIO vinculada a uma escola LOCAL.',
@@ -98,15 +113,15 @@ export async function createTurma(req: Request, input: CreateTurmaInput) {
   }
 
   const targetIgrejaId =
-    input.escopo === 'LOCAL' ? (req.tenantIgrejaId ?? escola.igreja_id ?? null) : null;
-  if (input.escopo === 'LOCAL' && !targetIgrejaId) {
+    escopo === 'LOCAL' ? (req.tenantIgrejaId ?? escola.igreja_id ?? null) : null;
+  if (escopo === 'LOCAL' && !targetIgrejaId) {
     throw new AppError(400, 'Selecione uma igreja local para criar turma LOCAL.', 'TENANT_REQUIRED');
   }
 
   return repo.createTurma({
     presbiterioId: req.presbiterioId ?? null,
     igrejaId: targetIgrejaId,
-    input,
+    input: { ...input, escopo },
   });
 }
 

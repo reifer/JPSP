@@ -7,6 +7,7 @@ import {
   FirstAccessInput,
   ForgotPasswordInput,
   LoginInput,
+  ResetPasswordInput,
   SwitchContextInput,
 } from './auth.schemas';
 import {
@@ -104,6 +105,12 @@ export async function forgotPasswordController(req: Request, res: Response): Pro
 export async function firstAccessController(req: Request, res: Response): Promise<void> {
   const input = req.body as FirstAccessInput;
   const result = await authService.firstAccess(input, req.ip ?? null);
+  res.status(200).json(result);
+}
+
+export async function resetPasswordController(req: Request, res: Response): Promise<void> {
+  const input = req.body as ResetPasswordInput;
+  const result = await authService.resetPasswordWithToken(input, req.ip ?? null);
   res.status(200).json(result);
 }
 

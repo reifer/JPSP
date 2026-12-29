@@ -162,15 +162,16 @@ export async function createCategoriaController(req: Request, res: Response): Pr
   const input = req.body as CreateCategoriaInput;
   const isGlobal = Boolean(req.activeRoles?.includes('ADMIN_GLOBAL'));
   const escopo: 'PRESBITERIO' | 'LOCAL' =
-    isGlobal && req.contextModo === 'PRESBITERIO' && !req.tenantIgrejaId
+    input.escopo ??
+    (isGlobal && req.contextModo === 'PRESBITERIO' && !req.tenantIgrejaId
       ? 'PRESBITERIO'
-      : input.escopo;
+      : 'LOCAL');
 
   if (escopo === 'PRESBITERIO' && !isGlobal) {
     throw new AppError(403, 'Apenas ADMIN_GLOBAL pode criar categoria global.', 'FORBIDDEN_SCOPE');
   }
   if (escopo === 'LOCAL' && !req.tenantIgrejaId) {
-    throw new AppError(400, 'Igreja é obrigatória para categoria local.', 'VALIDATION_ERROR');
+    throw new AppError(400, 'Selecione uma igreja local para criar este registro.', 'VALIDATION_ERROR');
   }
 
   const existing = await auxRepo.findCategoriaByNomeEscopo({
@@ -314,11 +315,20 @@ export async function listCargosController(req: Request, res: Response): Promise
 
 export async function createCargoController(req: Request, res: Response): Promise<void> {
   const input = req.body as CreateCargoInput;
-  if (input.escopo === 'PRESBITERIO' && !req.activeRoles?.includes('ADMIN_GLOBAL')) {
+  const isGlobal = Boolean(req.activeRoles?.includes('ADMIN_GLOBAL'));
+  const escopo: 'PRESBITERIO' | 'LOCAL' =
+    input.escopo ??
+    (isGlobal && req.contextModo === 'PRESBITERIO' && !req.tenantIgrejaId
+      ? 'PRESBITERIO'
+      : 'LOCAL');
+  if (escopo === 'PRESBITERIO' && !isGlobal) {
     throw new AppError(403, 'Apenas ADMIN_GLOBAL pode criar cargo global.', 'FORBIDDEN_SCOPE');
   }
+  if (escopo === 'LOCAL' && !req.tenantIgrejaId) {
+    throw new AppError(400, 'Selecione uma igreja local para criar este registro.', 'VALIDATION_ERROR');
+  }
   const created = await auxRepo.createCargo({
-    escopo: input.escopo,
+    escopo,
     presbiterioId: req.presbiterioId ?? null,
     igrejaId: req.tenantIgrejaId ?? null,
     nome: input.nome,
@@ -375,11 +385,20 @@ export async function listCamposAdicionaisController(req: Request, res: Response
 
 export async function createCampoAdicionalController(req: Request, res: Response): Promise<void> {
   const input = req.body as CreateCampoAdicionalInput;
-  if (input.escopo === 'PRESBITERIO' && !req.activeRoles?.includes('ADMIN_GLOBAL')) {
+  const isGlobal = Boolean(req.activeRoles?.includes('ADMIN_GLOBAL'));
+  const escopo: 'PRESBITERIO' | 'LOCAL' =
+    input.escopo ??
+    (isGlobal && req.contextModo === 'PRESBITERIO' && !req.tenantIgrejaId
+      ? 'PRESBITERIO'
+      : 'LOCAL');
+  if (escopo === 'PRESBITERIO' && !isGlobal) {
     throw new AppError(403, 'Apenas ADMIN_GLOBAL pode criar campo global.', 'FORBIDDEN_SCOPE');
   }
+  if (escopo === 'LOCAL' && !req.tenantIgrejaId) {
+    throw new AppError(400, 'Selecione uma igreja local para criar este registro.', 'VALIDATION_ERROR');
+  }
   const created = await auxRepo.createCampoAdicional({
-    escopo: input.escopo,
+    escopo,
     presbiterioId: req.presbiterioId ?? null,
     igrejaId: req.tenantIgrejaId ?? null,
     rotulo: input.rotulo,

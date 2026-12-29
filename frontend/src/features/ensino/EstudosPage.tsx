@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { useAuth } from '../../contexts/AuthContext';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
 import { formatDateOnlyPtBr } from '../../lib/formatDate';
 import { listCelulas } from '../grupos/celulasApi';
 import {
@@ -74,6 +75,7 @@ export function EstudosPage() {
   const [selected, setSelected] = useState<EstudoItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<EstudoItem | null>(null);
   const [deleteCatTarget, setDeleteCatTarget] = useState<EstudoCategoriaItem | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const { data: categoriasData } = useQuery({
     queryKey: ['ensino', 'estudos', 'categorias'],
@@ -89,7 +91,7 @@ export function EstudosPage() {
   const categorias = categoriasData?.data ?? [];
   const gruposDisponiveis = celulasData?.data ?? [];
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['ensino', 'estudos', q, categoriaFiltro, page, perPage, sortBy, sortDir],
     queryFn: () =>
       listEstudos({
@@ -127,6 +129,7 @@ export function EstudosPage() {
       return editingEstudo ? updateEstudo(editingEstudo.id, payload) : createEstudo(payload);
     },
     onSuccess: () => {
+      setActionError(null);
       setModalOpen(false);
       setEditingEstudo(null);
       setNovaDataPlanejada('');
@@ -134,34 +137,47 @@ export function EstudosPage() {
       void qc.invalidateQueries({ queryKey: ['celulas'] });
       void qc.invalidateQueries({ queryKey: ['celula'] });
     },
+    onError: (err: Error) => setActionError(err.message || 'Erro ao salvar estudo.'),
   });
 
   const createCatMut = useMutation({
     mutationFn: () => createEstudoCategoria({ nome: novaCatNome.trim() }),
     onSuccess: (res) => {
+      setActionError(null);
       setNovaCatNome('');
       setNovaCatOpen(false);
       setFormCategoriaId(res.data.id);
       void qc.invalidateQueries({ queryKey: ['ensino', 'estudos', 'categorias'] });
     },
+    onError: (err: Error) => setActionError(err.message || 'Erro ao criar categoria.'),
   });
 
   const deleteMut = useMutation({
     mutationFn: (id: string) => deleteEstudo(id),
     onSuccess: () => {
+      setActionError(null);
       setDeleteTarget(null);
       void qc.invalidateQueries({ queryKey: ['ensino', 'estudos'] });
+    },
+    onError: (err: Error) => {
+      setDeleteTarget(null);
+      setActionError(err.message || 'Erro ao excluir estudo.');
     },
   });
 
   const deleteCatMut = useMutation({
     mutationFn: (id: string) => deleteEstudoCategoria(id),
     onSuccess: (_res, deletedId) => {
+      setActionError(null);
       setDeleteCatTarget(null);
       if (categoriaFiltro === deletedId) setCategoriaFiltro('');
       if (formCategoriaId === deletedId) setFormCategoriaId('');
       void qc.invalidateQueries({ queryKey: ['ensino', 'estudos', 'categorias'] });
       void qc.invalidateQueries({ queryKey: ['ensino', 'estudos'] });
+    },
+    onError: (err: Error) => {
+      setDeleteCatTarget(null);
+      setActionError(err.message || 'Erro ao excluir categoria.');
     },
   });
 
@@ -373,11 +389,30 @@ export function EstudosPage() {
       </div>
 
       {/* Tabela de Estudos */}
+      {actionError && (
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
+          {actionError}
+        </div>
+      )}
       <div className="rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden">
         {isLoading ? (
-          <p className="p-8 text-center text-sm text-slate-500">Carregando estudos...</p>
+          <LoadingState label="Carregando estudos..." />
+        ) : isError ? (
+          <div className="p-4">
+            <ErrorState
+              title="Não foi possível carregar os estudos."
+              error={error}
+              onRetry={() => void refetch()}
+            />
+          </div>
         ) : estudos.length === 0 ? (
-          <p className="p-8 text-center text-sm text-slate-500">Nenhum estudo encontrado.</p>
+          <div className="p-4">
+            <EmptyState
+              compact
+              title="Nenhum estudo encontrado."
+              description="Ajuste os filtros ou cadastre um novo estudo bíblico."
+            />
+          </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">

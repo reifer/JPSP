@@ -49,7 +49,7 @@ export const createEstudoSchema = z.object({
 export const updateEstudoSchema = createEstudoSchema.omit({ escopo: true }).partial();
 
 export const createEscolaSchema = z.object({
-  escopo: escopoRecursoSchema.default('LOCAL'),
+  escopo: escopoRecursoSchema.optional(),
   nome: z.string().trim().min(2).max(150),
   descricao: z.string().trim().max(2000).nullable().optional(),
 });
@@ -57,7 +57,7 @@ export const createEscolaSchema = z.object({
 export const updateEscolaSchema = createEscolaSchema.omit({ escopo: true }).partial();
 
 export const createTurmaSchema = z.object({
-  escopo: escopoRecursoSchema.default('LOCAL'),
+  escopo: escopoRecursoSchema.optional(),
   escola_id: z.string().uuid(),
   nome: z.string().trim().min(2).max(150),
   turno: turnoSchema.default('NAO_DEFINIDO'),
@@ -102,18 +102,25 @@ export const createAcompanhamentoSchema = z
     message: 'O acompanhamento deve possuir ao menos um participante com papel MEMBRO',
   });
 
-export const updateAcompanhamentoSchema = z.object({
-  celula_id: z.string().uuid().nullable().optional(),
-  titulo: z.string().trim().min(3).max(200).optional(),
-  progresso_percentual: z.number().min(0).max(100).optional(),
-  data_limite: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .nullable()
-    .optional(),
-  status: statusAcompanhamentoSchema.optional(),
-  participantes: z.array(participanteAcompanhamentoSchema).min(1).optional(),
-});
+export const updateAcompanhamentoSchema = z
+  .object({
+    celula_id: z.string().uuid().nullable().optional(),
+    titulo: z.string().trim().min(3).max(200).optional(),
+    progresso_percentual: z.number().min(0).max(100).optional(),
+    data_limite: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .nullable()
+      .optional(),
+    status: statusAcompanhamentoSchema.optional(),
+    participantes: z.array(participanteAcompanhamentoSchema).min(1).optional(),
+  })
+  .refine(
+    (data) => !data.participantes || data.participantes.some((p) => p.papel === 'MEMBRO'),
+    {
+      message: 'O acompanhamento deve possuir ao menos um participante com papel MEMBRO',
+    }
+  );
 
 export const uuidParamSchema = z.object({ id: z.string().uuid() });
 export const matriculaParamSchema = z.object({

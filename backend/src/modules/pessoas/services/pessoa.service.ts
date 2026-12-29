@@ -494,6 +494,33 @@ export async function createPessoa(req: Request, input: CreatePessoaInput) {
     );
   }
 
+  const canManageLeadership = isGlobal || roles.includes('ADMIN_LOCAL');
+  const requestedCelulasLideradasIds =
+    canManageLeadership && input.celulas_lideradas_ids && input.celulas_lideradas_ids.length > 0
+      ? Array.from(new Set(input.celulas_lideradas_ids))
+      : [];
+
+  if (requestedCelulasLideradasIds.length > 0) {
+    const celLiderRes = await pool.query<{ id: string; igreja_id: string }>(
+      `SELECT id, igreja_id FROM celulas WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL`,
+      [requestedCelulasLideradasIds]
+    );
+    if (celLiderRes.rows.length !== requestedCelulasLideradasIds.length) {
+      throw new AppError(
+        400,
+        'Um ou mais grupos de liderança informados não foram encontrados.',
+        'VALIDATION_ERROR'
+      );
+    }
+    if (celLiderRes.rows.some((c) => c.igreja_id !== targetIgrejaId)) {
+      throw new AppError(
+        403,
+        'Não é permitido vincular liderança a grupo de outra igreja.',
+        'CROSS_TENANT_FORBIDDEN'
+      );
+    }
+  }
+
   if (input.celula_id) {
     const celRes = await pool.query<{ id: string; igreja_id: string }>(
       `SELECT id, igreja_id FROM celulas WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
@@ -582,6 +609,28 @@ export async function createPessoa(req: Request, input: CreatePessoaInput) {
       );
     }
 
+    if (requestedCelulasLideradasIds.length > 0) {
+      for (const cid of requestedCelulasLideradasIds) {
+        const existingMember = await client.query<{ id: string }>(
+          `SELECT id FROM celula_membros WHERE celula_id = $1 AND pessoa_id = $2 AND ativo = TRUE LIMIT 1`,
+          [cid, pessoa.id]
+        );
+        if (existingMember.rows[0]) {
+          await client.query(
+            `UPDATE celula_membros SET funcao = 'LIDER' WHERE id = $1`,
+            [existingMember.rows[0].id]
+          );
+        } else {
+          await client.query(
+            `INSERT INTO celula_membros (igreja_id, celula_id, pessoa_id, funcao, ativo)
+             VALUES ($1, $2, $3, 'LIDER', TRUE)
+             ON CONFLICT DO NOTHING`,
+            [targetIgrejaId, cid, pessoa.id]
+          );
+        }
+      }
+    }
+
     if (input.criar_usuario && normalizedEmail) {
       await provisionUserAccessForPessoa(client, {
         pessoaId: pessoa.id,
@@ -590,9 +639,27 @@ export async function createPessoa(req: Request, input: CreatePessoaInput) {
         targetIgrejaId,
         presbiterioId: req.presbiterioId ?? null,
         perfilAcesso: perfilAcessoEfetivo ?? 'MEMBRO',
-        celulaId: input.celula_id ?? null,
+        celulaId: input.celula_id ?? requestedCelulasLideradasIds[0] ?? null,
         senhaInicial: input.senha_inicial,
       });
+
+      if (requestedCelulasLideradasIds.length > 0) {
+        const createdUserRes = await client.query<{ id: string }>(
+          `SELECT id FROM usuarios WHERE pessoa_id = $1 LIMIT 1`,
+          [pessoa.id]
+        );
+        const createdUserId = createdUserRes.rows[0]?.id;
+        if (createdUserId) {
+          for (const cid of requestedCelulasLideradasIds) {
+            await client.query(
+              `INSERT INTO usuario_papeis (usuario_id, papel_id, igreja_id, celula_id, ativo, atribuido_por_usuario_id)
+               SELECT $1, id, $2, $3, TRUE, $4 FROM papeis WHERE codigo = 'LIDER_CELULA'
+               ON CONFLICT DO NOTHING`,
+              [createdUserId, targetIgrejaId, cid, req.user!.id]
+            );
+          }
+        }
+      }
     }
 
     if (input.categoriaPessoa === 'TESOUREIRO' && targetIgrejaId) {

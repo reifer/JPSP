@@ -18,7 +18,7 @@ export function BiometriaButton() {
   const [open, setOpen] = useState(false);
   const [promptPosLogin, setPromptPosLogin] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const habilitada = Boolean(usuario?.biometria_habilitada);
   const suportado = isWebAuthnSuportado() || isModoBiometriaDevFrontend();
@@ -67,9 +67,9 @@ export function BiometriaButton() {
         modo_dev: modoDev || undefined,
       });
       setBiometriaHabilitadaState(true);
-      setMsg('Biometria ativada neste dispositivo com sucesso.');
+      setMsg({ type: 'success', text: 'Biometria ativada neste dispositivo com sucesso.' });
     } catch (err) {
-      setMsg(formatWebAuthnError(err));
+      setMsg({ type: 'error', text: formatWebAuthnError(err) });
     } finally {
       setLoading(false);
     }
@@ -82,9 +82,12 @@ export function BiometriaButton() {
       await apiFetch('/auth/biometria', { method: 'DELETE' });
       clearBiometriaLocal();
       setBiometriaHabilitadaState(false);
-      setMsg('Biometria desativada para sua conta.');
+      setMsg({ type: 'success', text: 'Biometria desativada para sua conta.' });
     } catch (err) {
-      setMsg(err instanceof Error ? err.message : 'Erro ao desativar biometria.');
+      setMsg({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Erro ao desativar biometria.',
+      });
     } finally {
       setLoading(false);
     }
@@ -144,8 +147,15 @@ export function BiometriaButton() {
             </p>
 
             {msg && (
-              <div className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-700">
-                {msg}
+              <div
+                role={msg.type === 'error' ? 'alert' : 'status'}
+                className={`rounded-xl border px-3 py-2 text-xs ${
+                  msg.type === 'error'
+                    ? 'bg-red-50 border-red-200 text-red-700'
+                    : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                }`}
+              >
+                {msg.text}
               </div>
             )}
 

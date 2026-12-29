@@ -258,9 +258,10 @@ export async function updateReuniaoWithPresencas(
       : (input.qtd_visitantes ?? 0)
     : (input.qtd_visitantes ?? null);
 
+  const hasTema = input.tema !== undefined;
   const res = await client.query(
     `UPDATE celula_reunioes
-     SET tema = COALESCE($3, tema),
+     SET tema = CASE WHEN $23::boolean THEN $3 ELSE tema END,
          valor_total = COALESCE($4, valor_total),
          qtd_visitantes = COALESCE($5, qtd_visitantes),
          data_reuniao = COALESCE($6::date, data_reuniao),
@@ -309,6 +310,7 @@ export async function updateReuniaoWithPresencas(
       input.avaliacao_lider_nota ?? null,
       input.nota_geral ?? null,
       input.observacoes ?? null,
+      hasTema,
     ]
   );
 

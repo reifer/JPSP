@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Building2, Camera, Edit2, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { ChangeEvent, FormEvent, useEffect, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
+import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
 import { ImageCropModal } from '../../components/ui/ImageCropModal';
 import { apiFetch, resolveAssetUrl, uploadImagem } from '../../lib/api-client';
 import { DEFAULT_PRIMARY_HEX, evaluatePrimaryColorContrast } from '../../lib/theme-colors';
@@ -31,8 +33,10 @@ export function IgrejasAdminPage() {
   const [presbLogoUrl, setPresbLogoUrl] = useState('');
   const [presbImgError, setPresbImgError] = useState(false);
   const [uploadingPresbLogo, setUploadingPresbLogo] = useState(false);
-  const [presbMsg, setPresbMsg] = useState<string | null>(null);
+  const [presbMsg, setPresbMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [expandedDesignacoesId, setExpandedDesignacoesId] = useState<string | null>(null);
+  const [inativarTarget, setInativarTarget] = useState<IgrejaResumo | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
 
   const isGlobalAdmin = contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL';
 
@@ -68,9 +72,10 @@ export function IgrejasAdminPage() {
       updatePresbiterioBrandingState(res.data);
       void qc.invalidateQueries({ queryKey: ['core', 'presbiterio', 'branding'] });
       void qc.invalidateQueries({ queryKey: ['public', 'manifest'] });
-      setPresbMsg('Identidade do Presbitério atualizada com sucesso.');
+      setPresbMsg({ type: 'success', text: 'Identidade do Presbitério atualizada com sucesso.' });
     },
-    onError: (err: Error) => setPresbMsg(err.message),
+    onError: (err: Error) =>
+      setPresbMsg({ type: 'error', text: err.message || 'Erro ao atualizar identidade do Presbitério.' }),
   });
 
   const saveMut = useMutation({
@@ -112,7 +117,30 @@ export function IgrejasAdminPage() {
 
   const deleteMut = useMutation({
     mutationFn: (id: string) => apiFetch(`/igrejas/${id}`, { method: 'DELETE' }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['core', 'igrejas'] }),
+    onSuccess: () => {
+      setListError(null);
+      setInativarTarget(null);
+      void qc.invalidateQueries({ queryKey: ['core', 'igrejas'] });
+    },
+    onError: (err: Error) => {
+      setInativarTarget(null);
+      setListError(err.message || 'Erro ao inativar igreja.');
+    },
+  });
+
+  const reactivateMut = useMutation({
+    mutationFn: (id: string) =>
+      apiFetch(`/igrejas/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ ativo: true }),
+      }),
+    onSuccess: () => {
+      setListError(null);
+      void qc.invalidateQueries({ queryKey: ['core', 'igrejas'] });
+    },
+    onError: (err: Error) => {
+      setListError(err.message || 'Erro ao reativar igreja.');
+    },
   });
 
   if (!isGlobalAdmin) {
@@ -135,7 +163,10 @@ export function IgrejasAdminPage() {
         setPresbLogoUrl(res.data.url);
         setPresbImgError(false);
       } catch (err) {
-        setPresbMsg(err instanceof Error ? err.message : 'Erro ao enviar logo.');
+        setPresbMsg({
+          type: 'error',
+          text: err instanceof Error ? err.message : 'Erro ao enviar logo.',
+        });
       } finally {
         setUploadingPresbLogo(false);
       }
@@ -210,8 +241,15 @@ export function IgrejasAdminPage() {
         </div>
 
         {presbMsg && (
-          <div className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-700">
-            {presbMsg}
+          <div
+            role={presbMsg.type === 'error' ? 'alert' : 'status'}
+            className={`rounded-xl border px-3 py-2 text-xs ${
+              presbMsg.type === 'error'
+                ? 'bg-red-50 border-red-200 text-red-700'
+                : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+            }`}
+          >
+            {presbMsg.text}
           </div>
         )}
 
@@ -306,6 +344,28 @@ export function IgrejasAdminPage() {
           </div>
         </div>
 
+        {listError && (
+          <div role="alert" className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
+            {listError}
+          </div>
+        )}
+
+        {igrejasQuery.isLoading ? (
+          <LoadingState label="Carregando igrejas..." compact />
+        ) : igrejasQuery.isError ? (
+          <ErrorState
+            compact
+            title="Não foi possível carregar as igrejas."
+            error={igrejasQuery.error}
+            onRetry={() => void igrejasQuery.refetch()}
+          />
+        ) : (igrejasQuery.data?.data ?? []).length === 0 ? (
+          <EmptyState
+            compact
+            title="Nenhuma igreja cadastrada."
+            description="Use o formulário ao lado para cadastrar a primeira igreja local."
+          />
+        ) : (
         <div className="divide-y divide-slate-100">
           {(igrejasQuery.data?.data ?? []).map((ig) => {
             const igLogo = resolveAssetUrl(ig.logo_url);
@@ -364,14 +424,25 @@ export function IgrejasAdminPage() {
                 >
                   Designações
                 </button>
-                <button
-                  type="button"
-                  onClick={() => deleteMut.mutate(ig.id)}
-                  className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-rose-600 hover:bg-rose-50"
-                  aria-label="Inativar igreja"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
+                {!ig.ativo ? (
+                  <button
+                    type="button"
+                    disabled={reactivateMut.isPending}
+                    onClick={() => reactivateMut.mutate(ig.id)}
+                    className="min-h-[44px] inline-flex items-center justify-center rounded-xl border border-emerald-200 px-2.5 text-xs font-medium text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
+                  >
+                    Reativar
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setInativarTarget(ig)}
+                    className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-rose-600 hover:bg-rose-50"
+                    aria-label="Inativar igreja"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )}
               </div>
               {expandedDesignacoesId === ig.id && (
                 <div className="w-full pt-3 mt-2 border-t border-slate-100">
@@ -382,6 +453,7 @@ export function IgrejasAdminPage() {
             );
           })}
         </div>
+        )}
       </div>
 
       <form
@@ -393,7 +465,7 @@ export function IgrejasAdminPage() {
         </h3>
 
         {error && (
-          <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
+          <div role="alert" className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
             {error}
           </div>
         )}
@@ -576,6 +648,17 @@ export function IgrejasAdminPage() {
             void uploadLogoDirect(croppedFile, target);
           }
         }}
+      />
+
+      <ConfirmDeleteModal
+        open={Boolean(inativarTarget)}
+        title="Inativar igreja"
+        description={`Tem certeza que deseja inativar a igreja "${inativarTarget?.nome_igreja ?? ''}"? Os usuários vinculados perderão acesso até que ela seja reativada.`}
+        confirmLabel="Inativar Igreja"
+        requireConfirmationText={inativarTarget?.slug}
+        isLoading={deleteMut.isPending}
+        onCancel={() => setInativarTarget(null)}
+        onConfirm={() => inativarTarget && deleteMut.mutate(inativarTarget.id)}
       />
     </div>
   );

@@ -234,6 +234,6 @@ describe('Auth — Recuperação via Resend, Rate Limit e Troca Obrigatória (Fa
       .post('/api/v1/auth/forgot-password')
       .send({ email: 'rate@teste.org' });
     expect(rateRes.status).toBe(429);
-    expect(rateRes.body.error.code).toBe('RATE_LIMIT_EXCEEDED');
+    expect(rateRes.body.error).toBe('RATE_LIMIT_EXCEEDED');
   });
 });

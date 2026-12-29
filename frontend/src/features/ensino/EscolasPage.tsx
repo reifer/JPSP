@@ -2,6 +2,7 @@ import { FormEvent, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, Globe, Pencil, Plus, Trash2 } from 'lucide-react';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
 import { useAuth } from '../../contexts/AuthContext';
 import { createEscola, deleteEscola, EscolaItem, listEscolas, updateEscola } from './ensinoApi';
 
@@ -15,31 +16,41 @@ export function EscolasPage() {
   const [viewItem, setViewItem] = useState<EscolaItem | null>(null);
   const [editing, setEditing] = useState<{ id: string; nome: string; descricao: string } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<EscolaItem | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  const { data } = useQuery({ queryKey: ['ensino', 'escolas'], queryFn: listEscolas });
+  const { data, isLoading, isError, error, refetch } = useQuery({ queryKey: ['ensino', 'escolas'], queryFn: listEscolas });
 
   const createMut = useMutation({
     mutationFn: () => createEscola({ nome }),
     onSuccess: () => {
+      setActionError(null);
       setNome('');
       void qc.invalidateQueries({ queryKey: ['ensino', 'escolas'] });
     },
+    onError: (err: Error) => setActionError(err.message || 'Erro ao criar escola.'),
   });
 
   const updateMut = useMutation({
     mutationFn: () =>
       updateEscola(editing!.id, { nome: editing!.nome, descricao: editing!.descricao || null }),
     onSuccess: () => {
+      setActionError(null);
       setEditing(null);
       void qc.invalidateQueries({ queryKey: ['ensino', 'escolas'] });
     },
+    onError: (err: Error) => setActionError(err.message || 'Erro ao atualizar escola.'),
   });
 
   const deleteMut = useMutation({
     mutationFn: (id: string) => deleteEscola(id),
     onSuccess: () => {
+      setActionError(null);
       setDeleteTarget(null);
       void qc.invalidateQueries({ queryKey: ['ensino', 'escolas'] });
+    },
+    onError: (err: Error) => {
+      setDeleteTarget(null);
+      setActionError(err.message || 'Erro ao excluir escola.');
     },
   });
 
@@ -69,6 +80,26 @@ export function EscolasPage() {
         </div>
       )}
 
+      {actionError && (
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
+          {actionError}
+        </div>
+      )}
+
+      {isLoading ? (
+        <LoadingState label="Carregando escolas..." />
+      ) : isError ? (
+        <ErrorState
+          title="Não foi possível carregar as escolas."
+          error={error}
+          onRetry={() => void refetch()}
+        />
+      ) : (data?.data ?? []).length === 0 ? (
+        <EmptyState
+          title="Nenhuma escola cadastrada."
+          description="Crie uma escola ou trilha de ensino para organizar suas turmas."
+        />
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {(data?.data ?? []).map((esc) => {
           const canMutate = canManage && (isGlobal || esc.escopo === 'LOCAL');
@@ -119,6 +150,7 @@ export function EscolasPage() {
           );
         })}
       </div>
+      )}
 
       {viewItem && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4" onClick={() => setViewItem(null)}>

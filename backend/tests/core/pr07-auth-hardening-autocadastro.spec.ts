@@ -183,7 +183,7 @@ describe('PR-07 (P1) — Hardening Auth, Rate-Limit, Autocadastro sem PII, Reset
       .send({ nome_completo: 'Spam Bloqueado', lgpd_consent: true });
     expect(blockedRes.status).toBe(429);
     expect(blockedRes.headers['retry-after']).toBeTruthy();
-    expect(blockedRes.body.error?.code).toBe('RATE_LIMIT_EXCEEDED');
+    expect(blockedRes.body.error).toBe('RATE_LIMIT_EXCEEDED');
   });
 
   it('SEC-03 / SEC-18: rate-limit compartilhado em PostgreSQL retorna 429 em /login e /refresh e expira corretamente', async () => {

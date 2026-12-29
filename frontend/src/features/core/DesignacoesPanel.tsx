@@ -1,6 +1,8 @@
 import { FormEvent, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ShieldCheck, Trash2 } from 'lucide-react';
+import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiFetch } from '../../lib/api-client';
 import { DesignacaoTipo } from '../../types/auth';
@@ -29,6 +31,7 @@ export function DesignacoesPanel({
   const [pessoaId, setPessoaId] = useState('');
   const [tipo, setTipo] = useState<DesignacaoTipo>('FINANCEIRO');
   const [error, setError] = useState<string | null>(null);
+  const [revokeTarget, setRevokeTarget] = useState<DesignacaoRow | null>(null);
 
   const designacoesQuery = useQuery({
     queryKey: ['core', 'designacoes', igrejaId],
@@ -63,8 +66,14 @@ export function DesignacoesPanel({
     mutationFn: (designacaoId: string) =>
       apiFetch(`/igrejas/${igrejaId}/designacoes/${designacaoId}`, { method: 'DELETE' }),
     onSuccess: () => {
+      setError(null);
+      setRevokeTarget(null);
       void qc.invalidateQueries({ queryKey: ['core', 'designacoes', igrejaId] });
       void refreshSession();
+    },
+    onError: (err) => {
+      setRevokeTarget(null);
+      setError(err instanceof Error ? err.message : 'Erro ao revogar designação.');
     },
   });
 
@@ -117,15 +126,22 @@ export function DesignacoesPanel({
       )}
 
       {error && (
-        <div className="rounded-xl bg-red-50 border border-red-200 p-3 text-xs text-red-700">
+        <div role="alert" className="rounded-xl bg-red-50 border border-red-200 p-3 text-xs text-red-700">
           {error}
         </div>
       )}
 
       {designacoesQuery.isLoading ? (
-        <p className="text-xs text-slate-500">Carregando designações...</p>
+        <LoadingState label="Carregando designações..." compact />
+      ) : designacoesQuery.isError ? (
+        <ErrorState
+          compact
+          title="Não foi possível carregar as designações."
+          error={designacoesQuery.error}
+          onRetry={() => void designacoesQuery.refetch()}
+        />
       ) : designacoes.length === 0 ? (
-        <p className="text-xs text-slate-500">Nenhuma designação ativa nesta igreja.</p>
+        <EmptyState compact title="Nenhuma designação ativa nesta igreja." />
       ) : (
         <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
           {designacoes.map((d) => (
@@ -145,7 +161,7 @@ export function DesignacoesPanel({
               {canManage && (
                 <button
                   type="button"
-                  onClick={() => revokeMut.mutate(d.id)}
+                  onClick={() => setRevokeTarget(d)}
                   disabled={revokeMut.isPending}
                   aria-label={`Revogar ${d.tipo_designacao} de ${d.nome_completo}`}
                   className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-red-200 text-red-700"
@@ -157,6 +173,20 @@ export function DesignacoesPanel({
           ))}
         </div>
       )}
+
+      <ConfirmDeleteModal
+        open={Boolean(revokeTarget)}
+        title="Revogar designação"
+        description={`Deseja revogar a designação de ${
+          revokeTarget?.tipo_designacao === 'FINANCEIRO'
+            ? 'Responsável Financeiro'
+            : 'Responsável por Estudos'
+        } de "${revokeTarget?.nome_completo ?? ''}"?`}
+        confirmLabel="Revogar"
+        isLoading={revokeMut.isPending}
+        onCancel={() => setRevokeTarget(null)}
+        onConfirm={() => revokeTarget && revokeMut.mutate(revokeTarget.id)}
+      />
     </div>
   );
 }

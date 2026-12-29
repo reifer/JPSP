@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { QrCode, RefreshCw, Ticket, UserCheck, XCircle } from 'lucide-react';
 import { useParams } from 'react-router-dom';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
 import {
   clearSyncedCheckins,
   enqueueOfflineCheckin,
@@ -25,7 +26,10 @@ export function EventoDetailPage() {
   const auth = useOptionalAuth();
   const [codigoInput, setCodigoInput] = useState('');
   const [pendingCount, setPendingCount] = useState(0);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{
+    type: 'success' | 'error' | 'info';
+    text: string;
+  } | null>(null);
   const [inscricaoFeedback, setInscricaoFeedback] = useState<string | null>(null);
   const [inscricaoError, setInscricaoError] = useState<string | null>(null);
   const [localMinhaInscricao, setLocalMinhaInscricao] = useState<InscricaoItem | null | undefined>(
@@ -39,11 +43,12 @@ export function EventoDetailPage() {
   const isFullInscricoesReader =
     auth === null ? true : isAdmin || designacoes.includes('FINANCEIRO');
 
-  const { data: eventoData } = useQuery({
+  const eventoQuery = useQuery({
     queryKey: ['agenda', 'evento', id],
     queryFn: () => getEvento(id!),
     enabled: Boolean(id),
   });
+  const eventoData = eventoQuery.data;
 
   const ev = eventoData?.data;
   const canListInscricoes =
@@ -136,12 +141,21 @@ export function EventoDetailPage() {
     },
     onSuccess: (res) => {
       if (res) {
-        setFeedback(`Sincronizado: ${res.data.processados} novos check-ins.`);
+        setFeedback({
+          type: 'success',
+          text: `Sincronizado: ${res.data.processados} novos check-ins.`,
+        });
       }
       void refreshPending();
       if (canListInscricoes) {
         void qc.invalidateQueries({ queryKey: ['agenda', 'inscricoes', id] });
       }
+    },
+    onError: (err: Error) => {
+      setFeedback({
+        type: 'error',
+        text: err.message || 'Erro ao sincronizar check-ins offline.',
+      });
     },
   });
 
@@ -159,12 +173,16 @@ export function EventoDetailPage() {
           checkin_em: new Date().toISOString(),
         });
         setCodigoInput('');
-        setFeedback('Sem internet: check-in salvo na fila offline (IndexedDB).');
+        setFeedback({
+          type: 'info',
+          text: 'Sem internet: check-in salvo na fila offline (IndexedDB).',
+        });
         await refreshPending();
       } catch (err) {
-        setFeedback(
-          err instanceof Error ? err.message : 'Erro ao salvar check-in na fila offline.'
-        );
+        setFeedback({
+          type: 'error',
+          text: err instanceof Error ? err.message : 'Erro ao salvar check-in na fila offline.',
+        });
       }
     };
 
@@ -176,7 +194,7 @@ export function EventoDetailPage() {
     try {
       await checkinOnline(id, codigo);
       setCodigoInput('');
-      setFeedback('Check-in confirmado!');
+      setFeedback({ type: 'success', text: 'Check-in confirmado!' });
       if (canListInscricoes) {
         void qc.invalidateQueries({ queryKey: ['agenda', 'inscricoes', id] });
       }
@@ -185,11 +203,24 @@ export function EventoDetailPage() {
         await saveOfflineCheckin();
         return;
       }
-      setFeedback(err instanceof Error ? err.message : 'Erro no check-in');
+      setFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Erro no check-in',
+      });
     }
   }
 
-  if (!ev) return <p className="text-sm text-slate-500 py-8 text-center">Carregando evento...</p>;
+  if (eventoQuery.isLoading) return <LoadingState label="Carregando evento..." />;
+  if (eventoQuery.isError) {
+    return (
+      <ErrorState
+        title="Não foi possível carregar o evento."
+        error={eventoQuery.error}
+        onRetry={() => void eventoQuery.refetch()}
+      />
+    );
+  }
+  if (!ev) return <EmptyState title="Evento não encontrado." />;
 
   const pessoaIdUsuario = auth?.usuario?.pessoa_id ?? null;
   const minhaInscricaoFromList = pessoaIdUsuario
@@ -310,7 +341,20 @@ export function EventoDetailPage() {
             )}
           </div>
 
-          {feedback && <p className="text-sm text-primary font-medium">{feedback}</p>}
+          {feedback && (
+            <p
+              role={feedback.type === 'error' ? 'alert' : 'status'}
+              className={`rounded-xl border px-3 py-2 text-sm font-medium ${
+                feedback.type === 'error'
+                  ? 'bg-red-50 border-red-200 text-red-700'
+                  : feedback.type === 'info'
+                  ? 'bg-amber-50 border-amber-200 text-amber-800'
+                  : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              }`}
+            >
+              {feedback.text}
+            </p>
+          )}
 
           <div className="flex gap-2">
             <input

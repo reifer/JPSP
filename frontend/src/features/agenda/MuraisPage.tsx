@@ -2,6 +2,7 @@ import { FormEvent, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, Globe, Pencil, Trash2 } from 'lucide-react';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
 import { useAuth } from '../../contexts/AuthContext';
 import { createMural, deleteMural, listMurais, MuralItem, updateMural } from './agendaApi';
 
@@ -16,8 +17,9 @@ export function MuraisPage() {
   const [viewItem, setViewItem] = useState<MuralItem | null>(null);
   const [editing, setEditing] = useState<{ id: string; titulo: string; conteudo_texto: string } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<MuralItem | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  const { data } = useQuery({ queryKey: ['agenda', 'murais'], queryFn: listMurais });
+  const { data, isLoading, isError, error, refetch } = useQuery({ queryKey: ['agenda', 'murais'], queryFn: listMurais });
 
   const mut = useMutation({
     mutationFn: () =>
@@ -27,10 +29,12 @@ export function MuraisPage() {
         conteudo_texto: texto,
       }),
     onSuccess: () => {
+      setActionError(null);
       setTitulo('');
       setTexto('');
       void qc.invalidateQueries({ queryKey: ['agenda', 'murais'] });
     },
+    onError: (err: Error) => setActionError(err.message || 'Erro ao publicar aviso.'),
   });
 
   const updateMut = useMutation({
@@ -40,16 +44,23 @@ export function MuraisPage() {
         conteudo_texto: editing!.conteudo_texto,
       }),
     onSuccess: () => {
+      setActionError(null);
       setEditing(null);
       void qc.invalidateQueries({ queryKey: ['agenda', 'murais'] });
     },
+    onError: (err: Error) => setActionError(err.message || 'Erro ao atualizar aviso.'),
   });
 
   const deleteMut = useMutation({
     mutationFn: (id: string) => deleteMural(id),
     onSuccess: () => {
+      setActionError(null);
       setDeleteTarget(null);
       void qc.invalidateQueries({ queryKey: ['agenda', 'murais'] });
+    },
+    onError: (err: Error) => {
+      setDeleteTarget(null);
+      setActionError(err.message || 'Erro ao excluir aviso.');
     },
   });
 
@@ -86,6 +97,26 @@ export function MuraisPage() {
         </div>
       )}
 
+      {actionError && (
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
+          {actionError}
+        </div>
+      )}
+
+      {isLoading ? (
+        <LoadingState label="Carregando mural de avisos..." />
+      ) : isError ? (
+        <ErrorState
+          title="Não foi possível carregar o mural de avisos."
+          error={error}
+          onRetry={() => void refetch()}
+        />
+      ) : (data?.data ?? []).length === 0 ? (
+        <EmptyState
+          title="Nenhum aviso publicado."
+          description="Os avisos locais e do presbitério aparecerão aqui."
+        />
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {(data?.data ?? []).map((m) => {
           const canMutateItem = canManage && (isGlobal || m.escopo === 'LOCAL');
@@ -141,6 +172,7 @@ export function MuraisPage() {
           );
         })}
       </div>
+      )}
 
       {viewItem && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4" onClick={() => setViewItem(null)}>

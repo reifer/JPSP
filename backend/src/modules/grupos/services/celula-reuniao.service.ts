@@ -1,5 +1,6 @@
 import { Request } from 'express';
 import { pool, withTransaction } from '../../../config/database';
+import { AppError } from '../../../shared/errors/AppError';
 import { recordAuditLog } from '../../../shared/middlewares/audit-log.interceptor';
 import { toDateOnlyISO } from '../../../shared/utils/timezone';
 import {
@@ -151,6 +152,9 @@ export async function atualizarReuniao(
       celula.igreja_id,
       input
     );
+    if (!row) {
+      throw new AppError(404, 'Reunião não encontrada neste grupo.', 'NOT_FOUND');
+    }
     await recordAuditLog(
       {
         usuario_id: req.user!.id,

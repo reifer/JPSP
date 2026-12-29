@@ -254,6 +254,6 @@ describe('Primeiro Acesso (gerador, fluxo /first-access, conclusão, manifest e 
       .post('/api/v1/auth/first-access')
       .send({ email: `rate.${ts}@teste.org` });
     expect(rateRes.status).toBe(429);
-    expect(rateRes.body.error?.code).toBe('RATE_LIMIT_EXCEEDED');
+    expect(rateRes.body.error).toBe('RATE_LIMIT_EXCEEDED');
   });
 });

@@ -203,11 +203,7 @@ export function sendRateLimitExceeded(
 ): void {
   res.setHeader('Retry-After', String(Math.max(1, retryAfterSec)));
   res.status(429).json({
-    success: false,
+    error: 'RATE_LIMIT_EXCEEDED',
     message,
-    error: {
-      code: 'RATE_LIMIT_EXCEEDED',
-      message,
-    },
   });
 }

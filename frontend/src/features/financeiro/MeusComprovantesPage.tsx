@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
 import { formatDateOnlyPtBr } from '../../lib/formatDate';
 import { financeiroApi } from './financeiroApi';
 import { formatBRL } from './formatBRL';
 
 export function MeusComprovantesPage() {
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['financeiro', 'meus-comprovantes'],
     queryFn: () => financeiroApi.listMeusComprovantes(),
   });
@@ -21,9 +22,19 @@ export function MeusComprovantesPage() {
       </div>
 
       {isLoading ? (
-        <p className="text-sm text-slate-500">Carregando comprovantes...</p>
+        <LoadingState label="Carregando comprovantes..." />
+      ) : isError ? (
+        <ErrorState
+          title="Não foi possível carregar seus comprovantes."
+          error={error}
+          onRetry={() => void refetch()}
+        />
       ) : items.length === 0 ? (
-        <p className="text-sm text-slate-500">Nenhum comprovante encontrado.</p>
+        <EmptyState
+          compact
+          title="Nenhum comprovante encontrado."
+          description="Seus dízimos, ofertas e inscrições em eventos aparecerão aqui."
+        />
       ) : (
         <div className="space-y-2">
           {items.map((item) => (

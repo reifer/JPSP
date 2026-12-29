@@ -2,6 +2,7 @@ import { FormEvent, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, Pencil, Plus, Trash2 } from 'lucide-react';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
 import { getLedCelulaIds, isAdminRole, useOptionalAuth } from '../../lib/rbac';
 import {
   AcompanhamentoItem,
@@ -34,8 +35,9 @@ export function AcompanhamentosPage() {
     status: AcompanhamentoItem['status'];
   } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AcompanhamentoItem | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  const { data } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['ensino', 'acompanhamentos'],
     queryFn: listAcompanhamentos,
   });
@@ -51,10 +53,12 @@ export function AcompanhamentosPage() {
           : {}),
       }),
     onSuccess: () => {
+      setActionError(null);
       setCreateOpen(false);
       setTitulo('');
       void qc.invalidateQueries({ queryKey: ['ensino', 'acompanhamentos'] });
     },
+    onError: (err: Error) => setActionError(err.message || 'Erro ao criar acompanhamento.'),
   });
 
   const updateMut = useMutation({
@@ -65,16 +69,23 @@ export function AcompanhamentosPage() {
         status: editing!.status,
       }),
     onSuccess: () => {
+      setActionError(null);
       setEditing(null);
       void qc.invalidateQueries({ queryKey: ['ensino', 'acompanhamentos'] });
     },
+    onError: (err: Error) => setActionError(err.message || 'Erro ao atualizar acompanhamento.'),
   });
 
   const deleteMut = useMutation({
     mutationFn: (id: string) => deleteAcompanhamento(id),
     onSuccess: () => {
+      setActionError(null);
       setDeleteTarget(null);
       void qc.invalidateQueries({ queryKey: ['ensino', 'acompanhamentos'] });
+    },
+    onError: (err: Error) => {
+      setDeleteTarget(null);
+      setActionError(err.message || 'Erro ao excluir acompanhamento.');
     },
   });
 
@@ -112,9 +123,29 @@ export function AcompanhamentosPage() {
         </div>
       )}
 
-      {(data?.data ?? []).map((a) => {
-        const allowEdit = canEditItem(a);
-        return (
+      {actionError && (
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
+          {actionError}
+        </div>
+      )}
+
+      {isLoading ? (
+        <LoadingState label="Carregando acompanhamentos..." />
+      ) : isError ? (
+        <ErrorState
+          title="Não foi possível carregar os acompanhamentos."
+          error={error}
+          onRetry={() => void refetch()}
+        />
+      ) : (data?.data ?? []).length === 0 ? (
+        <EmptyState
+          title="Nenhum acompanhamento encontrado."
+          description="Os acompanhamentos de discipulado e progresso aparecerão aqui."
+        />
+      ) : (
+        (data?.data ?? []).map((a) => {
+          const allowEdit = canEditItem(a);
+          return (
           <div key={a.id} className="rounded-2xl bg-white p-4 border border-slate-200 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -168,8 +199,9 @@ export function AcompanhamentosPage() {
               />
             </div>
           </div>
-        );
-      })}
+          );
+        })
+      )}
 
       {createOpen && canCreate && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">

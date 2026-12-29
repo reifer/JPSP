@@ -506,12 +506,6 @@ export function PessoaFormPage() {
         </h2>
       </div>
 
-      {error && (
-        <div className="rounded-xl bg-red-50 border border-red-200 p-3 text-sm text-red-700">
-          {error}
-        </div>
-      )}
-
       {isSelfEdit && (
         <div className="rounded-xl bg-blue-50 border border-blue-200 p-3 text-xs text-blue-800">
           Você está editando o seu próprio cadastro. Alterações de grupo são gerenciadas pela liderança da igreja.
@@ -552,11 +546,6 @@ export function PessoaFormPage() {
           {photoStatusMsg && (
             <p role="status" className="text-xs text-emerald-700 font-medium">
               {photoStatusMsg}
-            </p>
-          )}
-          {error && (
-            <p ref={errorRef} role="alert" className="text-xs text-red-700">
-              {error}
             </p>
           )}
         </div>
@@ -1296,7 +1285,7 @@ export function PessoaFormPage() {
       {/* Sticky footer mobile-first */}
       <div className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] md:bottom-0 left-0 right-0 z-30 bg-white border-t border-slate-200 px-4 py-3 flex flex-wrap items-center justify-end gap-3">
         {error && (
-          <p role="alert" className="w-full md:w-auto md:mr-auto text-xs text-red-700 font-medium">
+          <p ref={errorRef} role="alert" className="w-full md:w-auto md:mr-auto text-xs text-red-700 font-medium">
             {error}
           </p>
         )}

@@ -119,11 +119,16 @@ export const AddMembroCelulaSchema = z.object({
   data_entrada: z.string().date().optional(),
 });
 
-export const UpdateMembroCelulaSchema = z.object({
-  funcao: FuncaoCelulaSchema.optional(),
-  ativo: z.boolean().optional(),
-  data_saida: z.string().date().nullable().optional(),
-});
+export const UpdateMembroCelulaSchema = z
+  .object({
+    funcao: FuncaoCelulaSchema.optional(),
+    ativo: z.boolean().optional(),
+    data_saida: z.string().date().nullable().optional(),
+  })
+  .refine(
+    (d) => d.funcao !== undefined || d.ativo !== undefined || d.data_saida !== undefined,
+    { message: 'Informe ao menos um campo para atualização do membro' }
+  );
 
 export const CreateVisitanteCelulaSchema = z.object({
   nome_completo: z.string().trim().min(3).max(180),

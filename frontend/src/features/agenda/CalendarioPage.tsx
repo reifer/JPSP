@@ -2,6 +2,7 @@ import { FormEvent, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarPlus, ChevronLeft, ChevronRight, Copy, Eye, Globe, Lock, Pencil, Trash2 } from 'lucide-react';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
 import { useAuth } from '../../contexts/AuthContext';
 import { API_BASE_URL, apiFetch } from '../../lib/api-client';
 import { SAO_PAULO_TIMEZONE, todayLocalISO } from '../../lib/formatDate';
@@ -141,7 +142,7 @@ export function CalendarioPage() {
     };
   }, [modoPeriodo, mesReferencia, dataInicioCustom, dataFimCustom]);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['agenda', 'calendario', modoPeriodo, rangeStart, rangeEnd, incluirGrupos],
     queryFn: () => getCalendario(rangeStart, rangeEnd, { incluirCelulas: incluirGrupos }),
   });
@@ -378,7 +379,18 @@ export function CalendarioPage() {
       </div>
 
       {isLoading ? (
-        <p className="text-sm text-slate-500 py-8 text-center">Carregando calendário...</p>
+        <LoadingState label="Carregando calendário..." />
+      ) : isError ? (
+        <ErrorState
+          title="Não foi possível carregar o calendário."
+          error={error}
+          onRetry={() => void refetch()}
+        />
+      ) : (data?.data ?? []).length === 0 ? (
+        <EmptyState
+          title="Nenhuma atividade neste período."
+          description="Altere o período selecionado ou cadastre uma nova atividade."
+        />
       ) : (
         <div className="space-y-2">
           {(data?.data ?? []).map((item, idx) => {

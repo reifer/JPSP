@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, Save, Trash2 } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
 import { financeiroApi, Orcamento } from './financeiroApi';
 import { formatBRL } from './formatBRL';
 
@@ -49,6 +50,7 @@ export function OrcamentosPage() {
   const [gridValues, setGridValues] = useState<Record<string, string>>({});
   const [linhasFeedback, setLinhasFeedback] = useState<string | null>(null);
   const [linhasError, setLinhasError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const listQuery = useQuery({
     queryKey: ['financeiro', 'orcamentos', ano],
@@ -137,10 +139,12 @@ export function OrcamentosPage() {
   const createMut = useMutation({
     mutationFn: financeiroApi.createOrcamento,
     onSuccess: (res) => {
+      setActionError(null);
       void qc.invalidateQueries({ queryKey: ['financeiro', 'orcamentos'] });
       setSelectedId(res.data.id);
       setNome('');
     },
+    onError: (err: Error) => setActionError(err.message || 'Erro ao criar orçamento.'),
   });
 
   const updateMut = useMutation({
@@ -150,18 +154,25 @@ export function OrcamentosPage() {
         versao_rotulo: editing!.versao_rotulo,
       }),
     onSuccess: () => {
+      setActionError(null);
       setEditing(null);
       void qc.invalidateQueries({ queryKey: ['financeiro', 'orcamentos'] });
       void qc.invalidateQueries({ queryKey: ['financeiro', 'orcamento'] });
     },
+    onError: (err: Error) => setActionError(err.message || 'Erro ao atualizar orçamento.'),
   });
 
   const deleteMut = useMutation({
     mutationFn: (id: string) => financeiroApi.deleteOrcamento(id),
     onSuccess: () => {
+      setActionError(null);
       setDeleteTarget(null);
       setSelectedId(null);
       void qc.invalidateQueries({ queryKey: ['financeiro', 'orcamentos'] });
+    },
+    onError: (err: Error) => {
+      setDeleteTarget(null);
+      setActionError(err.message || 'Erro ao excluir orçamento.');
     },
   });
 
@@ -318,6 +329,27 @@ export function OrcamentosPage() {
       </div>
 
       {/* Lista de versões */}
+      {actionError && (
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
+          {actionError}
+        </div>
+      )}
+      {listQuery.isLoading ? (
+        <LoadingState label="Carregando orçamentos..." compact />
+      ) : listQuery.isError ? (
+        <ErrorState
+          compact
+          title="Não foi possível carregar os orçamentos."
+          error={listQuery.error}
+          onRetry={() => void listQuery.refetch()}
+        />
+      ) : (listQuery.data?.data ?? []).length === 0 ? (
+        <EmptyState
+          compact
+          title="Nenhum orçamento cadastrado para este ano."
+          description="Crie um orçamento acima para iniciar o planejamento mensal."
+        />
+      ) : (
       <div className="flex gap-2 overflow-x-auto pb-1">
         {(listQuery.data?.data ?? []).map((o) => (
           <div key={o.id} className="shrink-0 flex items-center gap-1">
@@ -357,6 +389,7 @@ export function OrcamentosPage() {
           </div>
         ))}
       </div>
+      )}
 
       {detail && (
         <>

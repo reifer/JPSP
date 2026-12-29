@@ -49,13 +49,14 @@ export async function createCategoria(params: {
 }
 
 export async function updateCategoria(id: string, input: UpdateAgendaCategoriaInput) {
+  const hasCorHex = input.cor_hex !== undefined;
   const res = await pool.query(
     `UPDATE agenda_categorias
      SET nome = COALESCE($2, nome),
-         cor_hex = COALESCE($3, cor_hex)
+         cor_hex = CASE WHEN $3::boolean THEN $4 ELSE cor_hex END
      WHERE id = $1 AND deleted_at IS NULL
      RETURNING *`,
-    [id, input.nome ?? null, input.cor_hex ?? null]
+    [id, input.nome ?? null, hasCorHex, input.cor_hex ?? null]
   );
   return res.rows[0] ?? null;
 }

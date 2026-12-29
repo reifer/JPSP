@@ -213,15 +213,30 @@ export function CelulaChamadaDrawer({
       notaGeral,
     ];
 
-    if (
-      textosObrigatorios.some((t) => t.trim().length === 0) ||
-      notasObrigatorias.some((n) => !isNotaValida(n))
-    ) {
-      setValidationError(
-        'Preencha todos os campos de avaliação, notas (0 a 10) e observações antes de salvar.'
-      );
-      return;
-    }
+      if (
+        textosObrigatorios.some((t) => t.trim().length === 0) ||
+        notasObrigatorias.some((n) => !isNotaValida(n))
+      ) {
+        const pendentes: string[] = [];
+        if (recepcaoDesc.trim().length === 0) pendentes.push('Recepção (descrição)');
+        if (!isNotaValida(recepcaoNota)) pendentes.push('Recepção (nota 0–10)');
+        if (quebraGeloDesc.trim().length === 0) pendentes.push('Quebra-gelo (descrição)');
+        if (!isNotaValida(quebraGeloNota)) pendentes.push('Quebra-gelo (nota 0–10)');
+        if (musicaDesc.trim().length === 0) pendentes.push('Música (descrição)');
+        if (!isNotaValida(musicaNota)) pendentes.push('Música (nota 0–10)');
+        if (mensagemDesc.trim().length === 0) pendentes.push('Mensagem (descrição)');
+        if (!isNotaValida(mensagemNota)) pendentes.push('Mensagem (nota 0–10)');
+        if (comunhaoDesc.trim().length === 0) pendentes.push('Comunhão (descrição)');
+        if (!isNotaValida(comunhaoNota)) pendentes.push('Comunhão (nota 0–10)');
+        if (!isNotaValida(avaliacaoGrupoNota)) pendentes.push('Avaliação do Grupo (0–10)');
+        if (!isNotaValida(avaliacaoLiderNota)) pendentes.push('Avaliação do Líder (0–10)');
+        if (!isNotaValida(notaGeral)) pendentes.push('Nota Geral (0–10)');
+        if (observacoes.trim().length === 0) pendentes.push('Observações');
+        setValidationError(
+          `Preencha todos os campos de avaliação, notas (0 a 10) e observações antes de salvar: ${pendentes.join(', ')}.`
+        );
+        return;
+      }
 
     saveMut.mutate();
   }
@@ -621,15 +636,20 @@ export function CelulaChamadaDrawer({
             <span>Visitantes: {totalVisitantes}</span>
             <span>Total: {totalGeral}</span>
           </div>
-
-          {validationError && (
-            <p role="alert" className="text-xs font-medium text-red-600">
-              {validationError}
-            </p>
-          )}
         </div>
 
-        <div className="p-4 border-t border-slate-200">
+        <div className="p-4 border-t border-slate-200 space-y-2">
+          {(validationError || saveMut.isError) && (
+            <p
+              role="alert"
+              className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700"
+            >
+              {validationError ||
+                (saveMut.error instanceof Error
+                  ? saveMut.error.message
+                  : 'Erro ao salvar reunião.')}
+            </p>
+          )}
           <button
             type="submit"
             disabled={saveMut.isPending}

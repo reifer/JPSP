@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Filter, Plus, ArrowLeftRight, Upload, Trash2, CheckCircle2, X, Eye, Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
 import { formatDateOnlyPtBr, todayLocalISO } from '../../lib/formatDate';
 import { financeiroApi, TransacaoFinanceira } from './financeiroApi';
 import { formatBRL } from './formatBRL';
@@ -46,6 +47,9 @@ export function TransacoesPage() {
   const [importFormato, setImportFormato] = useState<'CSV' | 'OFX'>('CSV');
   const [importConteudo, setImportConteudo] = useState('');
   const [importPreview, setImportPreview] = useState<Array<{ linha: number; data: string; descricao: string; valor: number; tipo: string; duplicada: boolean }> | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importLoading, setImportLoading] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const params = new URLSearchParams({ page: String(page), per_page: String(perPage) });
   if (q.trim()) params.set('q', q.trim());
@@ -62,28 +66,34 @@ export function TransacoesPage() {
   const createMut = useMutation({
     mutationFn: (payload: Record<string, unknown>) => financeiroApi.createTransacao(payload),
     onSuccess: () => {
+      setActionError(null);
       void qc.invalidateQueries({ queryKey: ['financeiro'] });
       setModalTipo(null);
       setDesc('');
       setValor('');
     },
+    onError: (err: Error) => setActionError(err.message || 'Erro ao salvar transação.'),
   });
 
   const transfMut = useMutation({
     mutationFn: financeiroApi.createTransferencia,
     onSuccess: () => {
+      setActionError(null);
       void qc.invalidateQueries({ queryKey: ['financeiro'] });
       setModalTransf(false);
       setTransfValor('');
     },
+    onError: (err: Error) => setActionError(err.message || 'Erro ao realizar transferência.'),
   });
 
   const batchMut = useMutation({
     mutationFn: financeiroApi.batchStatus,
     onSuccess: () => {
+      setActionError(null);
       void qc.invalidateQueries({ queryKey: ['financeiro'] });
       setSelectedIds([]);
     },
+    onError: (err: Error) => setActionError(err.message || 'Erro ao atualizar transações em lote.'),
   });
 
   const updateMut = useMutation({
@@ -94,16 +104,23 @@ export function TransacoesPage() {
         status: editingItem!.status,
       }),
     onSuccess: () => {
+      setActionError(null);
       setEditingItem(null);
       void qc.invalidateQueries({ queryKey: ['financeiro'] });
     },
+    onError: (err: Error) => setActionError(err.message || 'Erro ao atualizar transação.'),
   });
 
   const deleteMut = useMutation({
     mutationFn: financeiroApi.deleteTransacao,
     onSuccess: () => {
+      setActionError(null);
       setDeleteTarget(null);
       void qc.invalidateQueries({ queryKey: ['financeiro'] });
+    },
+    onError: (err: Error) => {
+      setDeleteTarget(null);
+      setActionError(err.message || 'Erro ao excluir transação.');
     },
   });
 
@@ -224,6 +241,29 @@ export function TransacoesPage() {
           </select>
         </div>
 
+        {actionError && (
+          <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+            {actionError}
+          </div>
+        )}
+
+        {transacoesQuery.isLoading ? (
+          <LoadingState label="Carregando transações..." compact />
+        ) : transacoesQuery.isError ? (
+          <ErrorState
+            compact
+            title="Não foi possível carregar as transações."
+            error={transacoesQuery.error}
+            onRetry={() => void transacoesQuery.refetch()}
+          />
+        ) : items.length === 0 ? (
+          <EmptyState
+            compact
+            title="Nenhuma transação encontrada."
+            description="Ajuste os filtros ou registre uma nova receita ou despesa."
+          />
+        ) : (
+        <>
         {/* Tabela Desktop */}
         <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-sm">
@@ -354,8 +394,8 @@ export function TransacoesPage() {
                     </span>
                     <button
                       type="button"
-                      onClick={() => deleteMut.mutate(t.id)}
-                      className="text-rose-600 font-medium"
+                      onClick={() => setDeleteTarget(t)}
+                      className="min-h-[44px] inline-flex items-center px-2 text-rose-600 font-medium"
                     >
                       Excluir
                     </button>
@@ -365,6 +405,8 @@ export function TransacoesPage() {
             );
           })}
         </div>
+        </>
+        )}
 
         {/* Paginação */}
         {meta && (
@@ -639,12 +681,18 @@ export function TransacoesPage() {
                 ))}
               </div>
             )}
+            {importError && (
+              <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                {importError}
+              </div>
+            )}
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => {
                   setModalImport(false);
                   setImportPreview(null);
+                  setImportError(null);
                 }}
                 className="min-h-[44px] rounded-xl border border-slate-200 px-4 text-sm"
               >
@@ -652,23 +700,39 @@ export function TransacoesPage() {
               </button>
               <button
                 type="button"
+                disabled={importLoading || !importConteudo.trim()}
                 onClick={async () => {
-                  const res = await financeiroApi.importarTransacoes({
-                    formato: importFormato,
-                    conteudo: importConteudo,
-                    confirmar: Boolean(importPreview),
-                  });
-                  if (!res.data.confirmado) {
-                    setImportPreview(res.data.itens);
-                  } else {
-                    void qc.invalidateQueries({ queryKey: ['financeiro'] });
-                    setModalImport(false);
-                    setImportPreview(null);
+                  setImportError(null);
+                  setImportLoading(true);
+                  try {
+                    const res = await financeiroApi.importarTransacoes({
+                      formato: importFormato,
+                      conteudo: importConteudo,
+                      confirmar: Boolean(importPreview),
+                    });
+                    if (!res.data.confirmado) {
+                      setImportPreview(res.data.itens);
+                    } else {
+                      void qc.invalidateQueries({ queryKey: ['financeiro'] });
+                      setModalImport(false);
+                      setImportPreview(null);
+                      setImportConteudo('');
+                    }
+                  } catch (err) {
+                    setImportError(
+                      err instanceof Error ? err.message : 'Erro ao importar extrato.'
+                    );
+                  } finally {
+                    setImportLoading(false);
                   }
                 }}
-                className="min-h-[44px] rounded-xl bg-primary px-4 text-sm font-medium text-white"
+                className="min-h-[44px] rounded-xl bg-primary px-4 text-sm font-medium text-white disabled:opacity-50"
               >
-                {importPreview ? 'Confirmar Importação' : 'Pré-visualizar'}
+                {importLoading
+                  ? 'Processando...'
+                  : importPreview
+                  ? 'Confirmar Importação'
+                  : 'Pré-visualizar'}
               </button>
             </div>
           </div>

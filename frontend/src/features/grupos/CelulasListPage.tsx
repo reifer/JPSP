@@ -4,6 +4,7 @@ import { Eye, Filter, MapPin, Pencil, Plus, Search, Trash2, Users, X } from 'luc
 import { Link } from 'react-router-dom';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { GroupCoverImage } from '../../components/ui/GroupCoverImage';
+import { ErrorState } from '../../components/ui/FeedbackStates';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useAuth } from '../../contexts/AuthContext';
 import { resolveAssetUrl } from '../../lib/api-client';
@@ -72,7 +73,7 @@ export function CelulasListPage() {
 
   const categoriasDisponiveis = categoriasData?.data ?? [];
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['celulas', 'list', q, categoriaIds, perfis, diasSemana, turnos, horario],
     queryFn: () =>
       listCelulas({
@@ -288,6 +289,12 @@ export function CelulasListPage() {
                 </div>
               ))}
             </div>
+          ) : isError ? (
+            <ErrorState
+              title="Não foi possível carregar os grupos."
+              error={error}
+              onRetry={() => void refetch()}
+            />
           ) : celulas.length === 0 ? (
             <div className="rounded-2xl bg-white border border-slate-200 p-8 text-center space-y-4">
               <div className="space-y-1">

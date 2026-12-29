@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { getDatePartsInSaoPaulo } from '../../../shared/utils/timezone';
 
 export const ESCOLARIDADE_VALUES = [
   'NENHUM',
@@ -197,7 +198,7 @@ export const createPessoaSchema = z
   .preprocess(normalizePessoaBody, createPessoaBaseSchema)
   .superRefine((data, ctx) => {
     if (data.data_nascimento && data.estado_civil === 'CASADO') {
-      const age = new Date().getFullYear() - data.data_nascimento.getFullYear();
+      const age = getDatePartsInSaoPaulo().year - data.data_nascimento.getFullYear();
       if (age < 14) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,

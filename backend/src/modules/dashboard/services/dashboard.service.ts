@@ -1,10 +1,14 @@
 import { Request } from 'express';
 import { AppError } from '../../../shared/errors/AppError';
 import { assertCelulaAccess } from '../../grupos/services/celula.service';
+import { shiftIsoDate, todaySaoPauloISO } from '../../../shared/utils/timezone';
 import * as dashboardRepo from '../repositories/dashboard.repository';
 import { DashboardPeriodoQuery } from '../schemas/dashboard.schemas';
 
-export function resolvePeriodo(query: DashboardPeriodoQuery): {
+export function resolvePeriodo(
+  query: DashboardPeriodoQuery,
+  refDate: Date = new Date()
+): {
   tipo: '30d' | '60d' | '90d' | 'custom';
   data_inicio: string;
   data_fim: string;
@@ -18,13 +22,13 @@ export function resolvePeriodo(query: DashboardPeriodoQuery): {
   }
 
   const days = query.periodo === '90d' ? 90 : query.periodo === '60d' ? 60 : 30;
-  const fim = new Date();
-  const inicio = new Date(fim.getTime() - days * 24 * 60 * 60 * 1000);
+  const data_fim = todaySaoPauloISO(refDate);
+  const data_inicio = shiftIsoDate(data_fim, -days);
 
   return {
     tipo: query.periodo,
-    data_inicio: inicio.toISOString().slice(0, 10),
-    data_fim: fim.toISOString().slice(0, 10),
+    data_inicio,
+    data_fim,
   };
 }
 

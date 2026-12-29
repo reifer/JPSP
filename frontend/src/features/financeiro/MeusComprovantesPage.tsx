@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { formatDateOnlyPtBr } from '../../lib/formatDate';
 import { financeiroApi } from './financeiroApi';
 import { formatBRL } from './formatBRL';
 
@@ -33,7 +34,7 @@ export function MeusComprovantesPage() {
               <div>
                 <p className="text-sm font-semibold text-slate-900">{item.descricao}</p>
                 <p className="text-xs text-slate-500">
-                  {item.categoria_nome ?? 'Geral'} · Vencimento: {item.data_vencimento}
+                  {item.categoria_nome ?? 'Geral'} · Vencimento: {formatDateOnlyPtBr(item.data_vencimento)}
                   {item.evento_titulo ? ` · Evento: ${item.evento_titulo}` : ''}
                 </p>
               </div>

@@ -1,6 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Minus, Plus, Trash2, UserPlus, X } from 'lucide-react';
+import { todayLocalISO } from '../../lib/formatDate';
 import { enqueueChamadaOffline } from '../../lib/offline-db';
 import { listEstudos } from '../ensino/ensinoApi';
 import {
@@ -43,7 +44,7 @@ export function CelulaChamadaDrawer({
   const [dataReuniao, setDataReuniao] = useState(() =>
     reuniaoInicial?.data_reuniao
       ? reuniaoInicial.data_reuniao.slice(0, 10)
-      : new Date().toISOString().slice(0, 10)
+      : todayLocalISO()
   );
   const [tema, setTema] = useState(() => reuniaoInicial?.tema ?? '');
   const [estudoId, setEstudoId] = useState(() => reuniaoInicial?.estudo_id ?? '');

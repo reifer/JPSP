@@ -1,7 +1,11 @@
 import * as webpush from 'web-push';
 import type { PushSubscription } from 'web-push';
 import { env } from '../../../config/env';
+import { getDatePartsInSaoPaulo, todaySaoPauloISO } from '../../../shared/utils/timezone';
 import * as repo from '../repositories/notificacao.repository';
+import { isValidWebPushEndpoint } from '../utils/push-endpoint.validator';
+
+export { getDatePartsInSaoPaulo, todaySaoPauloISO };
 
 export interface DispararNotificacaoInput {
   presbiterioId?: string | null;
@@ -23,32 +27,6 @@ export function formatDateOnlyPtBrBackend(dateStr: string): string {
     return `${match[3]}/${match[2]}/${match[1]}`;
   }
   return String(dateStr);
-}
-
-export function getDatePartsInSaoPaulo(refDate: Date = new Date()): {
-  year: number;
-  month: number;
-  day: number;
-  hour: number;
-  isoDate: string;
-} {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Sao_Paulo',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    hour12: false,
-  }).formatToParts(refDate);
-
-  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '00';
-  const year = Number(get('year'));
-  const month = Number(get('month'));
-  const day = Number(get('day'));
-  const hourRaw = Number(get('hour'));
-  const hour = hourRaw === 24 ? 0 : hourRaw;
-  const isoDate = `${get('year')}-${get('month')}-${get('day')}`;
-  return { year, month, day, hour, isoDate };
 }
 
 export function formatTimestampPtBrSaoPaulo(value: string | Date): string {
@@ -159,14 +137,66 @@ export type PushSender = (
   payload: string
 ) => Promise<unknown>;
 
+export interface NotificationServiceOptions {
+  concurrency?: number;
+  timeoutMs?: number;
+  maxConsecutiveFailures?: number;
+}
+
+async function withPushTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error(`Web Push timeout após ${timeoutMs}ms`));
+        }, timeoutMs);
+        timer.unref?.();
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function runWithConcurrency<T, R>(
+  items: T[],
+  concurrency: number,
+  worker: (item: T) => Promise<R>
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const limit = Math.max(1, Math.min(concurrency, items.length));
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+
+  async function runWorker(): Promise<void> {
+    while (true) {
+      const current = nextIndex++;
+      if (current >= items.length) return;
+      results[current] = await worker(items[current]!);
+    }
+  }
+
+  await Promise.all(Array.from({ length: limit }, () => runWorker()));
+  return results;
+}
+
 export class NotificationService implements INotificationService {
   private readonly vapidConfigured: boolean;
   private readonly hasCustomPushSender: boolean;
   private readonly pushSender: PushSender;
+  private readonly concurrency: number;
+  private readonly timeoutMs: number;
+  private readonly maxConsecutiveFailures: number;
 
-  constructor(customPushSender?: PushSender) {
+  constructor(customPushSender?: PushSender, options?: NotificationServiceOptions) {
     this.vapidConfigured = Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY);
     this.hasCustomPushSender = Boolean(customPushSender);
+    this.concurrency = options?.concurrency ?? env.WEB_PUSH_CONCURRENCY;
+    this.timeoutMs = options?.timeoutMs ?? env.WEB_PUSH_TIMEOUT_MS;
+    this.maxConsecutiveFailures = options?.maxConsecutiveFailures ?? env.WEB_PUSH_MAX_FAILURES;
+
     if (this.vapidConfigured) {
       webpush.setVapidDetails(
         env.VAPID_SUBJECT,
@@ -176,7 +206,7 @@ export class NotificationService implements INotificationService {
     }
     this.pushSender =
       customPushSender ??
-      ((sub, payload) => webpush.sendNotification(sub, payload));
+      ((sub, payload) => webpush.sendNotification(sub, payload, { timeout: this.timeoutMs }));
   }
 
   public async notificarUsuarios(
@@ -220,36 +250,58 @@ export class NotificationService implements INotificationService {
       tag: `${input.tipo}:${input.entidadeOrigemId}`,
     });
 
-    const results = await Promise.allSettled(
-      subscriptions.map(async (sub) => {
-        try {
-          await this.pushSender(
-            {
-              endpoint: sub.endpoint,
-              keys: { p256dh: sub.p256dh, auth: sub.auth },
-            },
-            payload
+    const usuariosComSucesso = new Set<string>();
+    const results = await runWithConcurrency(
+      subscriptions,
+      this.concurrency,
+      async (sub) => {
+        if (!isValidWebPushEndpoint(sub.endpoint)) {
+          await repo.deactivatePushSubscriptionById(
+            sub.id,
+            'Endpoint bloqueado (anti-SSRF)'
           );
+          return false;
+        }
+
+        try {
+          await withPushTimeout(
+            this.pushSender(
+              {
+                endpoint: sub.endpoint,
+                keys: { p256dh: sub.p256dh, auth: sub.auth },
+              },
+              payload
+            ),
+            this.timeoutMs
+          );
+          usuariosComSucesso.add(sub.usuario_id);
           return true;
         } catch (err) {
           const statusCode = (err as { statusCode?: number })?.statusCode;
           const message = err instanceof Error ? err.message : 'Push error';
-          if (statusCode === 404 || statusCode === 410) {
+          if (
+            statusCode === 404 ||
+            statusCode === 410 ||
+            statusCode === 401 ||
+            statusCode === 403
+          ) {
             await repo.deactivatePushSubscriptionById(sub.id, `HTTP ${statusCode}`);
           } else {
-            await repo.recordPushSubscriptionFailure(sub.id, message);
+            await repo.recordPushSubscriptionFailure(
+              sub.id,
+              message,
+              this.maxConsecutiveFailures
+            );
           }
           return false;
         }
-      })
+      }
     );
 
-    const pushesEnviados = results.filter(
-      (r) => r.status === 'fulfilled' && r.value === true
-    ).length;
+    const pushesEnviados = results.filter(Boolean).length;
 
-    if (pushesEnviados > 0) {
-      await repo.markPushEnviado(insertedIds);
+    if (usuariosComSucesso.size > 0) {
+      await repo.markPushEnviado(insertedIds, Array.from(usuariosComSucesso));
     }
 
     return { criadas: insertedIds.length, pushesEnviados };
@@ -396,17 +448,24 @@ export class NotificationService implements INotificationService {
   }
 
   private async resolveEventoDestinatarios(params: {
+    eventoId?: string;
     escopo: 'PRESBITERIO' | 'LOCAL';
     presbiterioId: string | null;
     igrejaId: string | null;
   }): Promise<string[]> {
-    if (params.escopo === 'PRESBITERIO' && params.presbiterioId) {
-      return repo.findEventoGlobalDestinatarios({ presbiterioId: params.presbiterioId });
+    const base =
+      params.escopo === 'PRESBITERIO' && params.presbiterioId
+        ? await repo.findEventoGlobalDestinatarios({ presbiterioId: params.presbiterioId })
+        : params.escopo === 'LOCAL' && params.igrejaId
+        ? await repo.findEventoLocalDestinatarios(params.igrejaId)
+        : [];
+
+    if (!params.eventoId) {
+      return base;
     }
-    if (params.escopo === 'LOCAL' && params.igrejaId) {
-      return repo.findEventoLocalDestinatarios(params.igrejaId);
-    }
-    return [];
+
+    const inscritos = await repo.findEventoInscritosUsuarios(params.eventoId);
+    return Array.from(new Set([...base, ...inscritos]));
   }
 
   public async notificarEventoAtualizado(params: {

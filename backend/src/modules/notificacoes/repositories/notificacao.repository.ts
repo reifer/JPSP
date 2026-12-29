@@ -1,4 +1,5 @@
 import { pool } from '../../../config/database';
+import { AppError } from '../../../shared/errors/AppError';
 
 export type TipoNotificacao =
   | 'NOVO_ESTUDO'
@@ -46,24 +47,38 @@ export async function findLideresByCelulaIds(celulaIds: string[]): Promise<strin
   const res = await pool.query<{ usuario_id: string }>(
     `SELECT DISTINCT u.id AS usuario_id
      FROM usuarios u
+     LEFT JOIN pessoas pe ON pe.id = u.pessoa_id
      WHERE u.ativo = TRUE
+       AND (u.pessoa_id IS NULL OR (pe.deleted_at IS NULL AND pe.status = 'ATIVO'))
        AND (
          EXISTS (
            SELECT 1
            FROM celula_membros cm
+           INNER JOIN celulas c ON c.id = cm.celula_id
+           INNER JOIN igrejas_locais il ON il.id = c.igreja_id
            WHERE cm.pessoa_id = u.pessoa_id
              AND cm.celula_id = ANY($1::uuid[])
              AND cm.ativo = TRUE
              AND cm.funcao IN ('LIDER', 'CO_LIDER')
+             AND c.deleted_at IS NULL
+             AND c.status != 'ARQUIVADO'
+             AND il.deleted_at IS NULL
+             AND il.ativo = TRUE
          )
          OR EXISTS (
            SELECT 1
            FROM usuario_papeis up
            INNER JOIN papeis pa ON pa.id = up.papel_id
+           INNER JOIN celulas c ON c.id = up.celula_id
+           INNER JOIN igrejas_locais il ON il.id = c.igreja_id
            WHERE up.usuario_id = u.id
              AND up.ativo = TRUE
              AND pa.codigo = 'LIDER_CELULA'
              AND up.celula_id = ANY($1::uuid[])
+             AND c.deleted_at IS NULL
+             AND c.status != 'ARQUIVADO'
+             AND il.deleted_at IS NULL
+             AND il.ativo = TRUE
          )
        )`,
     [celulaIds]
@@ -97,6 +112,9 @@ export async function upsertPushSubscription(params: {
        falhas_consecutivas = 0,
        ultimo_erro = NULL,
        updated_at = NOW()
+     WHERE push_subscriptions.usuario_id = EXCLUDED.usuario_id
+        OR push_subscriptions.ativo = FALSE
+        OR (push_subscriptions.p256dh = EXCLUDED.p256dh AND push_subscriptions.auth = EXCLUDED.auth)
      RETURNING id, usuario_id, igreja_id, endpoint, p256dh, auth, ativo`,
     [
       params.usuarioId,
@@ -108,7 +126,15 @@ export async function upsertPushSubscription(params: {
       params.dispositivoNome,
     ]
   );
-  return res.rows[0]!;
+  const row = res.rows[0];
+  if (!row) {
+    throw new AppError(
+      409,
+      'Endpoint de push já vinculado a outra sessão ativa.',
+      'PUSH_ENDPOINT_CONFLICT'
+    );
+  }
+  return row;
 }
 
 export async function deactivatePushSubscriptionByEndpoint(
@@ -151,13 +177,17 @@ export async function deactivatePushSubscriptionById(
 
 export async function recordPushSubscriptionFailure(
   subscriptionId: string,
-  erro: string
+  erro: string,
+  maxConsecutiveFailures: number = 5
 ): Promise<void> {
   await pool.query(
     `UPDATE push_subscriptions
-     SET falhas_consecutivas = falhas_consecutivas + 1, ultimo_erro = $2, updated_at = NOW()
+     SET falhas_consecutivas = falhas_consecutivas + 1,
+         ativo = CASE WHEN falhas_consecutivas + 1 >= $3 THEN FALSE ELSE ativo END,
+         ultimo_erro = $2,
+         updated_at = NOW()
      WHERE id = $1`,
-    [subscriptionId, erro]
+    [subscriptionId, erro, maxConsecutiveFailures]
   );
 }
 
@@ -201,8 +231,22 @@ export async function insertNotificacoesBatch(params: {
   return res.rows.map((r) => r.id);
 }
 
-export async function markPushEnviado(notificacaoIds: string[]): Promise<void> {
+export async function markPushEnviado(
+  notificacaoIds: string[],
+  destinatarioUsuarioIds?: string[]
+): Promise<void> {
   if (notificacaoIds.length === 0) return;
+  if (destinatarioUsuarioIds) {
+    if (destinatarioUsuarioIds.length === 0) return;
+    await pool.query(
+      `UPDATE notificacoes
+       SET push_enviado = TRUE, push_enviado_em = NOW()
+       WHERE id = ANY($1::uuid[])
+         AND destinatario_usuario_id = ANY($2::uuid[])`,
+      [notificacaoIds, destinatarioUsuarioIds]
+    );
+    return;
+  }
   await pool.query(
     `UPDATE notificacoes
      SET push_enviado = TRUE, push_enviado_em = NOW()
@@ -294,7 +338,11 @@ export async function findLideresCelulaUsuarios(params: {
        FROM usuario_papeis up
        INNER JOIN papeis p ON p.id = up.papel_id
        INNER JOIN usuarios u ON u.id = up.usuario_id
+       INNER JOIN igrejas_locais il ON il.id = up.igreja_id
+       LEFT JOIN pessoas pe ON pe.id = u.pessoa_id
        WHERE up.ativo = TRUE AND u.ativo = TRUE
+         AND il.deleted_at IS NULL AND il.ativo = TRUE
+         AND (u.pessoa_id IS NULL OR (pe.deleted_at IS NULL AND pe.status = 'ATIVO'))
          AND p.codigo = 'LIDER_CELULA' AND up.igreja_id = $1`,
       [params.igrejaId]
     );
@@ -307,8 +355,10 @@ export async function findLideresCelulaUsuarios(params: {
      INNER JOIN papeis p ON p.id = up.papel_id
      INNER JOIN usuarios u ON u.id = up.usuario_id
      INNER JOIN igrejas_locais il ON il.id = up.igreja_id
+     LEFT JOIN pessoas pe ON pe.id = u.pessoa_id
      WHERE up.ativo = TRUE AND u.ativo = TRUE
-       AND il.presbiterio_id = $1 AND il.deleted_at IS NULL
+       AND il.presbiterio_id = $1 AND il.deleted_at IS NULL AND il.ativo = TRUE
+       AND (u.pessoa_id IS NULL OR (pe.deleted_at IS NULL AND pe.status = 'ATIVO'))
        AND p.codigo = 'LIDER_CELULA'`,
     [params.presbiterioId]
   );
@@ -324,11 +374,21 @@ export async function findAniversarianteDestinatarios(params: {
      FROM usuario_papeis up
      INNER JOIN papeis p ON p.id = up.papel_id
      INNER JOIN usuarios u ON u.id = up.usuario_id
+     INNER JOIN igrejas_locais il ON il.id = up.igreja_id
+     LEFT JOIN pessoas pe ON pe.id = u.pessoa_id
+     LEFT JOIN celulas c ON c.id = up.celula_id
      WHERE up.ativo = TRUE AND u.ativo = TRUE
+       AND il.deleted_at IS NULL AND il.ativo = TRUE
+       AND (u.pessoa_id IS NULL OR (pe.deleted_at IS NULL AND pe.status = 'ATIVO'))
        AND up.igreja_id = $1
        AND (
          p.codigo = 'ADMIN_LOCAL'
-         OR (p.codigo = 'LIDER_CELULA' AND up.celula_id = ANY($2::uuid[]))
+         OR (
+           p.codigo = 'LIDER_CELULA'
+           AND up.celula_id = ANY($2::uuid[])
+           AND c.deleted_at IS NULL
+           AND c.status != 'ARQUIVADO'
+         )
        )`,
     [params.igrejaId, params.celulaIds]
   );
@@ -344,7 +404,9 @@ export async function findRelatorioCelulaDestinatarios(params: {
      FROM usuario_papeis up
      INNER JOIN papeis p ON p.id = up.papel_id
      INNER JOIN usuarios u ON u.id = up.usuario_id
+     LEFT JOIN pessoas pe ON pe.id = u.pessoa_id
      WHERE up.ativo = TRUE AND u.ativo = TRUE
+       AND (u.pessoa_id IS NULL OR (pe.deleted_at IS NULL AND pe.status = 'ATIVO'))
        AND (
          (p.codigo = 'ADMIN_LOCAL' AND up.igreja_id = $1)
          OR (p.codigo = 'ADMIN_GLOBAL' AND up.presbiterio_id = $2)
@@ -363,8 +425,10 @@ export async function findEventoGlobalDestinatarios(params: {
      INNER JOIN papeis p ON p.id = up.papel_id
      INNER JOIN usuarios u ON u.id = up.usuario_id
      INNER JOIN igrejas_locais il ON il.id = up.igreja_id
+     LEFT JOIN pessoas pe ON pe.id = u.pessoa_id
      WHERE up.ativo = TRUE AND u.ativo = TRUE
-       AND il.presbiterio_id = $1 AND il.deleted_at IS NULL
+       AND il.presbiterio_id = $1 AND il.deleted_at IS NULL AND il.ativo = TRUE
+       AND (u.pessoa_id IS NULL OR (pe.deleted_at IS NULL AND pe.status = 'ATIVO'))
        AND p.codigo IN ('ADMIN_LOCAL', 'LIDER_CELULA')`,
     [params.presbiterioId]
   );
@@ -377,10 +441,30 @@ export async function findEventoLocalDestinatarios(igrejaId: string): Promise<st
      FROM usuario_papeis up
      INNER JOIN papeis p ON p.id = up.papel_id
      INNER JOIN usuarios u ON u.id = up.usuario_id
+     INNER JOIN igrejas_locais il ON il.id = up.igreja_id
+     LEFT JOIN pessoas pe ON pe.id = u.pessoa_id
      WHERE up.ativo = TRUE AND u.ativo = TRUE
+       AND il.deleted_at IS NULL AND il.ativo = TRUE
+       AND (u.pessoa_id IS NULL OR (pe.deleted_at IS NULL AND pe.status = 'ATIVO'))
        AND up.igreja_id = $1
        AND p.codigo IN ('ADMIN_LOCAL', 'LIDER_CELULA')`,
     [igrejaId]
+  );
+  return res.rows.map((r) => r.usuario_id);
+}
+
+export async function findEventoInscritosUsuarios(eventoId: string): Promise<string[]> {
+  const res = await pool.query<{ usuario_id: string }>(
+    `SELECT DISTINCT u.id AS usuario_id
+     FROM agenda_evento_inscricoes aei
+     INNER JOIN usuarios u ON u.pessoa_id = aei.pessoa_id
+     INNER JOIN pessoas pe ON pe.id = aei.pessoa_id
+     WHERE aei.evento_id = $1
+       AND aei.status_inscricao IN ('PENDENTE', 'CONFIRMADA', 'LISTA_ESPERA')
+       AND u.ativo = TRUE
+       AND pe.deleted_at IS NULL
+       AND pe.status = 'ATIVO'`,
+    [eventoId]
   );
   return res.rows.map((r) => r.usuario_id);
 }
@@ -396,7 +480,11 @@ export async function findCuidadoPastoralDestinatarios(params: {
        FROM usuario_papeis up
        INNER JOIN papeis p ON p.id = up.papel_id
        INNER JOIN usuarios u ON u.id = up.usuario_id
+       INNER JOIN igrejas_locais il ON il.id = up.igreja_id
+       LEFT JOIN pessoas pe ON pe.id = u.pessoa_id
        WHERE up.ativo = TRUE AND u.ativo = TRUE
+         AND il.deleted_at IS NULL AND il.ativo = TRUE
+         AND (u.pessoa_id IS NULL OR (pe.deleted_at IS NULL AND pe.status = 'ATIVO'))
          AND up.igreja_id = $1
          AND p.codigo = 'ADMIN_LOCAL'`,
       [params.igrejaId]

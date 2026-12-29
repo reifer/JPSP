@@ -1,6 +1,7 @@
 import { PoolClient } from 'pg';
 import { pool } from '../../../config/database';
 import { AppError } from '../../../shared/errors/AppError';
+import { getDatePartsInSaoPaulo } from '../../../shared/utils/timezone';
 import { ListPessoasQuery } from '../schemas/pessoa.schemas';
 
 export function normalizeEmail(raw: unknown): string | null {
@@ -700,7 +701,7 @@ export async function listAniversariantes(params: {
   page: number;
   perPage: number;
 }) {
-  const targetMes = params.mes ?? new Date().getMonth() + 1;
+  const targetMes = params.mes ?? getDatePartsInSaoPaulo().month;
   const offset = (params.page - 1) * params.perPage;
   const celulaFilter = params.isLiderCelulaOnly
     ? `AND EXISTS (SELECT 1 FROM celula_membros cm WHERE cm.pessoa_id = p.id AND cm.ativo = TRUE AND cm.celula_id = ANY($3::uuid[]))`

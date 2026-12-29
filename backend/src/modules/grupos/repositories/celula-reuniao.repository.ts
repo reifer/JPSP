@@ -196,17 +196,44 @@ export async function createReuniaoWithPresencas(
     );
   }
 
-  // Atualiza ultima_reuniao_em e reativa célula INATIVO -> ATIVO atomicamente
-  await client.query(
-    `UPDATE celulas
-     SET ultima_reuniao_em = GREATEST(COALESCE(ultima_reuniao_em, '1970-01-01'::timestamptz), $2::timestamptz),
-         status = CASE WHEN status = 'INATIVO' THEN 'ATIVO'::status_celula_enum ELSE status END,
-         updated_at = NOW()
-     WHERE id = $1`,
-    [params.celulaId, params.input.data_reuniao]
-  );
+  await syncCelulaUltimaReuniao(client, params.celulaId, { reactivateInativo: true });
 
   return reuniao;
+}
+
+export async function syncCelulaUltimaReuniao(
+  client: PoolClient,
+  celulaId: string,
+  options?: { forceActive?: boolean; reactivateInativo?: boolean }
+): Promise<void> {
+  await client.query(
+    `WITH max_reuniao AS (
+       SELECT MAX(cr.data_reuniao) AS max_data
+       FROM celula_reunioes cr
+       WHERE cr.celula_id = $1
+         AND (
+           cr.estudo_id IS NULL
+           OR cr.nota_geral IS NOT NULL
+           OR cr.offline_local_id IS NOT NULL
+           OR EXISTS (SELECT 1 FROM celula_reuniao_presencas crp WHERE crp.reuniao_id = cr.id)
+           OR EXISTS (SELECT 1 FROM celula_reuniao_visitantes crv WHERE crv.reuniao_id = cr.id)
+         )
+     )
+     UPDATE celulas c
+     SET ultima_reuniao_em = CASE
+           WHEN mr.max_data IS NOT NULL THEN (mr.max_data::timestamp AT TIME ZONE 'America/Sao_Paulo')
+           ELSE c.ultima_reuniao_em
+         END,
+         status = CASE
+           WHEN $2::boolean AND c.status != 'ARQUIVADO' THEN 'ATIVO'::status_celula_enum
+           WHEN $3::boolean AND c.status = 'INATIVO' THEN 'ATIVO'::status_celula_enum
+           ELSE c.status
+         END,
+         updated_at = NOW()
+     FROM max_reuniao mr
+     WHERE c.id = $1`,
+    [celulaId, Boolean(options?.forceActive), Boolean(options?.reactivateInativo)]
+  );
 }
 
 export async function updateReuniaoWithPresencas(
@@ -309,6 +336,8 @@ export async function updateReuniaoWithPresencas(
       [reuniaoId, pessoaIds, presentes]
     );
   }
+
+  await syncCelulaUltimaReuniao(client, celulaId, { reactivateInativo: true });
 
   return res.rows[0];
 }

@@ -1,4 +1,5 @@
 import { pool } from '../../../config/database';
+import { todaySaoPauloISO } from '../../../shared/utils/timezone';
 
 function toPctOrNull(val: string | number | null | undefined): number | null {
   if (val === null || val === undefined) return null;
@@ -381,7 +382,9 @@ export async function getIgrejaExtraData(params: {
   igrejaId: string;
   dataInicio: string;
   dataFim: string;
+  referenceDate?: string;
 }) {
+  const refIsoDate = params.referenceDate ?? todaySaoPauloISO();
   const [countsRes, porCelulaRes, serieRes, fluxoRes, visitantesRes, anivRes] = await Promise.all([
     pool.query<{
       jovens_ativos: number;
@@ -459,13 +462,26 @@ export async function getIgrejaExtraData(params: {
       [params.igrejaId]
     ),
     pool.query(
-      `SELECT id, nome_completo, telefone, data_nascimento::text
-       FROM pessoas
-       WHERE igreja_id = $1 AND status = 'ATIVO' AND deleted_at IS NULL AND data_nascimento IS NOT NULL
-         AND TO_CHAR(data_nascimento, 'MM-DD') BETWEEN TO_CHAR(CURRENT_DATE, 'MM-DD')
-         AND TO_CHAR(CURRENT_DATE + INTERVAL '7 days', 'MM-DD')
-       ORDER BY TO_CHAR(data_nascimento, 'MM-DD') ASC LIMIT 10`,
-      [params.igrejaId]
+      `SELECT p.id, p.nome_completo, p.telefone, p.data_nascimento::text
+       FROM pessoas p
+       INNER JOIN LATERAL (
+         SELECT MIN(gs.offset_dias) AS dias_ate_aniversario
+         FROM generate_series(0, 7) AS gs(offset_dias)
+         WHERE TO_CHAR(p.data_nascimento, 'MM-DD') = TO_CHAR($2::date + gs.offset_dias, 'MM-DD')
+            OR (
+              TO_CHAR(p.data_nascimento, 'MM-DD') = '02-29'
+              AND TO_CHAR($2::date + gs.offset_dias, 'MM-DD') = '02-28'
+              AND TO_CHAR(($2::date + gs.offset_dias) + 1, 'MM-DD') = '03-01'
+            )
+         HAVING MIN(gs.offset_dias) IS NOT NULL
+       ) aniv ON TRUE
+       WHERE p.igreja_id = $1
+         AND p.status = 'ATIVO'
+         AND p.deleted_at IS NULL
+         AND p.data_nascimento IS NOT NULL
+       ORDER BY aniv.dias_ate_aniversario ASC, p.nome_completo ASC
+       LIMIT 10`,
+      [params.igrejaId, refIsoDate]
     ),
   ]);
 

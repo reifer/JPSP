@@ -1,7 +1,16 @@
 import { z } from 'zod';
+import { isValidWebPushEndpoint } from '../utils/push-endpoint.validator';
+
+const pushEndpointSchema = z
+  .string()
+  .url('Endpoint de notificação deve ser uma URL válida.')
+  .max(2000)
+  .refine(isValidWebPushEndpoint, {
+    message: 'Endpoint Web Push inválido ou provedor não permitido.',
+  });
 
 export const pushSubscribeSchema = z.object({
-  endpoint: z.string().url().max(2000),
+  endpoint: pushEndpointSchema,
   keys: z.object({
     p256dh: z.string().min(10).max(500),
     auth: z.string().min(10).max(500),
@@ -10,7 +19,7 @@ export const pushSubscribeSchema = z.object({
 });
 
 export const pushUnsubscribeSchema = z.object({
-  endpoint: z.string().url().max(2000),
+  endpoint: pushEndpointSchema,
 });
 
 export const listarNotificacoesQuerySchema = z.object({

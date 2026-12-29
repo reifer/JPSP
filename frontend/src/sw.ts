@@ -5,6 +5,7 @@ import { NetworkOnly } from 'workbox-strategies';
 
 declare const self: {
   __WB_MANIFEST: Array<PrecacheEntry | string>;
+  location: { origin: string };
   registration: ServiceWorkerRegistration;
   clients: {
     matchAll: (options?: { type?: 'window'; includeUncontrolled?: boolean }) => Promise<Array<{ focus?: () => Promise<unknown>; navigate?: (url: string) => Promise<unknown> }>>;
@@ -13,6 +14,70 @@ declare const self: {
   skipWaiting: () => Promise<void>;
   addEventListener: (type: string, listener: (event: any) => void) => void;
 };
+
+export interface ParsedPushPayload {
+  title: string;
+  body: string;
+  url: string;
+  icon?: string;
+  tag?: string;
+}
+
+export function resolveSameOriginUrl(rawUrl: unknown, origin: string): string {
+  if (typeof rawUrl !== 'string') return '/';
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed.startsWith('//')) return '/';
+
+  try {
+    const parsed = new URL(trimmed, origin);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return '/';
+    }
+    if (parsed.origin !== origin) {
+      return '/';
+    }
+    return `${parsed.pathname}${parsed.search}${parsed.hash}` || '/';
+  } catch {
+    return '/';
+  }
+}
+
+export function parsePushEventData(
+  data?: { json?: () => unknown; text?: () => string } | null
+): ParsedPushPayload | null {
+  if (!data) return null;
+
+  try {
+    const raw = typeof data.json === 'function' ? data.json() : null;
+    if (raw && typeof raw === 'object') {
+      const obj = raw as Record<string, unknown>;
+      return {
+        title: typeof obj.title === 'string' && obj.title.trim() ? obj.title : 'Lighthouse',
+        body: typeof obj.body === 'string' ? obj.body : '',
+        url: typeof obj.url === 'string' ? obj.url : '/',
+        icon: typeof obj.icon === 'string' ? obj.icon : undefined,
+        tag: typeof obj.tag === 'string' ? obj.tag : undefined,
+      };
+    }
+  } catch {
+    // Payload não é JSON válido — faz fallback seguro para texto puro abaixo
+  }
+
+  try {
+    const text = typeof data.text === 'function' ? data.text() : '';
+    if (typeof text === 'string' && text.trim()) {
+      return {
+        title: 'Lighthouse',
+        body: text.trim(),
+        url: '/',
+      };
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
 
 const LEGACY_API_CACHES = [
   'jpsp-celulas-cache',
@@ -49,37 +114,51 @@ registerRoute(
   new NetworkOnly()
 );
 
-self.addEventListener('push', (event: { data?: { json: () => { title: string; body: string; url?: string; icon?: string; tag?: string } }; waitUntil: (p: Promise<unknown>) => void }) => {
-  if (!event.data) return;
-  const payload = event.data.json();
+self.addEventListener(
+  'push',
+  (event: {
+    data?: { json?: () => unknown; text?: () => string };
+    waitUntil: (p: Promise<unknown>) => void;
+  }) => {
+    const payload = parsePushEventData(event.data);
+    if (!payload) return;
 
-  event.waitUntil(
-    self.registration.showNotification(payload.title, {
-      body: payload.body,
-      icon: payload.icon ?? '/icons/icon-192x192.png',
-      badge: '/icons/icon-192x192.png',
-      tag: payload.tag,
-      data: { url: payload.url ?? '/' },
-    })
-  );
-});
+    const safeUrl = resolveSameOriginUrl(payload.url, self.location.origin);
 
-self.addEventListener('notificationclick', (event: { notification: { close: () => void; data?: { url?: string } }; waitUntil: (p: Promise<unknown>) => void }) => {
-  event.notification.close();
-  const targetUrl = event.notification.data?.url || '/';
+    event.waitUntil(
+      self.registration.showNotification(payload.title, {
+        body: payload.body,
+        icon: payload.icon ?? '/icons/icon-192x192.png',
+        badge: '/icons/icon-192x192.png',
+        tag: payload.tag,
+        data: { url: safeUrl },
+      })
+    );
+  }
+);
 
-  event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientsArr) => {
-      for (const client of clientsArr) {
-        if (client.focus) {
-          void client.focus();
-          if (client.navigate) {
-            return client.navigate(targetUrl);
+self.addEventListener(
+  'notificationclick',
+  (event: {
+    notification: { close: () => void; data?: { url?: unknown } };
+    waitUntil: (p: Promise<unknown>) => void;
+  }) => {
+    event.notification.close();
+    const targetUrl = resolveSameOriginUrl(event.notification.data?.url, self.location.origin);
+
+    event.waitUntil(
+      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientsArr) => {
+        for (const client of clientsArr) {
+          if (client.focus) {
+            void client.focus();
+            if (client.navigate) {
+              return client.navigate(targetUrl);
+            }
+            return client;
           }
-          return client;
         }
-      }
-      return self.clients.openWindow(targetUrl);
-    })
-  );
-});
+        return self.clients.openWindow(targetUrl);
+      })
+    );
+  }
+);

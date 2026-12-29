@@ -4,6 +4,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { app } from '../../src/app';
 import { pool } from '../../src/config/database';
+import { shiftIsoDate, todaySaoPauloISO } from '../../src/shared/utils/timezone';
 
 describe('Módulo Dashboards & Sync Offline (Assiduidade, Ranking, Evasão, Idempotência e RBAC)', () => {
   let igrejaAId: string;
@@ -187,9 +188,8 @@ describe('Módulo Dashboards & Sync Offline (Assiduidade, Ranking, Evasão, Idem
   });
 
   it('deve sincronizar reuniões offline de forma idempotente, calcular assiduidade, ranking e radar de evasão (3 e 5 faltas)', async () => {
-    const today = new Date();
-    const daysAgo = (n: number) =>
-      new Date(today.getTime() - n * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const todayIso = todaySaoPauloISO();
+    const daysAgo = (n: number) => shiftIsoDate(todayIso, -n);
 
     // 5 reuniões consecutivas:
     // - pessoaCriticoId: 5 faltas seguidas

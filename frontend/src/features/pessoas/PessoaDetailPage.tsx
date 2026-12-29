@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useAuth } from '../../contexts/AuthContext';
+import { formatDateOnlyPtBr } from '../../lib/formatDate';
 import { getLedCelulaIds, isAdminRole } from '../../lib/rbac';
 import { AprovarPendenteModal } from './AprovarPendenteModal';
 import { getPessoa, hardDeletePessoa, updateStatusPessoa } from './pessoasApi';
@@ -155,6 +156,14 @@ export function PessoaDetailPage() {
           <p><strong>Documento 2:</strong> {p.documento_2 ?? '—'}</p>
           <p><strong>E-mail:</strong> {p.email ?? '—'}</p>
           <p><strong>Telefone:</strong> {p.telefone ?? '—'}</p>
+          <p>
+            <strong>Data de nascimento:</strong>{' '}
+            {p.data_nascimento ? formatDateOnlyPtBr(p.data_nascimento) : '—'}
+          </p>
+          <p>
+            <strong>Data de conversão:</strong>{' '}
+            {p.data_conversao ? formatDateOnlyPtBr(p.data_conversao) : '—'}
+          </p>
           <p><strong>Gênero:</strong> {p.genero}</p>
           <p><strong>Estado civil:</strong> {p.estado_civil}</p>
           {p.estado_civil === 'CASADO' && (
@@ -178,7 +187,7 @@ export function PessoaDetailPage() {
             <>
               <p>
                 <strong>Data do batismo:</strong>{' '}
-                {p.data_batismo ? p.data_batismo.slice(0, 10) : '—'}
+                {p.data_batismo ? formatDateOnlyPtBr(p.data_batismo) : '—'}
               </p>
               <p><strong>Local do batismo:</strong> {p.local_batismo ?? '—'}</p>
             </>

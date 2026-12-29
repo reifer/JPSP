@@ -1,5 +1,6 @@
 import { PoolClient } from 'pg';
 import { pool } from '../../../config/database';
+import { toDateOnlyISO } from '../../../shared/utils/timezone';
 
 export async function listCategorias(tenantIgrejaId: string | null) {
   const res = await pool.query(
@@ -358,7 +359,7 @@ export async function syncPessoaCamposAdicionais(
         : null;
     const valorData =
       item.valor_data instanceof Date
-        ? item.valor_data.toISOString().slice(0, 10)
+        ? toDateOnlyISO(item.valor_data)
         : typeof item.valor_data === 'string' && item.valor_data.trim().length > 0
         ? item.valor_data.trim().slice(0, 10)
         : null;

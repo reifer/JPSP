@@ -9,6 +9,7 @@ import {
   resetEmailServiceForTests,
   setEmailServiceForTests,
 } from '../../src/modules/auth/resend-email.service';
+import { resetRateLimitScope } from '../../src/shared/middlewares/rate-limit.store';
 
 describe('Fase A7 — Categorias de Célula (chk_celula_cat_sistema), Resend e VAPID_SUBJECT', () => {
   let igreja1Id: string;
@@ -50,6 +51,8 @@ describe('Fase A7 — Categorias de Célula (chk_celula_cat_sistema), Resend e V
       [uRes.rows[0]!.id, presbiterioId]
     );
 
+    await resetRateLimitScope('login:');
+
     const loginRes = await request(app).post('/api/v1/auth/login').send({
       email_login: adminEmail,
       senha: 'A7Admin@123',
@@ -60,6 +63,7 @@ describe('Fase A7 — Categorias de Célula (chk_celula_cat_sistema), Resend e V
 
   afterAll(async () => {
     resetEmailServiceForTests();
+    await resetRateLimitScope('forgot_password:');
     if (createdCategoriaIds.length > 0) {
       await pool.query(`DELETE FROM celula_categorias WHERE id = ANY($1::uuid[])`, [
         createdCategoriaIds,
@@ -146,19 +150,23 @@ describe('Fase A7 — Categorias de Célula (chk_celula_cat_sistema), Resend e V
         error: { name: 'validation_error', message: 'Domain not verified' },
       });
 
+    await resetRateLimitScope('forgot_password:');
     setEmailServiceForTests(service);
 
-    const res = await request(app).post('/api/v1/auth/forgot-password').send({ email });
-    expect(res.status).toBe(500);
-    expect(sendSpy).toHaveBeenCalledTimes(1);
+    try {
+      const res = await request(app).post('/api/v1/auth/forgot-password').send({ email });
+      expect(res.status).toBe(500);
+      expect(sendSpy).toHaveBeenCalledTimes(1);
 
-    const checkUser = await pool.query<{ precisa_trocar_senha: boolean; senha_hash: string }>(
-      `SELECT precisa_trocar_senha, senha_hash FROM usuarios WHERE id = $1`,
-      [userId]
-    );
-    expect(checkUser.rows[0]!.precisa_trocar_senha).toBe(false);
-    expect(checkUser.rows[0]!.senha_hash).toBe(senhaHash);
-
-    sendSpy.mockRestore();
+      const checkUser = await pool.query<{ precisa_trocar_senha: boolean; senha_hash: string }>(
+        `SELECT precisa_trocar_senha, senha_hash FROM usuarios WHERE id = $1`,
+        [userId]
+      );
+      expect(checkUser.rows[0]!.precisa_trocar_senha).toBe(false);
+      expect(checkUser.rows[0]!.senha_hash).toBe(senhaHash);
+    } finally {
+      sendSpy.mockRestore();
+      resetEmailServiceForTests();
+    }
   });
 });

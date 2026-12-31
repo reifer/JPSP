@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
+import { Tabs } from '../../components/ui/Tabs';
 import { useTenantTheme } from '../../contexts/TenantThemeContext';
 import { getCelulaRelatorio } from './celulasApi';
 
@@ -34,20 +35,13 @@ export function CelulaRelatoriosPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex gap-2 overflow-x-auto pb-1">
-        {RELATORIOS.map((r) => (
-          <button
-            key={r.key}
-            type="button"
-            onClick={() => setTipo(r.key)}
-            className={`min-h-[44px] px-3 rounded-xl text-sm font-medium shrink-0 ${
-              tipo === r.key ? 'bg-primary text-white' : 'bg-white border border-slate-200 text-slate-700'
-            }`}
-          >
-            {r.label}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        variant="filter"
+        ariaLabel="Tipo de relatório de grupos"
+        activeKey={tipo}
+        onChange={setTipo}
+        items={RELATORIOS}
+      />
 
       {query.isLoading ? (
         <LoadingState label="Carregando relatório..." />

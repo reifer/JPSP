@@ -354,8 +354,9 @@ export function CelulaFormPage() {
       <div className="rounded-2xl bg-white p-5 border border-slate-200 grid grid-cols-1 md:grid-cols-2 gap-4">
         {!isEditing && isGlobalAdmin && (
           <div className="md:col-span-2">
-            <label className="block text-sm font-medium text-slate-700 mb-1">Igreja *</label>
+            <label htmlFor="celula-igreja" className="block text-sm font-medium text-slate-700 mb-1">Igreja *</label>
             <select
+              id="celula-igreja"
               ref={igrejaSelectRef}
               required
               aria-invalid={invalidFields.igrejaId || undefined}
@@ -379,8 +380,9 @@ export function CelulaFormPage() {
         )}
 
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Nome do Grupo *</label>
+          <label htmlFor="celula-nome" className="block text-sm font-medium text-slate-700 mb-1">Nome do Grupo *</label>
           <input
+            id="celula-nome"
             required
             value={nome}
             onChange={(e) => setNome(e.target.value)}
@@ -388,8 +390,9 @@ export function CelulaFormPage() {
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Dia da Semana *</label>
+          <label htmlFor="celula-dia-semana" className="block text-sm font-medium text-slate-700 mb-1">Dia da Semana *</label>
           <select
+            id="celula-dia-semana"
             ref={diaSemanaSelectRef}
             required
             aria-invalid={invalidFields.diaSemana || undefined}
@@ -409,8 +412,9 @@ export function CelulaFormPage() {
           </select>
         </div>
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Perfil de Gênero *</label>
+          <label htmlFor="celula-perfil-genero" className="block text-sm font-medium text-slate-700 mb-1">Perfil de Gênero *</label>
           <select
+            id="celula-perfil-genero"
             ref={perfilGeneroSelectRef}
             required
             aria-invalid={invalidFields.perfilGenero || undefined}
@@ -430,15 +434,18 @@ export function CelulaFormPage() {
           </select>
         </div>
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Horário e Turno</label>
+          <label htmlFor="celula-horario" className="block text-sm font-medium text-slate-700 mb-1">Horário e Turno</label>
           <div className="flex gap-2">
             <input
+              id="celula-horario"
               type="time"
               value={horario}
               onChange={(e) => setHorario(e.target.value)}
               className="flex-1 min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
             />
+            <label htmlFor="celula-turno" className="sr-only">Turno do Grupo</label>
             <select
+              id="celula-turno"
               value={turno}
               onChange={(e) => setTurno(e.target.value)}
               className="min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
@@ -451,16 +458,18 @@ export function CelulaFormPage() {
           </div>
         </div>
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Bairro</label>
+          <label htmlFor="celula-bairro" className="block text-sm font-medium text-slate-700 mb-1">Bairro</label>
           <input
+            id="celula-bairro"
             value={bairro}
             onChange={(e) => setBairro(e.target.value)}
             className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Data de Abertura</label>
+          <label htmlFor="celula-data-abertura" className="block text-sm font-medium text-slate-700 mb-1">Data de Abertura</label>
           <input
+            id="celula-data-abertura"
             type="date"
             value={dataAbertura}
             onChange={(e) => setDataAbertura(e.target.value)}
@@ -468,8 +477,9 @@ export function CelulaFormPage() {
           />
         </div>
         <div className="md:col-span-2">
-          <label className="block text-sm font-medium text-slate-700 mb-1">Descrição</label>
+          <label htmlFor="celula-descricao" className="block text-sm font-medium text-slate-700 mb-1">Descrição</label>
           <textarea
+            id="celula-descricao"
             rows={2}
             value={descricao}
             onChange={(e) => setDescricao(e.target.value)}
@@ -479,9 +489,9 @@ export function CelulaFormPage() {
         </div>
         {(categoriasData?.data ?? []).length > 0 && (
           <div className="md:col-span-2 space-y-2">
-            <label className="block text-sm font-medium text-slate-700">
+            <p className="block text-sm font-medium text-slate-700">
               Categorias do Grupo (Múltipla Seleção)
-            </label>
+            </p>
             <div className="flex flex-wrap gap-2">
               {(categoriasData?.data ?? []).map((cat) => {
                 const checked = selectedCategoriaIds.includes(cat.id);
@@ -516,32 +526,44 @@ export function CelulaFormPage() {
 
         {!isEditing && (
           <div className="md:col-span-2 space-y-2">
-            <label className="block text-sm font-medium text-slate-700">
+            <p className="block text-sm font-medium text-slate-700">
               Líderes do Grupo (apenas categoria Líder da igreja selecionada)
-            </label>
+            </p>
             {!effectiveIgrejaId ? (
               <p className="text-xs text-slate-500">Selecione uma igreja primeiro para listar os líderes.</p>
             ) : (
               <>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <input
-                    value={liderQuery}
-                    onChange={(e) => setLiderQuery(e.target.value)}
-                    placeholder="Filtrar líder por nome..."
-                    className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-                  />
-                  <select
-                    value=""
-                    onChange={(e) => handleAddLider(e.target.value)}
-                    className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm bg-white"
-                  >
-                    <option value="">Adicionar líder...</option>
-                    {availableLideres.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.nome_completo}
-                      </option>
-                    ))}
-                  </select>
+                  <div>
+                    <label htmlFor="celula-lider-filtro" className="sr-only">
+                      Filtrar líder por nome
+                    </label>
+                    <input
+                      id="celula-lider-filtro"
+                      value={liderQuery}
+                      onChange={(e) => setLiderQuery(e.target.value)}
+                      placeholder="Filtrar líder por nome..."
+                      className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="celula-lider-select" className="sr-only">
+                      Adicionar líder ao grupo
+                    </label>
+                    <select
+                      id="celula-lider-select"
+                      value=""
+                      onChange={(e) => handleAddLider(e.target.value)}
+                      className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm bg-white"
+                    >
+                      <option value="">Adicionar líder...</option>
+                      {availableLideres.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.nome_completo}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
 
                 {selectedLideres.length > 0 && (

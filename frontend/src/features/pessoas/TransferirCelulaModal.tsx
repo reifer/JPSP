@@ -1,5 +1,8 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Button } from '../../components/ui/Button';
+import { FormField } from '../../components/ui/FormField';
+import { ModalDialog } from '../../components/ui/ModalDialog';
 import { listCelulas } from '../grupos/celulasApi';
 import { transferirCelula } from './pessoasApi';
 
@@ -53,100 +56,83 @@ export function TransferirCelulaModal({
     onError: (err: Error) => setError(err.message),
   });
 
-  if (!open) return null;
-
   const celulasDisponiveis = (celulasData?.data ?? []).filter((c) => c.id !== celulaAtualId);
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      onClick={onClose}
+    <ModalDialog
+      open={open}
+      onClose={onClose}
+      title="Transferir de Grupo"
+      description={
+        <>
+          Selecione o novo grupo dentro da mesma igreja para <strong>{pessoaNome}</strong>.
+        </>
+      }
+      disableEscape={transferMut.isPending}
+      closeOnBackdropClick={!transferMut.isPending}
     >
-      <div
-        className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl space-y-4"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div>
-          <h3 className="text-base font-semibold text-slate-900">Transferir de Grupo</h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Selecione o novo grupo dentro da mesma igreja para <strong>{pessoaNome}</strong>.
-          </p>
+      {error && (
+        <div role="alert" className="rounded-xl bg-red-50 border border-red-200 p-3 text-xs text-red-700">
+          {error}
         </div>
+      )}
 
-        {error && (
-          <div className="rounded-xl bg-red-50 border border-red-200 p-3 text-xs text-red-700">
-            {error}
-          </div>
-        )}
-
-        <div className="space-y-3">
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Grupo de Destino *</label>
-            <select
-              value={celulaDestinoId}
-              onChange={(e) => setCelulaDestinoId(e.target.value)}
-              disabled={isLoading}
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm bg-white"
-            >
-              <option value="">
-                {isLoading ? 'Carregando grupos...' : 'Selecione o grupo destino...'}
+      <div className="space-y-3">
+        <FormField id="transfer-celula-destino" label="Grupo de Destino *">
+          <select
+            value={celulaDestinoId}
+            onChange={(e) => setCelulaDestinoId(e.target.value)}
+            disabled={isLoading}
+            className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm bg-white"
+          >
+            <option value="">
+              {isLoading ? 'Carregando grupos...' : 'Selecione o grupo destino...'}
+            </option>
+            {celulasDisponiveis.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.nome}
               </option>
-              {celulasDisponiveis.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nome}
-                </option>
-              ))}
-            </select>
-          </div>
+            ))}
+          </select>
+        </FormField>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Função no Grupo</label>
-            <select
-              value={funcao}
-              onChange={(e) => setFuncao(e.target.value as typeof funcao)}
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm bg-white"
-            >
-              <option value="MEMBRO">Membro</option>
-              <option value="LIDER">Líder</option>
-              <option value="CO_LIDER">Co-líder</option>
-              <option value="ANFITRIAO">Anfitrião</option>
-              <option value="VISITANTE">Visitante</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Motivo (opcional)</label>
-            <textarea
-              rows={2}
-              value={motivo}
-              onChange={(e) => setMotivo(e.target.value)}
-              placeholder="Ex.: Mudança de bairro ou remanejamento..."
-              className="w-full rounded-xl border border-slate-300 p-3 text-sm"
-            />
-          </div>
-        </div>
-
-        <div className="flex justify-end gap-2 pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={transferMut.isPending}
-            className="min-h-[44px] px-4 rounded-xl border border-slate-300 text-sm font-medium text-slate-700"
+        <FormField id="transfer-celula-funcao" label="Função no Grupo">
+          <select
+            value={funcao}
+            onChange={(e) => setFuncao(e.target.value as typeof funcao)}
+            className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm bg-white"
           >
-            Cancelar
-          </button>
-          <button
-            type="button"
-            disabled={!celulaDestinoId || transferMut.isPending}
-            onClick={() => transferMut.mutate()}
-            className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium disabled:opacity-50"
-          >
-            {transferMut.isPending ? 'Transferindo...' : 'Confirmar Transferência'}
-          </button>
-        </div>
+            <option value="MEMBRO">Membro</option>
+            <option value="LIDER">Líder</option>
+            <option value="CO_LIDER">Co-líder</option>
+            <option value="ANFITRIAO">Anfitrião</option>
+            <option value="VISITANTE">Visitante</option>
+          </select>
+        </FormField>
+
+        <FormField id="transfer-celula-motivo" label="Motivo (opcional)">
+          <textarea
+            rows={2}
+            value={motivo}
+            onChange={(e) => setMotivo(e.target.value)}
+            placeholder="Ex.: Mudança de bairro ou remanejamento..."
+            className="w-full rounded-xl border border-slate-300 p-3 text-sm"
+          />
+        </FormField>
       </div>
-    </div>
+
+      <div className="flex justify-end gap-2 pt-2">
+        <Button variant="secondary" onClick={onClose} disabled={transferMut.isPending}>
+          Cancelar
+        </Button>
+        <Button
+          variant="primary"
+          disabled={!celulaDestinoId || transferMut.isPending}
+          onClick={() => transferMut.mutate()}
+        >
+          {transferMut.isPending ? 'Transferindo...' : 'Confirmar Transferência'}
+        </Button>
+      </div>
+    </ModalDialog>
   );
 }

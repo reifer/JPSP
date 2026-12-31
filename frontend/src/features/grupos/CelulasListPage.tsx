@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, Filter, MapPin, Pencil, Plus, Search, Trash2, Users, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { Button } from '../../components/ui/Button';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
+import { DrawerDialog } from '../../components/ui/DrawerDialog';
 import { GroupCoverImage } from '../../components/ui/GroupCoverImage';
 import { ErrorState } from '../../components/ui/FeedbackStates';
 import { UserAvatar } from '../../components/ui/UserAvatar';
@@ -259,10 +261,12 @@ export function CelulasListPage() {
           </p>
           <button
             type="button"
+            aria-expanded={drawerOpen}
+            aria-haspopup="dialog"
             onClick={() => setDrawerOpen(true)}
             className="lg:hidden min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700"
           >
-            <Filter className="h-4 w-4" />
+            <Filter className="h-4 w-4" aria-hidden="true" />
             Filtros
             {activeFiltersCount > 0 && (
               <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-white">
@@ -535,37 +539,23 @@ export function CelulasListPage() {
         </div>
       </div>
 
-      {drawerOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/40 flex justify-end lg:hidden"
+      <DrawerDialog
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        title="Filtros de Grupos"
+        placement="right"
+        closeLabel="Fechar filtros"
+        containerClassName="lg:hidden"
+      >
+        {renderFilters('mobile')}
+        <Button
+          variant="primary"
+          className="w-full"
           onClick={() => setDrawerOpen(false)}
         >
-          <div
-            className="w-full max-w-sm bg-white h-full p-5 overflow-y-auto space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="font-semibold text-slate-900">Filtros de Grupos</h3>
-              <button
-                type="button"
-                aria-label="Fechar filtros"
-                onClick={() => setDrawerOpen(false)}
-                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            {renderFilters('mobile')}
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(false)}
-              className="w-full min-h-[44px] rounded-xl bg-primary text-white text-sm font-medium"
-            >
-              Aplicar
-            </button>
-          </div>
-        </div>
-      )}
+          Aplicar
+        </Button>
+      </DrawerDialog>
 
       <ConfirmDeleteModal
         open={Boolean(deleteTarget)}

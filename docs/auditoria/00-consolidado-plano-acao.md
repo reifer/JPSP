@@ -8,7 +8,7 @@
 | Modelos | Gemini Carbon — nível médio (cruzamento, deduplicação e arquitetura da fila de PRs) e modelo de execução do Orquestrador (redação final) |
 | Relatórios consolidados | `01-seguranca-vazamento-dados.md` (`SEC-01`–`SEC-24`), `02-banco-dados-integridade.md` (`DB-01`–`DB-22`), `03-backend-api.md` (`API-01`–`API-22`), `04-frontend-pwa.md` (`FE-01`–`FE-16`), `05-ui-ux-consistencia.md` (`UX-01`–`UX-16`) |
 | Volume consolidado | **100 apontamentos brutos** (`10 Críticos`, `23 Altos`, `38 Médios`, `29 Baixos`) → **24 causas-raiz únicas (`RC-01`–`RC-24`)** → **15 PRs incrementais (`PR-01`–`PR-15`)** |
-| Status de execução | **Bloco P0 concluído (`PR-01`–`PR-06`)** em `main` @ `76764c9` (`c845ee9`, `d4a5196`, `adfba9d`, `11d1f27`, `d26dea5`, `76764c9` — atualizado em 2026-12-23); **`PR-07` [P1] entregue em `7372daa`** (migration `023`); **`PR-08` [P1] entregue em `1b26c52`** (migration `024`); **`PR-09` [P1] validado localmente** (2026-12-29, aguardando commit); **`PR-10` [P1] validado localmente** (2026-12-29, aguardando commit); `PR-11`–`PR-15` pendentes |
+| Status de execução | **Bloco P0 concluído (`PR-01`–`PR-06`)** em `main` @ `76764c9` (`c845ee9`, `d4a5196`, `adfba9d`, `11d1f27`, `d26dea5`, `76764c9` — atualizado em 2026-12-23); **`PR-07` [P1] entregue em `7372daa`** (migration `023`); **`PR-08` [P1] entregue em `1b26c52`** (migration `024`); **`PR-09` [P1] validado localmente** (2026-12-29, aguardando commit); **`PR-10` [P1] validado localmente** (2026-12-29, aguardando commit); **`PR-11` [P2] entregue em `1723ee8`**; **`PR-12` [P2] validado localmente** (2026-12-31, aguardando commit); `PR-13`–`PR-15` pendentes |
 
 | Relatório | Crítico | Alto | Médio | Baixo | Total |
 |---|---:|---:|---:|---:|---:|
@@ -238,7 +238,7 @@ Estes 6 blocos impedem operação segura ou quebram fluxos primários em 100% da
 - [x] **`PR-09` [P1]** — Timezone `America/Sao_Paulo`, Crons, Pool PostgreSQL & Web Push (`DB-06`, `FE-07`, `DB-18`, `API-09`, `API-16`, `SEC-08`, `API-17`, `FE-13`, `API-22`) — *validado localmente (aguardando commit)*
 - [x] **`PR-10` [P1]** — Erros HTTP/Frontend, Confirmações Destrutivas & Feedbacks Visíveis (`API-10`, `DB-12`, `SEC-12`, `SEC-15`, `API-14`, `API-15`, `FE-09`, `UX-04`, `UX-09` parcial) — *validado localmente (aguardando commit)*
 - [x] **`PR-11` [P2]** — Ergonomia Mobile, `safe-area`, Paginação, Ciclo de Formulários & Uploads (`UX-05`, `UX-08`, `UX-09` parcial, `UX-10`, `UX-11`, `FE-08`, `FE-11`, `FE-16`, `UX-15`, `SEC-09`, `API-11`, `API-19`) — *validado localmente (aguardando commit)*
-- [ ] **`PR-12` [P2]** — Acessibilidade Sistêmica WCAG 2.1 A/AA & Primitivas de UI (`UX-06`, `UX-12`)
+- [x] **`PR-12` [P2]** — Acessibilidade Sistêmica WCAG 2.1 A/AA & Primitivas de UI (`UX-06`, `UX-12`) — *validado localmente (aguardando commit)*
 - [ ] **`PR-13` [P2]** — Branding/Domínio, Tradução de `ENUM`s, `RRULE` & Infra PWA/Nginx/Stealth Gate (`UX-07`, `UX-13`, `UX-14`, `SEC-21`, `SEC-10`, `FE-10`, `FE-12` parcial, `SEC-16`, `SEC-23`, `SEC-24`, `FE-15` parcial)
 - [ ] **`PR-14` [P3]** — Governança `audit_logs` (LGPD/Imutabilidade), Higiene de Schema & `00-DB-SCHEMA-GLOBAL.md` (`DB-09`, `DB-11`, `DB-13`, `DB-14`, `DB-19`, `DB-20`, `DB-21`, `DB-22`, `SEC-19`, `API-20`)
 - [ ] **`PR-15` [P3]** — Suíte `vitest-axe`, Matriz RBAC Multi-Perfil & Auditoria no CI (`UX-16`)

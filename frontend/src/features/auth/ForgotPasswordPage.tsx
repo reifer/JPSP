@@ -48,13 +48,13 @@ export function ForgotPasswordPage() {
         </div>
 
         {message && (
-          <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2.5 text-sm text-emerald-800">
+          <div role="status" className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2.5 text-sm text-emerald-800">
             {message}
           </div>
         )}
 
         {error && (
-          <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">
+          <div role="alert" className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">
             {error}
           </div>
         )}

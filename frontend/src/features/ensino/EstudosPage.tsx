@@ -9,11 +9,13 @@ import {
   Plus,
   Search,
   Trash2,
-  X,
 } from 'lucide-react';
+import { Badge } from '../../components/ui/Badge';
+import { Button } from '../../components/ui/Button';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { useAuth } from '../../contexts/AuthContext';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
+import { ModalDialog } from '../../components/ui/ModalDialog';
 import { formatDateOnlyPtBr } from '../../lib/formatDate';
 import { useDebouncedValue } from '../../lib/useDebouncedValue';
 import { listCelulas } from '../grupos/celulasApi';
@@ -301,8 +303,12 @@ export function EstudosPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap flex-1 min-w-[240px] gap-2">
           <div className="relative flex-1 min-w-[200px]">
-            <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+            <label htmlFor="estudos-busca" className="sr-only">
+              Buscar estudo ou temporada
+            </label>
             <input
+              id="estudos-busca"
               type="search"
               value={q}
               onChange={(e) => {
@@ -488,9 +494,9 @@ export function EstudosPage() {
                       </p>
                     </div>
                     {e.escopo === 'PRESBITERIO' && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 text-indigo-700 px-2 py-0.5 text-[11px] font-medium shrink-0">
-                        <Globe className="h-3 w-3" /> Presbitério
-                      </span>
+                      <Badge variant="primary" icon={<Globe className="h-3 w-3" />}>
+                        Presbitério
+                      </Badge>
                     )}
                   </div>
                   {(e.texto_biblico || e.data_referencia) && (
@@ -605,9 +611,9 @@ export function EstudosPage() {
                             <span className="text-xs text-slate-400">#{e.codigo}</span>
                           )}
                           {e.escopo === 'PRESBITERIO' && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 text-indigo-700 px-2 py-0.5 text-[11px] font-medium">
-                              <Globe className="h-3 w-3" /> Presbitério
-                            </span>
+                            <Badge variant="primary" icon={<Globe className="h-3 w-3" />}>
+                              Presbitério
+                            </Badge>
                           )}
                         </div>
                       </td>
@@ -708,16 +714,14 @@ export function EstudosPage() {
       </div>
 
       {/* Modal Visualizar */}
-      {selected && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4"
-          onClick={() => setSelected(null)}
-        >
-          <div
-            className="w-full max-w-lg rounded-2xl bg-white p-5 space-y-3"
-            onClick={(ev) => ev.stopPropagation()}
-          >
-            <h3 className="text-lg font-semibold text-slate-900">{selected.titulo}</h3>
+      <ModalDialog
+        open={Boolean(selected)}
+        onClose={() => setSelected(null)}
+        title={selected?.titulo ?? 'Detalhes do Estudo'}
+        maxWidthClass="max-w-lg"
+      >
+        {selected && (
+          <div className="space-y-3">
             <p className="text-xs text-slate-500">
               {selected.categoria_nome ?? 'Sem categoria'}
               {selected.temporada_serie ? ` • ${selected.temporada_serie}` : ''}
@@ -745,47 +749,34 @@ export function EstudosPage() {
                   Lido
                 </span>
               ) : (
-                <button
-                  type="button"
+                <Button
+                  variant="primary"
                   disabled={marcarLidoMut.isPending}
                   onClick={() => marcarLidoMut.mutate(selected.id)}
-                  className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium disabled:opacity-60"
                 >
                   {marcarLidoMut.isPending ? 'Marcando...' : 'Marcar como lido'}
-                </button>
+                </Button>
               )}
-              <button
-                type="button"
-                onClick={() => setSelected(null)}
-                className="min-h-[44px] px-4 rounded-xl bg-slate-900 text-white text-sm"
-              >
+              <Button variant="secondary" onClick={() => setSelected(null)}>
                 Fechar
-              </button>
+              </Button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </ModalDialog>
 
       {/* Modal Adicionar / Editar Estudo */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
-          <form
-            onSubmit={handleFormSubmit}
-            className="w-full max-w-lg rounded-2xl bg-white p-5 space-y-3 max-h-[90vh] overflow-y-auto"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="font-semibold text-slate-900">
-                {editingEstudo ? 'Editar Estudo' : 'Adicionar Estudo'}
-              </h3>
-              <button
-                type="button"
-                aria-label="Fechar modal de estudo"
-                onClick={() => setModalOpen(false)}
-                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
+      <ModalDialog
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editingEstudo ? 'Editar Estudo' : 'Adicionar Estudo'}
+        showCloseButton
+        closeLabel="Fechar modal de estudo"
+        maxWidthClass="max-w-lg"
+        disableEscape={saveMut.isPending}
+        closeOnBackdropClick={!saveMut.isPending}
+      >
+        <form onSubmit={handleFormSubmit} className="space-y-3">
 
             <div>
               <label htmlFor="estudo-titulo" className="block text-xs font-medium text-slate-600 mb-1">
@@ -809,6 +800,7 @@ export function EstudosPage() {
                 </label>
                 <button
                   type="button"
+                  aria-expanded={novaCatOpen}
                   onClick={() => setNovaCatOpen((v) => !v)}
                   className="min-h-[44px] px-2 text-xs font-medium text-primary hover:underline"
                 >
@@ -831,20 +823,24 @@ export function EstudosPage() {
 
               {novaCatOpen && (
                 <div className="mt-2 flex gap-2">
+                  <label htmlFor="estudo-nova-cat-nome" className="sr-only">
+                    Nome da nova categoria
+                  </label>
                   <input
+                    id="estudo-nova-cat-nome"
                     value={novaCatNome}
                     onChange={(e) => setNovaCatNome(e.target.value)}
                     placeholder="Nome da nova categoria"
                     className="flex-1 min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
                   />
-                  <button
-                    type="button"
+                  <Button
+                    variant="primary"
+                    size="sm"
                     disabled={novaCatNome.trim().length < 2 || createCatMut.isPending}
                     onClick={() => createCatMut.mutate()}
-                    className="min-h-[44px] px-3 rounded-xl bg-slate-900 text-white text-xs font-medium disabled:opacity-50"
                   >
                     Criar
-                  </button>
+                  </Button>
                 </div>
               )}
 
@@ -1015,24 +1011,19 @@ export function EstudosPage() {
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="min-h-[44px] px-4 rounded-xl border border-slate-300 text-sm"
-              >
+              <Button variant="secondary" onClick={() => setModalOpen(false)}>
                 Cancelar
-              </button>
-              <button
+              </Button>
+              <Button
                 type="submit"
+                variant="primary"
                 disabled={formTitulo.trim().length < 3 || saveMut.isPending}
-                className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium disabled:opacity-50"
               >
                 {saveMut.isPending ? 'Salvando...' : 'Salvar'}
-              </button>
+              </Button>
             </div>
           </form>
-        </div>
-      )}
+      </ModalDialog>
 
       <ConfirmDeleteModal
         open={Boolean(deleteTarget)}

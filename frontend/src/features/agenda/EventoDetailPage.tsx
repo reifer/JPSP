@@ -376,7 +376,11 @@ export function EventoDetailPage() {
           )}
 
           <div className="flex gap-2">
+            <label htmlFor="evento-checkin-codigo" className="sr-only">
+              Código QR de check-in
+            </label>
             <input
+              id="evento-checkin-codigo"
               value={codigoInput}
               onChange={(e) => setCodigoInput(e.target.value)}
               placeholder="Digite ou leia o código QR..."
@@ -387,7 +391,7 @@ export function EventoDetailPage() {
               onClick={() => void handleCheckin()}
               className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-medium text-white"
             >
-              <UserCheck className="h-4 w-4" /> Validar
+              <UserCheck className="h-4 w-4" aria-hidden="true" /> Validar
             </button>
           </div>
         </div>

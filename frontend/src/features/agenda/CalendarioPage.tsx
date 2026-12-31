@@ -1,8 +1,12 @@
 import { FormEvent, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarPlus, ChevronLeft, ChevronRight, Copy, Eye, Globe, Lock, Pencil, Trash2 } from 'lucide-react';
+import { Badge } from '../../components/ui/Badge';
+import { Button } from '../../components/ui/Button';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
+import { FormField } from '../../components/ui/FormField';
+import { ModalDialog } from '../../components/ui/ModalDialog';
 import { useAuth } from '../../contexts/AuthContext';
 import { API_BASE_URL, apiFetch } from '../../lib/api-client';
 import { SAO_PAULO_TIMEZONE, todayLocalISO } from '../../lib/formatDate';
@@ -458,9 +462,9 @@ export function CalendarioPage() {
                     />
                     <p className="font-medium text-slate-900 truncate">{item.titulo}</p>
                     {item.escopo === 'PRESBITERIO' && (
-                      <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-indigo-50 text-indigo-700 px-2 py-0.5 text-xs font-medium">
-                        <Globe className="h-3 w-3" /> Presbitério
-                      </span>
+                      <Badge variant="primary" icon={<Globe className="h-3 w-3" />}>
+                        Presbitério
+                      </Badge>
                     )}
                   </div>
                   <p className="text-xs text-slate-500 mt-1">
@@ -522,7 +526,11 @@ export function CalendarioPage() {
         <section className="rounded-2xl bg-white p-4 border border-slate-200 space-y-3">
           <h3 className="font-semibold text-slate-900 text-sm">Categorias da Agenda</h3>
           <div className="flex gap-2">
+            <label htmlFor="agenda-nova-cat" className="sr-only">
+              Nova categoria de agenda
+            </label>
             <input
+              id="agenda-nova-cat"
               value={catNome}
               onChange={(e) => setCatNome(e.target.value)}
               placeholder="Nova categoria de agenda"
@@ -544,7 +552,11 @@ export function CalendarioPage() {
                 <li key={c.id} className="py-2 flex items-center justify-between gap-2">
                   {editCat?.id === c.id ? (
                     <div className="flex flex-1 gap-2">
+                      <label htmlFor={`edit-agenda-cat-${c.id}`} className="sr-only">
+                        Nome da categoria
+                      </label>
                       <input
+                        id={`edit-agenda-cat-${c.id}`}
                         value={editCat.nome}
                         onChange={(e) => setEditCat({ ...editCat, nome: e.target.value })}
                         className="flex-1 min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
@@ -565,17 +577,19 @@ export function CalendarioPage() {
                         <div className="flex gap-1.5">
                           <button
                             type="button"
+                            aria-label={`Editar categoria ${c.nome}`}
                             onClick={() => setEditCat({ id: c.id, nome: c.nome })}
                             className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-slate-200 text-slate-700"
                           >
-                            <Pencil className="h-4 w-4" />
+                            <Pencil className="h-4 w-4" aria-hidden="true" />
                           </button>
                           <button
                             type="button"
+                            aria-label={`Excluir categoria ${c.nome}`}
                             onClick={() => setDeleteCat({ id: c.id, nome: c.nome })}
                             className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-red-200 text-red-700"
                           >
-                            <Trash2 className="h-4 w-4" />
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
                           </button>
                         </div>
                       ) : (
@@ -592,21 +606,23 @@ export function CalendarioPage() {
         </section>
       )}
 
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
-          <form
-            onSubmit={handleSubmit}
-            className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-5 space-y-3"
-          >
-            <h3 className="font-semibold text-slate-900">Nova Atividade</h3>
-            {createError && (
-              <div
-                role="alert"
-                className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700"
-              >
-                {createError}
-              </div>
-            )}
+      <ModalDialog
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title="Nova Atividade"
+        disableEscape={createMut.isPending}
+        closeOnBackdropClick={!createMut.isPending}
+      >
+        <form onSubmit={handleSubmit} className="space-y-3">
+          {createError && (
+            <div
+              role="alert"
+              className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700"
+            >
+              {createError}
+            </div>
+          )}
+          <FormField id="ativ-titulo" label="Título da atividade *" srOnlyLabel>
             <input
               required
               value={titulo}
@@ -614,35 +630,37 @@ export function CalendarioPage() {
               placeholder="Título da atividade"
               className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
             />
-            {isPresbiterioMode && (
-              <div className="space-y-2">
+          </FormField>
+          {isPresbiterioMode && (
+            <div className="space-y-2">
+              <select
+                aria-label="Escopo da atividade"
+                value={escopoAtiv}
+                onChange={(e) => setEscopoAtiv(e.target.value as 'PRESBITERIO' | 'LOCAL')}
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm bg-white"
+              >
+                <option value="PRESBITERIO">Presbitério (Todas as igrejas)</option>
+                <option value="LOCAL">Igreja Local específica</option>
+              </select>
+              {escopoAtiv === 'LOCAL' && (
                 <select
-                  aria-label="Escopo da atividade"
-                  value={escopoAtiv}
-                  onChange={(e) => setEscopoAtiv(e.target.value as 'PRESBITERIO' | 'LOCAL')}
+                  required
+                  aria-label="Igreja da atividade"
+                  value={igrejaAtivId}
+                  onChange={(e) => setIgrejaAtivId(e.target.value)}
                   className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm bg-white"
                 >
-                  <option value="PRESBITERIO">Presbitério (Todas as igrejas)</option>
-                  <option value="LOCAL">Igreja Local específica</option>
+                  <option value="">Selecione a igreja...</option>
+                  {(igrejasData?.data ?? []).map((ig) => (
+                    <option key={ig.id} value={ig.id}>
+                      {ig.nome_igreja || ig.nome_juventude}
+                    </option>
+                  ))}
                 </select>
-                {escopoAtiv === 'LOCAL' && (
-                  <select
-                    required
-                    aria-label="Igreja da atividade"
-                    value={igrejaAtivId}
-                    onChange={(e) => setIgrejaAtivId(e.target.value)}
-                    className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm bg-white"
-                  >
-                    <option value="">Selecione a igreja...</option>
-                    {(igrejasData?.data ?? []).map((ig) => (
-                      <option key={ig.id} value={ig.id}>
-                        {ig.nome_igreja || ig.nome_juventude}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
-            )}
+              )}
+            </div>
+          )}
+          <FormField id="ativ-inicio" label="Início *">
             <input
               type="datetime-local"
               value={inicio}
@@ -655,66 +673,61 @@ export function CalendarioPage() {
               }}
               className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
             />
+          </FormField>
+          <FormField id="ativ-fim" label="Término *">
             <input
               type="datetime-local"
               value={fim}
               onChange={(e) => setFim(e.target.value)}
               className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
             />
-            <div className="space-y-1">
-              <label htmlFor="ativ-descricao" className="block text-xs font-medium text-slate-700">
-                Descrição (opcional)
-              </label>
-              <textarea
-                id="ativ-descricao"
-                rows={3}
-                value={descricao}
-                onChange={(e) => setDescricao(e.target.value)}
-                placeholder="Detalhes da atividade (opcional)"
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <label className="min-h-[44px] flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={repetirEvento}
-                onChange={(e) => setRepetirEvento(e.target.checked)}
-                className="rounded border-slate-300 text-primary focus:ring-primary"
-              />
-              Repetir atividade (opcional)
-            </label>
-            {repetirEvento && (
+          </FormField>
+          <FormField id="ativ-descricao" label="Descrição (opcional)">
+            <textarea
+              rows={3}
+              value={descricao}
+              onChange={(e) => setDescricao(e.target.value)}
+              placeholder="Detalhes da atividade (opcional)"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            />
+          </FormField>
+          <label className="min-h-[44px] flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={repetirEvento}
+              onChange={(e) => setRepetirEvento(e.target.checked)}
+              className="rounded border-slate-300 text-primary focus:ring-primary"
+            />
+            Repetir atividade (opcional)
+          </label>
+          {repetirEvento && (
+            <FormField id="ativ-rrule" label="Regra de recorrência (RRULE)" srOnlyLabel>
               <input
                 value={rrule}
                 onChange={(e) => setRrule(e.target.value)}
                 placeholder="Regra RRULE (ex: FREQ=WEEKLY;BYDAY=SA)"
                 className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
               />
-            )}
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="min-h-[44px] px-4 rounded-xl border border-slate-300 text-sm"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={createMut.isPending}
-                className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium"
-              >
-                Salvar
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+            </FormField>
+          )}
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="secondary" onClick={() => setModalOpen(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" variant="primary" disabled={createMut.isPending}>
+              Salvar
+            </Button>
+          </div>
+        </form>
+      </ModalDialog>
 
-      {viewItem && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4" onClick={() => setViewItem(null)}>
-          <div className="w-full max-w-md rounded-2xl bg-white p-5 space-y-2 text-sm" onClick={(e) => e.stopPropagation()}>
-            <h3 className="font-semibold text-slate-900 text-base">{viewItem.titulo}</h3>
+      <ModalDialog
+        open={Boolean(viewItem)}
+        onClose={() => setViewItem(null)}
+        title={viewItem?.titulo ?? 'Detalhes da atividade'}
+      >
+        {viewItem && (
+          <div className="space-y-2 text-sm">
             <p><strong>Origem:</strong> {formatOrigemLabel(viewItem.origem)}</p>
             <p><strong>Escopo:</strong> {viewItem.escopo}</p>
             <p>
@@ -727,71 +740,86 @@ export function CalendarioPage() {
             </p>
             {viewItem.local && <p><strong>Local:</strong> {viewItem.local}</p>}
             <div className="flex justify-end pt-2">
-              <button type="button" onClick={() => setViewItem(null)} className="min-h-[44px] px-4 rounded-xl border border-slate-300">
+              <Button variant="secondary" onClick={() => setViewItem(null)}>
                 Fechar
-              </button>
+              </Button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </ModalDialog>
 
-      {editAtiv && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+      <ModalDialog
+        open={Boolean(editAtiv)}
+        onClose={() => setEditAtiv(null)}
+        title="Editar Atividade"
+        disableEscape={updateAtivMut.isPending}
+        closeOnBackdropClick={!updateAtivMut.isPending}
+      >
+        {editAtiv && (
           <form
             onSubmit={(e) => {
               e.preventDefault();
               updateAtivMut.mutate();
             }}
-            className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-5 space-y-3"
+            className="space-y-3"
           >
-            <h3 className="font-semibold text-slate-900">Editar Atividade</h3>
-            <input
-              required
-              aria-label="Título da atividade"
-              value={editAtiv.titulo}
-              onChange={(e) => setEditAtiv({ ...editAtiv, titulo: e.target.value })}
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-            />
-            <input
-              type="datetime-local"
-              aria-label="Início da atividade"
-              value={editAtiv.inicio_em}
-              onChange={(e) => setEditAtiv({ ...editAtiv, inicio_em: e.target.value })}
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-            />
-            <input
-              type="datetime-local"
-              aria-label="Término da atividade"
-              value={editAtiv.fim_em}
-              onChange={(e) => setEditAtiv({ ...editAtiv, fim_em: e.target.value })}
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-            />
-            <input
-              aria-label="Local da atividade"
-              placeholder="Local (opcional)"
-              value={editAtiv.local}
-              onChange={(e) => setEditAtiv({ ...editAtiv, local: e.target.value })}
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-            />
-            <textarea
-              rows={2}
-              aria-label="Descrição da atividade"
-              placeholder="Descrição (opcional)"
-              value={editAtiv.descricao}
-              onChange={(e) => setEditAtiv({ ...editAtiv, descricao: e.target.value })}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-            />
+            <FormField id="edit-ativ-titulo" label="Título da atividade">
+              <input
+                required
+                aria-label="Título da atividade"
+                value={editAtiv.titulo}
+                onChange={(e) => setEditAtiv({ ...editAtiv, titulo: e.target.value })}
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+              />
+            </FormField>
+            <FormField id="edit-ativ-inicio" label="Início da atividade">
+              <input
+                type="datetime-local"
+                aria-label="Início da atividade"
+                value={editAtiv.inicio_em}
+                onChange={(e) => setEditAtiv({ ...editAtiv, inicio_em: e.target.value })}
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+              />
+            </FormField>
+            <FormField id="edit-ativ-fim" label="Término da atividade">
+              <input
+                type="datetime-local"
+                aria-label="Término da atividade"
+                value={editAtiv.fim_em}
+                onChange={(e) => setEditAtiv({ ...editAtiv, fim_em: e.target.value })}
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+              />
+            </FormField>
+            <FormField id="edit-ativ-local" label="Local da atividade">
+              <input
+                aria-label="Local da atividade"
+                placeholder="Local (opcional)"
+                value={editAtiv.local}
+                onChange={(e) => setEditAtiv({ ...editAtiv, local: e.target.value })}
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+              />
+            </FormField>
+            <FormField id="edit-ativ-descricao" label="Descrição da atividade">
+              <textarea
+                rows={2}
+                aria-label="Descrição da atividade"
+                placeholder="Descrição (opcional)"
+                value={editAtiv.descricao}
+                onChange={(e) => setEditAtiv({ ...editAtiv, descricao: e.target.value })}
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+            </FormField>
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setEditAtiv(null)} className="min-h-[44px] px-4 rounded-xl border border-slate-300 text-sm">
+              <Button variant="secondary" onClick={() => setEditAtiv(null)}>
                 Cancelar
-              </button>
-              <button type="submit" disabled={updateAtivMut.isPending} className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium disabled:opacity-60">
+              </Button>
+              <Button type="submit" variant="primary" disabled={updateAtivMut.isPending}>
                 {updateAtivMut.isPending ? 'Salvando...' : 'Salvar'}
-              </button>
+              </Button>
             </div>
           </form>
-        </div>
-      )}
+        )}
+      </ModalDialog>
 
       <ConfirmDeleteModal
         open={Boolean(deleteAtiv)}

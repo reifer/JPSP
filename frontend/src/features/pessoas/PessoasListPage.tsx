@@ -2,8 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Columns3, Filter, Phone, Plus, Search, Trash2, X } from 'lucide-react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { Button } from '../../components/ui/Button';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
+import { DrawerDialog } from '../../components/ui/DrawerDialog';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
+import { Tabs } from '../../components/ui/Tabs';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useAuth } from '../../contexts/AuthContext';
 import { isAdminRole } from '../../lib/rbac';
@@ -165,44 +168,41 @@ export function PessoasListPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-2 overflow-x-auto">
-          {STATUS_TABS.map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => {
-                setStatus(tab.key);
-                setPage(1);
-                setSelectedIds([]);
-              }}
-              className={`min-h-[44px] px-3.5 py-2 rounded-xl text-sm font-medium inline-flex items-center gap-2 ${
-                status === tab.key
-                  ? 'bg-slate-900 text-white'
-                  : 'bg-white border border-slate-200 text-slate-700'
-              }`}
-            >
-              <span>{tab.label}</span>
-              <span className="rounded-full bg-slate-200/80 text-slate-800 px-2 py-0.5 text-xs">
-                {counts[tab.key] ?? 0}
-              </span>
-            </button>
-          ))}
-        </div>
+        <Tabs
+          variant="filter"
+          ariaLabel="Filtrar pessoas por status"
+          activeKey={status}
+          onChange={(nextStatus) => {
+            setStatus(nextStatus);
+            setPage(1);
+            setSelectedIds([]);
+          }}
+          items={STATUS_TABS.map((tab) => ({
+            key: tab.key,
+            label: tab.label,
+            badge: counts[tab.key] ?? 0,
+          }))}
+          className="pb-0"
+        />
 
         <Link
           to="/pessoas/novo"
           state={{ from: currentLocationFrom }}
           className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-medium text-white shadow-sm"
         >
-          <Plus className="h-4 w-4" />
+          <Plus className="h-4 w-4" aria-hidden="true" />
           Adicionar Pessoa
         </Link>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[220px]">
-          <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+          <label htmlFor="pessoas-busca" className="sr-only">
+            Buscar pessoas por nome, CPF, e-mail ou telefone
+          </label>
           <input
+            id="pessoas-busca"
             type="search"
             value={q}
             onChange={(e) => {
@@ -217,10 +217,12 @@ export function PessoasListPage() {
 
         <button
           type="button"
+          aria-expanded={filterDrawerOpen}
+          aria-haspopup="dialog"
           onClick={() => setFilterDrawerOpen(true)}
           className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700"
         >
-          <Filter className="h-4 w-4" />
+          <Filter className="h-4 w-4" aria-hidden="true" />
           Filtros {genero || categoriaIdsParam ? `(${(genero ? 1 : 0) + (categoriaIdsParam ? 1 : 0)})` : ''}
         </button>
         {categoriaIdsParam && (
@@ -277,15 +279,15 @@ export function PessoasListPage() {
       )}
 
       {isAdmin && selectedIds.length > 0 && (
-        <div className="rounded-xl bg-slate-900 text-white px-4 py-2.5 flex items-center justify-between">
-          <span className="text-sm">{selectedIds.length} selecionado(s)</span>
-          <button
-            type="button"
+        <div className="rounded-xl bg-primary/10 border border-primary/20 text-slate-900 px-4 py-2.5 flex items-center justify-between">
+          <span className="text-sm font-medium">{selectedIds.length} selecionado(s)</span>
+          <Button
+            variant="danger"
+            size="sm"
             onClick={() => setBatchArchiveOpen(true)}
-            className="min-h-[44px] px-3 rounded-lg bg-red-600 text-xs font-medium inline-flex items-center gap-1"
           >
-            <Trash2 className="h-4 w-4" /> Arquivar em Lote
-          </button>
+            <Trash2 className="h-4 w-4" aria-hidden="true" /> Arquivar em Lote
+          </Button>
         </div>
       )}
 
@@ -509,46 +511,41 @@ export function PessoasListPage() {
         </div>
       </div>
 
-      {filterDrawerOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 flex justify-end" onClick={() => setFilterDrawerOpen(false)}>
-          <div className="w-full max-w-sm bg-white h-full p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="font-semibold text-slate-900">Filtros Combinados</h3>
-              <button
-                type="button"
-                onClick={() => setFilterDrawerOpen(false)}
-                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium text-slate-700">Gênero</label>
-              <select
-                value={genero}
-                onChange={(e) => {
-                  setGenero(e.target.value);
-                  setPage(1);
-                  setSelectedIds([]);
-                }}
-                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-              >
-                <option value="">Todos</option>
-                <option value="MASCULINO">Masculino</option>
-                <option value="FEMININO">Feminino</option>
-                <option value="NAO_INFORMADO">Não informado</option>
-              </select>
-            </div>
-            <button
-              type="button"
-              onClick={() => setFilterDrawerOpen(false)}
-              className="w-full min-h-[44px] rounded-xl bg-primary text-white text-sm font-medium"
-            >
-              Aplicar Filtros
-            </button>
-          </div>
+      <DrawerDialog
+        open={filterDrawerOpen}
+        onClose={() => setFilterDrawerOpen(false)}
+        title="Filtros Combinados"
+        placement="right"
+        closeLabel="Fechar filtros"
+      >
+        <div className="space-y-1.5">
+          <label htmlFor="pessoas-filtro-genero" className="text-sm font-medium text-slate-700">
+            Gênero
+          </label>
+          <select
+            id="pessoas-filtro-genero"
+            value={genero}
+            onChange={(e) => {
+              setGenero(e.target.value);
+              setPage(1);
+              setSelectedIds([]);
+            }}
+            className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+          >
+            <option value="">Todos</option>
+            <option value="MASCULINO">Masculino</option>
+            <option value="FEMININO">Feminino</option>
+            <option value="NAO_INFORMADO">Não informado</option>
+          </select>
         </div>
-      )}
+        <Button
+          variant="primary"
+          className="w-full"
+          onClick={() => setFilterDrawerOpen(false)}
+        >
+          Aplicar Filtros
+        </Button>
+      </DrawerDialog>
 
       <AprovarPendenteModal
         open={Boolean(reviewTarget)}

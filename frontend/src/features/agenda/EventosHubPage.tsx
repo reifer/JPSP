@@ -2,8 +2,13 @@ import { FormEvent, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Eye, Globe, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { Badge } from '../../components/ui/Badge';
+import { Button } from '../../components/ui/Button';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
+import { FormField } from '../../components/ui/FormField';
+import { ModalDialog } from '../../components/ui/ModalDialog';
+import { Tabs } from '../../components/ui/Tabs';
 import { useAuth } from '../../contexts/AuthContext';
 import {
   createEvento,
@@ -97,37 +102,38 @@ export function EventosHubPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex gap-2">
-          {(['PUBLICADO', 'RASCUNHO', 'ARQUIVADO'] as const).map((st) => (
-            <button
-              key={st}
-              type="button"
-              onClick={() => setStatus(st)}
-              className={`min-h-[44px] px-3.5 rounded-xl text-sm font-medium ${
-                status === st ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-700'
-              }`}
-            >
-              {st}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          variant="filter"
+          ariaLabel="Filtrar eventos por status"
+          activeKey={status}
+          onChange={(st) => setStatus(st as 'PUBLICADO' | 'RASCUNHO' | 'ARQUIVADO')}
+          items={[
+            { key: 'PUBLICADO', label: 'PUBLICADO' },
+            { key: 'RASCUNHO', label: 'RASCUNHO' },
+            { key: 'ARQUIVADO', label: 'ARQUIVADO' },
+          ]}
+          className="pb-0"
+        />
 
         {canManage && (
           <div className="flex gap-2">
+            <label htmlFor="novo-evento-rapido" className="sr-only">
+              Novo evento rápido
+            </label>
             <input
+              id="novo-evento-rapido"
               value={novoTitulo}
               onChange={(e) => setNovoTitulo(e.target.value)}
               placeholder="Novo evento rápido..."
               className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-sm"
             />
-            <button
-              type="button"
+            <Button
+              variant="primary"
               disabled={novoTitulo.length < 2 || createMut.isPending}
               onClick={() => createMut.mutate()}
-              className="min-h-[44px] inline-flex items-center gap-1 rounded-xl bg-primary px-4 text-sm font-medium text-white disabled:opacity-50"
             >
-              <Plus className="h-4 w-4" /> Criar
-            </button>
+              <Plus className="h-4 w-4" aria-hidden="true" /> Criar
+            </Button>
           </div>
         )}
       </div>
@@ -162,9 +168,9 @@ export function EventosHubPage() {
                   {ev.titulo}
                 </Link>
                 {ev.escopo === 'PRESBITERIO' && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 text-indigo-700 px-2.5 py-0.5 text-xs font-medium">
-                    <Globe className="h-3 w-3" /> Presbitério
-                  </span>
+                  <Badge variant="primary" icon={<Globe className="h-3 w-3" />}>
+                    Presbitério
+                  </Badge>
                 )}
               </div>
               <p className="text-xs text-slate-500">
@@ -221,52 +227,55 @@ export function EventosHubPage() {
       </div>
       )}
 
-      {editing && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
-          <form onSubmit={handleEditSubmit} className="w-full max-w-md rounded-2xl bg-white p-5 space-y-3">
-            <h3 className="font-semibold text-slate-900">Editar Evento</h3>
-            <input
-              required
-              value={editing.titulo}
-              onChange={(e) => setEditing({ ...editing, titulo: e.target.value })}
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-            />
-            <input
-              value={editing.local_nome}
-              onChange={(e) => setEditing({ ...editing, local_nome: e.target.value })}
-              placeholder="Local"
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-            />
-            <select
-              value={editing.status}
-              onChange={(e) =>
-                setEditing({ ...editing, status: e.target.value as 'PUBLICADO' | 'RASCUNHO' | 'ARQUIVADO' })
-              }
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-            >
-              <option value="PUBLICADO">PUBLICADO</option>
-              <option value="RASCUNHO">RASCUNHO</option>
-              <option value="ARQUIVADO">ARQUIVADO</option>
-            </select>
+      <ModalDialog
+        open={Boolean(editing)}
+        onClose={() => setEditing(null)}
+        title="Editar Evento"
+        disableEscape={updateMut.isPending}
+        closeOnBackdropClick={!updateMut.isPending}
+      >
+        {editing && (
+          <form onSubmit={handleEditSubmit} className="space-y-3">
+            <FormField id="edit-evento-titulo" label="Título do evento *">
+              <input
+                required
+                value={editing.titulo}
+                onChange={(e) => setEditing({ ...editing, titulo: e.target.value })}
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+              />
+            </FormField>
+            <FormField id="edit-evento-local" label="Local">
+              <input
+                value={editing.local_nome}
+                onChange={(e) => setEditing({ ...editing, local_nome: e.target.value })}
+                placeholder="Local"
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+              />
+            </FormField>
+            <FormField id="edit-evento-status" label="Status do evento">
+              <select
+                value={editing.status}
+                onChange={(e) =>
+                  setEditing({ ...editing, status: e.target.value as 'PUBLICADO' | 'RASCUNHO' | 'ARQUIVADO' })
+                }
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+              >
+                <option value="PUBLICADO">PUBLICADO</option>
+                <option value="RASCUNHO">RASCUNHO</option>
+                <option value="ARQUIVADO">ARQUIVADO</option>
+              </select>
+            </FormField>
             <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setEditing(null)}
-                className="min-h-[44px] px-4 rounded-xl border border-slate-300 text-sm"
-              >
+              <Button variant="secondary" onClick={() => setEditing(null)}>
                 Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={updateMut.isPending}
-                className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium"
-              >
+              </Button>
+              <Button type="submit" variant="primary" disabled={updateMut.isPending}>
                 Salvar
-              </button>
+              </Button>
             </div>
           </form>
-        </div>
-      )}
+        )}
+      </ModalDialog>
 
       <ConfirmDeleteModal
         open={Boolean(deleteTarget)}

@@ -48,15 +48,21 @@ export function DashboardCelulaPage() {
 
         <div className="flex flex-wrap gap-2">
           {!paramCelulaId && (celulasQuery.data?.data.length ?? 0) > 1 && (
-            <select
-              value={activeCelulaId}
-              onChange={(e) => setSelectedCelulaId(e.target.value)}
-              className="min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm"
-            >
-              {(celulasQuery.data?.data ?? []).map((c) => (
-                <option key={c.id} value={c.id}>{c.nome}</option>
-              ))}
-            </select>
+            <>
+              <label htmlFor="dashboard-celula-select" className="sr-only">
+                Selecionar grupo
+              </label>
+              <select
+                id="dashboard-celula-select"
+                value={activeCelulaId}
+                onChange={(e) => setSelectedCelulaId(e.target.value)}
+                className="min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm"
+              >
+                {(celulasQuery.data?.data ?? []).map((c) => (
+                  <option key={c.id} value={c.id}>{c.nome}</option>
+                ))}
+              </select>
+            </>
           )}
           {(['30d', '60d', '90d'] as const).map((p) => (
             <button

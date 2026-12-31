@@ -4,6 +4,7 @@ import { ArrowLeft, Camera, Save, Trash2 } from 'lucide-react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { ImageCropModal } from '../../components/ui/ImageCropModal';
+import { TabPanel, Tabs } from '../../components/ui/Tabs';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiFetch, uploadImagem } from '../../lib/api-client';
 import { IgrejaResumo } from '../../types/auth';
@@ -611,7 +612,7 @@ export function PessoaFormPage() {
       </div>
 
       {isSelfEdit && (
-        <div className="rounded-xl bg-blue-50 border border-blue-200 p-3 text-xs text-blue-800">
+        <div className="rounded-xl bg-primary/10 border border-primary/20 p-3 text-xs text-slate-800">
           Você está editando o seu próprio cadastro. Alterações de grupo são gerenciadas pela liderança da igreja.
         </div>
       )}
@@ -660,9 +661,10 @@ export function PessoaFormPage() {
         {!isEdit && (
           <>
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Igreja *</label>
+              <label htmlFor={isGlobalAdmin ? 'pessoa-igreja' : 'pessoa-igreja-fixa'} className="block text-sm font-medium text-slate-700 mb-1">Igreja *</label>
               {isGlobalAdmin ? (
                 <select
+                  id="pessoa-igreja"
                   required
                   value={igrejaId}
                   onChange={(e) => setIgrejaId(e.target.value)}
@@ -677,6 +679,7 @@ export function PessoaFormPage() {
                 </select>
               ) : (
                 <input
+                  id="pessoa-igreja-fixa"
                   disabled
                   value={contextoAtivo?.nome_igreja || contextoAtivo?.nome_juventude || 'Igreja Local'}
                   className="w-full min-h-[44px] rounded-xl border border-slate-200 bg-slate-100 px-3 text-sm text-slate-600"
@@ -685,8 +688,9 @@ export function PessoaFormPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Categoria *</label>
+              <label htmlFor="pessoa-categoria" className="block text-sm font-medium text-slate-700 mb-1">Categoria *</label>
               <select
+                id="pessoa-categoria"
                 required
                 value={categoriaPessoa}
                 onChange={(e) =>
@@ -702,10 +706,11 @@ export function PessoaFormPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">
+              <label htmlFor="pessoa-grupo" className="block text-sm font-medium text-slate-700 mb-1">
                 Grupo (Opcional)
               </label>
               <select
+                id="pessoa-grupo"
                 value={celulaSelection}
                 onChange={(e) => setCelulaSelection(e.target.value)}
                 className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm bg-white"
@@ -750,8 +755,9 @@ export function PessoaFormPage() {
         )}
 
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Nome Completo *</label>
+          <label htmlFor="pessoa-nome-completo" className="block text-sm font-medium text-slate-700 mb-1">Nome Completo *</label>
           <input
+            id="pessoa-nome-completo"
             required
             value={form.nome_completo}
             onChange={(e) => setForm({ ...form, nome_completo: e.target.value })}
@@ -759,8 +765,9 @@ export function PessoaFormPage() {
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Documento 1 / CPF (Opcional)</label>
+          <label htmlFor="pessoa-cpf" className="block text-sm font-medium text-slate-700 mb-1">Documento 1 / CPF (Opcional)</label>
           <input
+            id="pessoa-cpf"
             inputMode="numeric"
             value={form.cpf}
             onChange={(e) => setForm({ ...form, cpf: e.target.value })}
@@ -769,8 +776,9 @@ export function PessoaFormPage() {
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Documento 2 (Opcional)</label>
+          <label htmlFor="pessoa-documento-2" className="block text-sm font-medium text-slate-700 mb-1">Documento 2 (Opcional)</label>
           <input
+            id="pessoa-documento-2"
             value={form.documento_2}
             onChange={(e) => setForm({ ...form, documento_2: e.target.value })}
             placeholder="RG ou outro documento"
@@ -778,8 +786,9 @@ export function PessoaFormPage() {
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">E-mail</label>
+          <label htmlFor="pessoa-email" className="block text-sm font-medium text-slate-700 mb-1">E-mail</label>
           <input
+            id="pessoa-email"
             type="email"
             value={form.email}
             onChange={(e) => setForm({ ...form, email: e.target.value })}
@@ -792,8 +801,9 @@ export function PessoaFormPage() {
           )}
         </div>
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Telefone (E.164)</label>
+          <label htmlFor="pessoa-telefone" className="block text-sm font-medium text-slate-700 mb-1">Telefone (E.164)</label>
           <input
+            id="pessoa-telefone"
             type="tel"
             inputMode="tel"
             autoComplete="tel"
@@ -804,8 +814,9 @@ export function PessoaFormPage() {
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Gênero</label>
+          <label htmlFor="pessoa-genero" className="block text-sm font-medium text-slate-700 mb-1">Gênero</label>
           <select
+            id="pessoa-genero"
             value={form.genero}
             onChange={(e) => setForm({ ...form, genero: e.target.value })}
             className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
@@ -816,8 +827,9 @@ export function PessoaFormPage() {
           </select>
         </div>
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Data de Nascimento</label>
+          <label htmlFor="pessoa-data-nascimento" className="block text-sm font-medium text-slate-700 mb-1">Data de Nascimento</label>
           <input
+            id="pessoa-data-nascimento"
             type="date"
             value={form.data_nascimento}
             onChange={(e) => setForm({ ...form, data_nascimento: e.target.value })}
@@ -825,8 +837,9 @@ export function PessoaFormPage() {
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Estado Civil</label>
+          <label htmlFor="pessoa-estado-civil" className="block text-sm font-medium text-slate-700 mb-1">Estado Civil</label>
           <select
+            id="pessoa-estado-civil"
             aria-label="Estado Civil"
             value={form.estado_civil}
             onChange={(e) => {
@@ -851,8 +864,9 @@ export function PessoaFormPage() {
         {form.estado_civil === 'CASADO' && (
           <>
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Nome do cônjuge</label>
+              <label htmlFor="pessoa-nome-conjuge" className="block text-sm font-medium text-slate-700 mb-1">Nome do cônjuge</label>
               <input
+                id="pessoa-nome-conjuge"
                 value={form.nome_conjuge}
                 onChange={(e) => setForm({ ...form, nome_conjuge: e.target.value })}
                 placeholder="Nome completo do cônjuge"
@@ -860,8 +874,9 @@ export function PessoaFormPage() {
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Cônjuge é convertido?</label>
+              <label htmlFor="pessoa-conjuge-convertido" className="block text-sm font-medium text-slate-700 mb-1">Cônjuge é convertido?</label>
               <select
+                id="pessoa-conjuge-convertido"
                 aria-label="Cônjuge é convertido?"
                 value={form.conjuge_convertido}
                 onChange={(e) =>
@@ -877,8 +892,9 @@ export function PessoaFormPage() {
           </>
         )}
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Data de Conversão</label>
+          <label htmlFor="pessoa-data-conversao" className="block text-sm font-medium text-slate-700 mb-1">Data de Conversão</label>
           <input
+            id="pessoa-data-conversao"
             type="date"
             value={form.data_conversao}
             onChange={(e) => setForm({ ...form, data_conversao: e.target.value })}
@@ -886,8 +902,9 @@ export function PessoaFormPage() {
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Batizado(a)?</label>
+          <label htmlFor="pessoa-batizado" className="block text-sm font-medium text-slate-700 mb-1">Batizado(a)?</label>
           <select
+            id="pessoa-batizado"
             aria-label="Batizado(a)?"
             value={form.batizado}
             onChange={(e) => {
@@ -908,8 +925,9 @@ export function PessoaFormPage() {
         {form.batizado === 'true' && (
           <>
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Data do batismo</label>
+              <label htmlFor="pessoa-data-batismo" className="block text-sm font-medium text-slate-700 mb-1">Data do batismo</label>
               <input
+                id="pessoa-data-batismo"
                 type="date"
                 aria-label="Data do batismo"
                 value={form.data_batismo}
@@ -918,10 +936,11 @@ export function PessoaFormPage() {
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">
+              <label htmlFor="pessoa-local-batismo" className="block text-sm font-medium text-slate-700 mb-1">
                 Local / Igreja do batismo (opcional)
               </label>
               <input
+                id="pessoa-local-batismo"
                 aria-label="Local / Igreja do batismo"
                 value={form.local_batismo}
                 onChange={(e) => setForm({ ...form, local_batismo: e.target.value })}
@@ -1229,10 +1248,11 @@ export function PessoaFormPage() {
                       Preencha o campo E-mail acima para habilitar o acesso.
                     </p>
                   )}
-                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                  <label htmlFor="pessoa-conceder-perfil-acesso" className="block text-xs font-medium text-slate-600 mb-1">
                     Perfil de Acesso
                   </label>
                   <select
+                    id="pessoa-conceder-perfil-acesso"
                     aria-label="Perfil de Acesso"
                     value={perfilAcesso}
                     onChange={(e) => setPerfilAcesso(e.target.value)}
@@ -1252,54 +1272,61 @@ export function PessoaFormPage() {
       )}
 
       <div className="rounded-2xl bg-white p-5 border border-slate-200 space-y-3">
-        <div className="flex gap-2 border-b border-slate-100 pb-2">
-          <button
-            type="button"
-            onClick={() => setNotesTab('public')}
-            className={`min-h-[44px] px-3 rounded-xl text-sm font-medium ${
-              notesTab === 'public' ? 'bg-primary text-white' : 'text-slate-600'
-            }`}
-          >
+        <Tabs
+          variant="tablist"
+          idPrefix="pessoa-anotacoes"
+          ariaLabel="Tipo de anotações"
+          activeKey={notesTab}
+          onChange={(key) => setNotesTab(key as 'public' | 'private')}
+          items={[
+            { key: 'public', label: 'Anotações Públicas' },
+            ...(canSeePrivate ? [{ key: 'private', label: 'Anotações Privadas (Pastoral)' }] : []),
+          ]}
+          className="border-b border-slate-100 pb-2"
+        />
+        <TabPanel
+          id="pessoa-anotacoes-panel-public"
+          tabId="pessoa-anotacoes-tab-public"
+          active={notesTab === 'public'}
+          className="space-y-2"
+        >
+          <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+            Aviso de privacidade: estas anotações podem ser visualizadas pela própria pessoa no portal.
+          </p>
+          <label htmlFor="pessoa-anotacoes-publicas" className="sr-only">
             Anotações Públicas
-          </button>
-          {canSeePrivate && (
-            <button
-              type="button"
-              onClick={() => setNotesTab('private')}
-              className={`min-h-[44px] px-3 rounded-xl text-sm font-medium ${
-                notesTab === 'private' ? 'bg-slate-900 text-white' : 'text-slate-600'
-              }`}
-            >
-              Anotações Privadas (Pastoral)
-            </button>
-          )}
-        </div>
-        {notesTab === 'public' ? (
-          <div className="space-y-2">
-            <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
-              Aviso de privacidade: estas anotações podem ser visualizadas pela própria pessoa no portal.
-            </p>
-            <textarea
-              rows={3}
-              value={form.anotacoes_publicas}
-              onChange={(e) => setForm({ ...form, anotacoes_publicas: e.target.value })}
-              className="w-full rounded-xl border border-slate-300 p-3 text-sm"
-              placeholder="Visível ao membro no portal..."
-            />
-          </div>
-        ) : (
-          <div className="space-y-2">
+          </label>
+          <textarea
+            id="pessoa-anotacoes-publicas"
+            rows={3}
+            value={form.anotacoes_publicas}
+            onChange={(e) => setForm({ ...form, anotacoes_publicas: e.target.value })}
+            className="w-full rounded-xl border border-slate-300 p-3 text-sm"
+            placeholder="Visível ao membro no portal..."
+          />
+        </TabPanel>
+        {canSeePrivate && (
+          <TabPanel
+            id="pessoa-anotacoes-panel-private"
+            tabId="pessoa-anotacoes-tab-private"
+            active={notesTab === 'private'}
+            className="space-y-2"
+          >
             <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
               Restrito à liderança (ADMIN_GLOBAL / ADMIN_LOCAL); não visível ao membro.
             </p>
+            <label htmlFor="pessoa-anotacoes-privadas" className="sr-only">
+              Anotações Privadas (Pastoral)
+            </label>
             <textarea
+              id="pessoa-anotacoes-privadas"
               rows={3}
               value={form.anotacoes_privadas}
               onChange={(e) => setForm({ ...form, anotacoes_privadas: e.target.value })}
               className="w-full rounded-xl border border-slate-300 p-3 text-sm"
               placeholder="Restrito à liderança (ADMIN_GLOBAL / ADMIN_LOCAL)..."
             />
-          </div>
+          </TabPanel>
         )}
       </div>
 

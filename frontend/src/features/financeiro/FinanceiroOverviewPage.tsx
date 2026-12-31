@@ -10,6 +10,7 @@ import {
   YAxis,
 } from 'recharts';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
+import { Tabs } from '../../components/ui/Tabs';
 import { useAuth } from '../../contexts/AuthContext';
 import { financeiroApi } from './financeiroApi';
 import { formatBRL } from './formatBRL';
@@ -67,26 +68,18 @@ export function FinanceiroOverviewPage() {
         </div>
 
         {isGlobalPresbiterio && (
-          <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
-            <button
-              type="button"
-              onClick={() => setAbaPresbiterio('caixa')}
-              className={`min-h-[44px] rounded-lg px-3 text-sm font-medium ${
-                abaPresbiterio === 'caixa' ? 'bg-primary text-white' : 'text-slate-700'
-              }`}
-            >
-              Caixa do Presbitério
-            </button>
-            <button
-              type="button"
-              onClick={() => setAbaPresbiterio('consolidado')}
-              className={`min-h-[44px] rounded-lg px-3 text-sm font-medium ${
-                abaPresbiterio === 'consolidado' ? 'bg-primary text-white' : 'text-slate-700'
-              }`}
-            >
-              Consolidado (13 Igrejas)
-            </button>
-          </div>
+          <Tabs
+            variant="tablist"
+            idPrefix="fin-overview-presb"
+            ariaLabel="Visão financeira do presbitério"
+            activeKey={abaPresbiterio}
+            onChange={(key) => setAbaPresbiterio(key as 'caixa' | 'consolidado')}
+            items={[
+              { key: 'caixa', label: 'Caixa do Presbitério' },
+              { key: 'consolidado', label: 'Consolidado (13 Igrejas)' },
+            ]}
+            className="pb-0"
+          />
         )}
       </div>
 
@@ -140,22 +133,13 @@ export function FinanceiroOverviewPage() {
       ) : (
         <>
           {/* Atalhos de janela temporal */}
-          <div className="flex gap-2 overflow-x-auto pb-1">
-            {JANELAS.map((j) => (
-              <button
-                key={j.id}
-                type="button"
-                onClick={() => setJanela(j.id)}
-                className={`min-h-[44px] shrink-0 rounded-xl px-3.5 text-xs sm:text-sm font-medium border ${
-                  janela === j.id
-                    ? 'bg-slate-900 text-white border-slate-900'
-                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                }`}
-              >
-                {j.label}
-              </button>
-            ))}
-          </div>
+          <Tabs
+            variant="filter"
+            ariaLabel="Janela temporal financeira"
+            activeKey={janela}
+            onChange={setJanela}
+            items={JANELAS.map((j) => ({ key: j.id, label: j.label }))}
+          />
 
           {/* 6 KPIs */}
           {visaoQuery.isLoading ? (

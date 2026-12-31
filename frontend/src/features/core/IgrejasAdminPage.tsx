@@ -272,10 +272,11 @@ export function IgrejasAdminPage() {
 
           <div className="flex-1 min-w-[220px] space-y-2">
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label htmlFor="presb-nome-ministerio" className="block text-xs font-medium text-slate-700 mb-1">
                 Nome do Ministério do Presbitério
               </label>
               <input
+                id="presb-nome-ministerio"
                 type="text"
                 value={presbNomeMinisterio}
                 onChange={(e) => setPresbNomeMinisterio(e.target.value)}
@@ -420,6 +421,7 @@ export function IgrejasAdminPage() {
                 </button>
                 <button
                   type="button"
+                  aria-expanded={expandedDesignacoesId === ig.id}
                   onClick={() =>
                     setExpandedDesignacoesId((prev) => (prev === ig.id ? null : ig.id))
                   }
@@ -474,8 +476,9 @@ export function IgrejasAdminPage() {
         )}
 
         <div>
-          <label className="block text-xs font-medium text-slate-700 mb-1">Nome da Igreja *</label>
+          <label htmlFor="igreja-nome" className="block text-xs font-medium text-slate-700 mb-1">Nome da Igreja *</label>
           <input
+            id="igreja-nome"
             type="text"
             required
             placeholder="Ex.: Igreja Presbiteriana Renovada..."
@@ -485,10 +488,11 @@ export function IgrejasAdminPage() {
           />
         </div>
         <div>
-          <label className="block text-xs font-medium text-slate-700 mb-1">
+          <label htmlFor="igreja-nome-juventude" className="block text-xs font-medium text-slate-700 mb-1">
             Nome do Ministério / Grupo de Jovens *
           </label>
           <input
+            id="igreja-nome-juventude"
             type="text"
             required
             placeholder="Ex.: GAAJ"
@@ -498,7 +502,7 @@ export function IgrejasAdminPage() {
           />
         </div>
         <div>
-          <label className="block text-xs font-medium text-slate-700 mb-1">Logo do Ministério</label>
+          <span className="block text-xs font-medium text-slate-700 mb-1">Logo do Ministério</span>
           <div className="flex items-center gap-2">
             {resolveAssetUrl(logoUrl || null) && (
               <img
@@ -537,29 +541,41 @@ export function IgrejasAdminPage() {
             </p>
           )}
         </div>
-        <input
-          type="text"
-          required
-          placeholder="Slug (ex: vila-nova)"
-          value={slug}
-          onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
-          className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm"
-        />
+        <div>
+          <label htmlFor="igreja-slug" className="sr-only">Slug da Igreja *</label>
+          <input
+            id="igreja-slug"
+            type="text"
+            required
+            placeholder="Slug (ex: vila-nova)"
+            value={slug}
+            onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
+            className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm"
+          />
+        </div>
         <div className="grid grid-cols-2 gap-2">
-          <input
-            type="text"
-            placeholder="Cidade"
-            value={cidade}
-            onChange={(e) => setCidade(e.target.value)}
-            className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm"
-          />
-          <input
-            type="text"
-            placeholder="Bairro"
-            value={bairro}
-            onChange={(e) => setBairro(e.target.value)}
-            className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm"
-          />
+          <div>
+            <label htmlFor="igreja-cidade" className="sr-only">Cidade</label>
+            <input
+              id="igreja-cidade"
+              type="text"
+              placeholder="Cidade"
+              value={cidade}
+              onChange={(e) => setCidade(e.target.value)}
+              className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm"
+            />
+          </div>
+          <div>
+            <label htmlFor="igreja-bairro" className="sr-only">Bairro</label>
+            <input
+              id="igreja-bairro"
+              type="text"
+              placeholder="Bairro"
+              value={bairro}
+              onChange={(e) => setBairro(e.target.value)}
+              className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm"
+            />
+          </div>
         </div>
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">

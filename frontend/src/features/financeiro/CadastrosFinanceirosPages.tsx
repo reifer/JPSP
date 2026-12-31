@@ -1,8 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { Button } from '../../components/ui/Button';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
+import { FormField } from '../../components/ui/FormField';
+import { ModalDialog } from '../../components/ui/ModalDialog';
 import { financeiroApi } from './financeiroApi';
 import { formatBRL } from './formatBRL';
 
@@ -103,47 +106,60 @@ export function ContasPage() {
       </div>
       <div className="rounded-2xl bg-white p-4 border border-slate-200 space-y-3 h-fit">
         <h3 className="text-sm font-semibold">Nova Conta</h3>
-        <input type="text" placeholder="Nome da conta" value={nome} onChange={(e) => setNome(e.target.value)} className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm" />
-        <input type="number" step="0.01" placeholder="Saldo inicial (R$)" value={saldoInicial} onChange={(e) => setSaldoInicial(e.target.value)} className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm" />
-        <button type="button" disabled={createMut.isPending || !nome.trim()} onClick={() => createMut.mutate({ nome, saldo_inicial: Number(saldoInicial || 0) })} className="w-full min-h-[44px] rounded-xl bg-primary text-sm font-medium text-white disabled:opacity-60">
+        <FormField id="conta-nova-nome" label="Nome da conta" srOnlyLabel>
+          <input type="text" placeholder="Nome da conta" value={nome} onChange={(e) => setNome(e.target.value)} className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm" />
+        </FormField>
+        <FormField id="conta-nova-saldo" label="Saldo inicial (R$)" srOnlyLabel>
+          <input type="number" step="0.01" placeholder="Saldo inicial (R$)" value={saldoInicial} onChange={(e) => setSaldoInicial(e.target.value)} className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm" />
+        </FormField>
+        <Button variant="primary" disabled={createMut.isPending || !nome.trim()} onClick={() => createMut.mutate({ nome, saldo_inicial: Number(saldoInicial || 0) })} className="w-full">
           {createMut.isPending ? 'Criando...' : 'Criar Conta'}
-        </button>
+        </Button>
       </div>
 
-      {editing && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+      <ModalDialog
+        open={Boolean(editing)}
+        onClose={() => setEditing(null)}
+        title="Editar Conta"
+        disableEscape={updateMut.isPending}
+        closeOnBackdropClick={!updateMut.isPending}
+      >
+        {editing && (
           <form
             onSubmit={(e) => {
               e.preventDefault();
               updateMut.mutate();
             }}
-            className="w-full max-w-md rounded-2xl bg-white p-5 space-y-3"
+            className="space-y-3"
           >
-            <h3 className="font-semibold text-slate-900">Editar Conta</h3>
-            <input
-              required
-              value={editing.nome}
-              onChange={(e) => setEditing({ ...editing, nome: e.target.value })}
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-            />
-            <input
-              type="number"
-              step="0.01"
-              value={editing.saldo_inicial}
-              onChange={(e) => setEditing({ ...editing, saldo_inicial: e.target.value })}
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-            />
+            <FormField id="conta-edit-nome" label="Nome da conta *">
+              <input
+                required
+                value={editing.nome}
+                onChange={(e) => setEditing({ ...editing, nome: e.target.value })}
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+              />
+            </FormField>
+            <FormField id="conta-edit-saldo" label="Saldo inicial (R$)">
+              <input
+                type="number"
+                step="0.01"
+                value={editing.saldo_inicial}
+                onChange={(e) => setEditing({ ...editing, saldo_inicial: e.target.value })}
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+              />
+            </FormField>
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setEditing(null)} className="min-h-[44px] px-4 rounded-xl border border-slate-300 text-sm">
+              <Button variant="secondary" onClick={() => setEditing(null)}>
                 Cancelar
-              </button>
-              <button type="submit" disabled={updateMut.isPending} className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium disabled:opacity-60">
+              </Button>
+              <Button type="submit" variant="primary" disabled={updateMut.isPending}>
                 {updateMut.isPending ? 'Salvando...' : 'Salvar'}
-              </button>
+              </Button>
             </div>
           </form>
-        </div>
-      )}
+        )}
+      </ModalDialog>
 
       <ConfirmDeleteModal
         open={Boolean(deleteTarget)}
@@ -234,10 +250,12 @@ export function CategoriasPage() {
       </div>
       <div className="rounded-2xl bg-white p-4 border border-slate-200 space-y-3 h-fit">
         <h3 className="text-sm font-semibold">Nova Categoria ({aba})</h3>
-        <input type="text" placeholder="Nome" value={nome} onChange={(e) => setNome(e.target.value)} className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm" />
-        <button type="button" disabled={createMut.isPending || !nome.trim()} onClick={() => createMut.mutate({ nome, tipo: aba })} className="w-full min-h-[44px] rounded-xl bg-primary text-sm font-medium text-white disabled:opacity-60">
+        <FormField id="fin-cat-nova-nome" label="Nome da categoria" srOnlyLabel>
+          <input type="text" placeholder="Nome" value={nome} onChange={(e) => setNome(e.target.value)} className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm" />
+        </FormField>
+        <Button variant="primary" disabled={createMut.isPending || !nome.trim()} onClick={() => createMut.mutate({ nome, tipo: aba })} className="w-full">
           {createMut.isPending ? 'Salvando...' : 'Salvar Categoria'}
-        </button>
+        </Button>
       </div>
 
       <ConfirmDeleteModal
@@ -318,10 +336,12 @@ export function CentrosCustosPage() {
       </div>
       <div className="rounded-2xl bg-white p-4 border border-slate-200 space-y-3 h-fit">
         <h3 className="text-sm font-semibold">Novo Centro de Custo</h3>
-        <input type="text" placeholder="Nome" value={nome} onChange={(e) => setNome(e.target.value)} className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm" />
-        <button type="button" disabled={createMut.isPending || !nome.trim()} onClick={() => createMut.mutate({ nome })} className="w-full min-h-[44px] rounded-xl bg-primary text-sm font-medium text-white disabled:opacity-60">
+        <FormField id="fin-cc-novo-nome" label="Nome do centro de custo" srOnlyLabel>
+          <input type="text" placeholder="Nome" value={nome} onChange={(e) => setNome(e.target.value)} className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm" />
+        </FormField>
+        <Button variant="primary" disabled={createMut.isPending || !nome.trim()} onClick={() => createMut.mutate({ nome })} className="w-full">
           {createMut.isPending ? 'Salvando...' : 'Salvar'}
-        </button>
+        </Button>
       </div>
 
       <ConfirmDeleteModal
@@ -406,14 +426,18 @@ export function ContatosPage() {
       </div>
       <div className="rounded-2xl bg-white p-4 border border-slate-200 space-y-3 h-fit">
         <h3 className="text-sm font-semibold">Novo Contato</h3>
-        <select value={tipoPessoa} onChange={(e) => setTipoPessoa(e.target.value as 'PF' | 'PJ')} className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm">
-          <option value="PF">Pessoa Física (PF)</option>
-          <option value="PJ">Pessoa Jurídica (PJ)</option>
-        </select>
-        <input type="text" placeholder="Nome / Razão Social" value={nome} onChange={(e) => setNome(e.target.value)} className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm" />
-        <button type="button" disabled={createMut.isPending || !nome.trim()} onClick={() => createMut.mutate({ nome, tipo_pessoa: tipoPessoa })} className="w-full min-h-[44px] rounded-xl bg-primary text-sm font-medium text-white disabled:opacity-60">
+        <FormField id="fin-contato-tipo" label="Tipo de pessoa" srOnlyLabel>
+          <select value={tipoPessoa} onChange={(e) => setTipoPessoa(e.target.value as 'PF' | 'PJ')} className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm">
+            <option value="PF">Pessoa Física (PF)</option>
+            <option value="PJ">Pessoa Jurídica (PJ)</option>
+          </select>
+        </FormField>
+        <FormField id="fin-contato-nome" label="Nome / Razão Social" srOnlyLabel>
+          <input type="text" placeholder="Nome / Razão Social" value={nome} onChange={(e) => setNome(e.target.value)} className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm" />
+        </FormField>
+        <Button variant="primary" disabled={createMut.isPending || !nome.trim()} onClick={() => createMut.mutate({ nome, tipo_pessoa: tipoPessoa })} className="w-full">
           {createMut.isPending ? 'Salvando...' : 'Salvar Contato'}
-        </button>
+        </Button>
       </div>
 
       <ConfirmDeleteModal

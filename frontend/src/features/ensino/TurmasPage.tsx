@@ -2,8 +2,11 @@ import { FormEvent, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { Button } from '../../components/ui/Button';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
+import { FormField } from '../../components/ui/FormField';
+import { ModalDialog } from '../../components/ui/ModalDialog';
 import { useAuth } from '../../contexts/AuthContext';
 import {
   createTurma,
@@ -182,10 +185,15 @@ export function TurmasPage() {
       </div>
       )}
 
-      {createOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
-          <form onSubmit={handleCreateSubmit} className="w-full max-w-md rounded-2xl bg-white p-5 space-y-3">
-            <h3 className="font-semibold text-slate-900">Nova Turma</h3>
+      <ModalDialog
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="Nova Turma"
+        disableEscape={createMut.isPending}
+        closeOnBackdropClick={!createMut.isPending}
+      >
+        <form onSubmit={handleCreateSubmit} className="space-y-3">
+          <FormField id="turma-create-escola" label="Escola *">
             <select
               required
               value={escolaId}
@@ -197,6 +205,8 @@ export function TurmasPage() {
                 <option key={esc.id} value={esc.id}>{esc.nome}</option>
               ))}
             </select>
+          </FormField>
+          <FormField id="turma-create-nome" label="Nome da turma *">
             <input
               required
               value={nome}
@@ -204,6 +214,8 @@ export function TurmasPage() {
               placeholder="Nome da turma"
               className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
             />
+          </FormField>
+          <FormField id="turma-create-turno" label="Turno">
             <select
               value={turno}
               onChange={(e) => setTurno(e.target.value)}
@@ -213,60 +225,71 @@ export function TurmasPage() {
               <option value="TARDE">Tarde</option>
               <option value="NOITE">Noite</option>
             </select>
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setCreateOpen(false)} className="min-h-[44px] px-4 rounded-xl border border-slate-300 text-sm">
-                Cancelar
-              </button>
-              <button type="submit" disabled={createMut.isPending} className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium">
-                Criar
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+          </FormField>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setCreateOpen(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" variant="primary" disabled={createMut.isPending}>
+              Criar
+            </Button>
+          </div>
+        </form>
+      </ModalDialog>
 
-      {editing && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
-          <form onSubmit={handleEditSubmit} className="w-full max-w-md rounded-2xl bg-white p-5 space-y-3">
-            <h3 className="font-semibold text-slate-900">Editar Turma</h3>
-            <input
-              required
-              value={editing.nome}
-              onChange={(e) => setEditing({ ...editing, nome: e.target.value })}
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-            />
-            <select
-              aria-label="Turno da turma"
-              value={editing.turno}
-              onChange={(e) => setEditing({ ...editing, turno: e.target.value })}
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-            >
-              <option value="MANHA">Manhã</option>
-              <option value="TARDE">Tarde</option>
-              <option value="NOITE">Noite</option>
-            </select>
-            <select
-              aria-label="Status da turma"
-              value={editing.status}
-              onChange={(e) => setEditing({ ...editing, status: e.target.value as TurmaItem['status'] })}
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-            >
-              <option value="PREPARANDO">PREPARANDO</option>
-              <option value="EM_ANDAMENTO">EM_ANDAMENTO</option>
-              <option value="PAUSADA">PAUSADA</option>
-              <option value="FINALIZADA">FINALIZADA</option>
-            </select>
+      <ModalDialog
+        open={Boolean(editing)}
+        onClose={() => setEditing(null)}
+        title="Editar Turma"
+        disableEscape={updateMut.isPending}
+        closeOnBackdropClick={!updateMut.isPending}
+      >
+        {editing && (
+          <form onSubmit={handleEditSubmit} className="space-y-3">
+            <FormField id="turma-edit-nome" label="Nome da turma *">
+              <input
+                required
+                value={editing.nome}
+                onChange={(e) => setEditing({ ...editing, nome: e.target.value })}
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+              />
+            </FormField>
+            <FormField id="turma-edit-turno" label="Turno da turma">
+              <select
+                aria-label="Turno da turma"
+                value={editing.turno}
+                onChange={(e) => setEditing({ ...editing, turno: e.target.value })}
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+              >
+                <option value="MANHA">Manhã</option>
+                <option value="TARDE">Tarde</option>
+                <option value="NOITE">Noite</option>
+              </select>
+            </FormField>
+            <FormField id="turma-edit-status" label="Status da turma">
+              <select
+                aria-label="Status da turma"
+                value={editing.status}
+                onChange={(e) => setEditing({ ...editing, status: e.target.value as TurmaItem['status'] })}
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+              >
+                <option value="PREPARANDO">PREPARANDO</option>
+                <option value="EM_ANDAMENTO">EM_ANDAMENTO</option>
+                <option value="PAUSADA">PAUSADA</option>
+                <option value="FINALIZADA">FINALIZADA</option>
+              </select>
+            </FormField>
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setEditing(null)} className="min-h-[44px] px-4 rounded-xl border border-slate-300 text-sm">
+              <Button variant="secondary" onClick={() => setEditing(null)}>
                 Cancelar
-              </button>
-              <button type="submit" disabled={updateMut.isPending} className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium disabled:opacity-60">
+              </Button>
+              <Button type="submit" variant="primary" disabled={updateMut.isPending}>
                 {updateMut.isPending ? 'Salvando...' : 'Salvar'}
-              </button>
+              </Button>
             </div>
           </form>
-        </div>
-      )}
+        )}
+      </ModalDialog>
 
       <ConfirmDeleteModal
         open={Boolean(deleteTarget)}

@@ -5,7 +5,7 @@ import sharp from 'sharp';
 import { withTransaction } from '../../config/database';
 import { AppError } from '../../shared/errors/AppError';
 import { recordAuditLog } from '../../shared/middlewares/audit-log.interceptor';
-import { getUploadsRootDir } from '../uploads/uploads.routes';
+import { getUploadsRootDir, removeLocalUploadIfUnreferenced } from '../uploads/uploads.routes';
 import * as coreRepo from './core.repository';
 import {
   AtribuirDesignacaoInput,
@@ -230,6 +230,10 @@ export async function updateIgreja(req: Request, id: string, input: UpdateIgreja
     dados_novos: updated,
     ip_address: req.ip ?? null,
   });
+
+  if (before.logo_url && before.logo_url !== updated?.logo_url) {
+    void removeLocalUploadIfUnreferenced(before.logo_url).catch(() => undefined);
+  }
 
   return updated;
 }
@@ -537,6 +541,10 @@ export async function updatePresbiterioBranding(
     dados_novos: updated,
     ip_address: req.ip ?? null,
   });
+
+  if (before?.logo_url && before.logo_url !== updated.logo_url) {
+    void removeLocalUploadIfUnreferenced(before.logo_url).catch(() => undefined);
+  }
 
   return {
     ...updated,

@@ -596,7 +596,7 @@ export function CelulaChamadaDrawer({
                       onClick={() =>
                         setVisitantes((prev) => prev.filter((_, i) => i !== idx))
                       }
-                      className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center text-red-600"
+                      className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-red-600"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -638,7 +638,7 @@ export function CelulaChamadaDrawer({
           </div>
         </div>
 
-        <div className="p-4 border-t border-slate-200 space-y-2">
+        <div className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] md:pb-4 border-t border-slate-200 space-y-2">
           {(validationError || saveMut.isError) && (
             <p
               role="alert"

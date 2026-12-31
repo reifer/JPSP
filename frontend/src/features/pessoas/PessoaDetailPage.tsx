@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArrowLeft, ArrowRightLeft, Building2, Check, Pencil, Trash2 } from 'lucide-react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useAuth } from '../../contexts/AuthContext';
@@ -15,6 +15,7 @@ import { TransferirIgrejaModal } from './TransferirIgrejaModal';
 export function PessoaDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
   const qc = useQueryClient();
   const { contextoAtivo, usuario, celulasLideradas } = useAuth();
   const [confirmStatusOpen, setConfirmStatusOpen] = useState(false);
@@ -70,9 +71,25 @@ export function PessoaDetailPage() {
     papel === 'LIDER_CELULA' && !targetIsAdmin && ledIds.size > 0 && belongsToLedCelula;
   const canEdit = isAdmin || isSelf || canLiderManageTarget;
   const canTransferCelula = isAdmin || canLiderManageTarget;
+  const backFromState = (location.state as { from?: string } | null)?.from;
+  const backPath =
+    papel === 'MEMBRO'
+      ? backFromState && backFromState.startsWith('/') && !backFromState.startsWith('/pessoas')
+        ? backFromState
+        : '/'
+      : backFromState && backFromState.startsWith('/')
+      ? backFromState
+      : '/pessoas';
 
   return (
     <div className="space-y-4 pb-16">
+      <nav aria-label="Breadcrumb" className="text-xs text-slate-500 flex items-center gap-1.5">
+        <Link to={papel === 'MEMBRO' ? '/' : '/pessoas'} className="hover:text-primary font-medium">
+          {papel === 'MEMBRO' ? 'Início' : 'Pessoas'}
+        </Link>
+        <span>/</span>
+        <span className="text-slate-700 font-medium">Detalhes</span>
+      </nav>
       <div className="rounded-2xl bg-white p-5 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3.5">
           <UserAvatar nome={p.nome_completo} fotoUrl={p.foto_url} size="lg" />
@@ -86,7 +103,7 @@ export function PessoaDetailPage() {
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => navigate(papel === 'MEMBRO' ? '/' : '/pessoas')}
+            onClick={() => navigate(backPath)}
             className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 text-sm font-medium text-slate-700"
           >
             <ArrowLeft className="h-4 w-4" /> Voltar
@@ -103,6 +120,7 @@ export function PessoaDetailPage() {
           {canEdit && (
             <Link
               to={`/pessoas/${p.id}/editar`}
+              state={{ from: `${location.pathname}${location.search}` }}
               className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-medium text-white"
             >
               <Pencil className="h-4 w-4" /> Editar

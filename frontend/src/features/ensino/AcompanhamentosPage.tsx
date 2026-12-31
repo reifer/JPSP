@@ -291,8 +291,8 @@ export function AcompanhamentosPage() {
               <button type="button" onClick={() => setEditing(null)} className="min-h-[44px] px-4 rounded-xl border border-slate-300 text-sm">
                 Cancelar
               </button>
-              <button type="submit" className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium">
-                Salvar
+              <button type="submit" disabled={updateMut.isPending} className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium disabled:opacity-60">
+                {updateMut.isPending ? 'Salvando...' : 'Salvar'}
               </button>
             </div>
           </form>

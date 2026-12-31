@@ -22,8 +22,11 @@
   color: rgb(var(--color-primary-text-rgb, var(--color-primary-rgb, 30 58 138)) / var(--tw-text-opacity, 1));
 }
 
+html {
+  scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+}
+
 html,
 body {
   overflow-x: hidden;
-  padding-bottom: env(safe-area-inset-bottom);
 }

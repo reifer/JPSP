@@ -105,8 +105,8 @@ export function ContasPage() {
         <h3 className="text-sm font-semibold">Nova Conta</h3>
         <input type="text" placeholder="Nome da conta" value={nome} onChange={(e) => setNome(e.target.value)} className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm" />
         <input type="number" step="0.01" placeholder="Saldo inicial (R$)" value={saldoInicial} onChange={(e) => setSaldoInicial(e.target.value)} className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm" />
-        <button type="button" onClick={() => createMut.mutate({ nome, saldo_inicial: Number(saldoInicial || 0) })} className="w-full min-h-[44px] rounded-xl bg-primary text-sm font-medium text-white">
-          Criar Conta
+        <button type="button" disabled={createMut.isPending || !nome.trim()} onClick={() => createMut.mutate({ nome, saldo_inicial: Number(saldoInicial || 0) })} className="w-full min-h-[44px] rounded-xl bg-primary text-sm font-medium text-white disabled:opacity-60">
+          {createMut.isPending ? 'Criando...' : 'Criar Conta'}
         </button>
       </div>
 
@@ -137,8 +137,8 @@ export function ContasPage() {
               <button type="button" onClick={() => setEditing(null)} className="min-h-[44px] px-4 rounded-xl border border-slate-300 text-sm">
                 Cancelar
               </button>
-              <button type="submit" className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium">
-                Salvar
+              <button type="submit" disabled={updateMut.isPending} className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium disabled:opacity-60">
+                {updateMut.isPending ? 'Salvando...' : 'Salvar'}
               </button>
             </div>
           </form>
@@ -235,8 +235,8 @@ export function CategoriasPage() {
       <div className="rounded-2xl bg-white p-4 border border-slate-200 space-y-3 h-fit">
         <h3 className="text-sm font-semibold">Nova Categoria ({aba})</h3>
         <input type="text" placeholder="Nome" value={nome} onChange={(e) => setNome(e.target.value)} className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm" />
-        <button type="button" onClick={() => createMut.mutate({ nome, tipo: aba })} className="w-full min-h-[44px] rounded-xl bg-primary text-sm font-medium text-white">
-          Salvar Categoria
+        <button type="button" disabled={createMut.isPending || !nome.trim()} onClick={() => createMut.mutate({ nome, tipo: aba })} className="w-full min-h-[44px] rounded-xl bg-primary text-sm font-medium text-white disabled:opacity-60">
+          {createMut.isPending ? 'Salvando...' : 'Salvar Categoria'}
         </button>
       </div>
 
@@ -319,8 +319,8 @@ export function CentrosCustosPage() {
       <div className="rounded-2xl bg-white p-4 border border-slate-200 space-y-3 h-fit">
         <h3 className="text-sm font-semibold">Novo Centro de Custo</h3>
         <input type="text" placeholder="Nome" value={nome} onChange={(e) => setNome(e.target.value)} className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm" />
-        <button type="button" onClick={() => createMut.mutate({ nome })} className="w-full min-h-[44px] rounded-xl bg-primary text-sm font-medium text-white">
-          Salvar
+        <button type="button" disabled={createMut.isPending || !nome.trim()} onClick={() => createMut.mutate({ nome })} className="w-full min-h-[44px] rounded-xl bg-primary text-sm font-medium text-white disabled:opacity-60">
+          {createMut.isPending ? 'Salvando...' : 'Salvar'}
         </button>
       </div>
 
@@ -411,8 +411,8 @@ export function ContatosPage() {
           <option value="PJ">Pessoa Jurídica (PJ)</option>
         </select>
         <input type="text" placeholder="Nome / Razão Social" value={nome} onChange={(e) => setNome(e.target.value)} className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm" />
-        <button type="button" onClick={() => createMut.mutate({ nome, tipo_pessoa: tipoPessoa })} className="w-full min-h-[44px] rounded-xl bg-primary text-sm font-medium text-white">
-          Salvar Contato
+        <button type="button" disabled={createMut.isPending || !nome.trim()} onClick={() => createMut.mutate({ nome, tipo_pessoa: tipoPessoa })} className="w-full min-h-[44px] rounded-xl bg-primary text-sm font-medium text-white disabled:opacity-60">
+          {createMut.isPending ? 'Salvando...' : 'Salvar Contato'}
         </button>
       </div>
 

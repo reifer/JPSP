@@ -49,7 +49,7 @@ export function TenantSwitcher() {
               void switchContext({ modo: 'LOCAL', igreja_id: val });
             }
           }}
-          className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 shadow-sm focus:outline-none focus:ring-2 focus:ring-primary"
+          className="min-h-[44px] max-w-[9rem] sm:max-w-[14rem] md:max-w-xs truncate rounded-xl border border-slate-300 bg-white px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-medium text-slate-800 shadow-sm focus:outline-none focus:ring-2 focus:ring-primary"
         >
           <option value="PRESBITERIO">Visão Presbitério</option>
           {igrejas.map((ig) => (
@@ -84,7 +84,7 @@ export function TenantSwitcher() {
             });
           }
         }}
-        className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 shadow-sm"
+        className="min-h-[44px] max-w-[9rem] sm:max-w-[14rem] md:max-w-xs truncate rounded-xl border border-slate-300 bg-white px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-medium text-slate-800 shadow-sm"
       >
         {contextosDisponiveis.map((ctx) => (
           <option

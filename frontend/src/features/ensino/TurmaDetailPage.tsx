@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Trash2 } from 'lucide-react';
-import { useParams } from 'react-router-dom';
+import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
+import { Link, useParams } from 'react-router-dom';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
 import { isAdminRole, useOptionalAuth } from '../../lib/rbac';
@@ -91,9 +91,28 @@ export function TurmaDetailPage() {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl bg-white p-5 border border-slate-200">
-        <h2 className="text-lg font-semibold text-slate-900">{turma.nome}</h2>
-        <p className="text-xs text-slate-500">{turma.escola_nome} • {turma.turno} • {turma.status}</p>
+      <nav aria-label="Breadcrumb" className="text-xs text-slate-500 flex items-center gap-1.5">
+        <Link to="/ensino" className="hover:text-primary font-medium">
+          Ensino
+        </Link>
+        <span>/</span>
+        <Link to="/ensino/turmas" className="hover:text-primary font-medium">
+          Turmas
+        </Link>
+        <span>/</span>
+        <span className="text-slate-700 font-medium">Detalhes</span>
+      </nav>
+      <div className="rounded-2xl bg-white p-5 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-900">{turma.nome}</h2>
+          <p className="text-xs text-slate-500">{turma.escola_nome} • {turma.turno} • {turma.status}</p>
+        </div>
+        <Link
+          to="/ensino/turmas"
+          className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 text-sm font-medium text-slate-700"
+        >
+          <ArrowLeft className="h-4 w-4" /> Voltar
+        </Link>
       </div>
 
       {canManageMatriculas && turma.status !== 'FINALIZADA' && (

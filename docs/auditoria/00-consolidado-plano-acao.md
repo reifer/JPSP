@@ -237,7 +237,7 @@ Estes 6 blocos impedem operação segura ou quebram fluxos primários em 100% da
 - [x] **`PR-08` [P1]** — Transações, Eliminação de TOCTOU, Unicidade `email_login` & Soft-Delete (`DB-03`, `DB-04`, `DB-05`, `DB-10`, `API-12`, `DB-15`, `DB-16`) — *entregue em `1b26c52` (migration `024`)*
 - [x] **`PR-09` [P1]** — Timezone `America/Sao_Paulo`, Crons, Pool PostgreSQL & Web Push (`DB-06`, `FE-07`, `DB-18`, `API-09`, `API-16`, `SEC-08`, `API-17`, `FE-13`, `API-22`) — *validado localmente (aguardando commit)*
 - [x] **`PR-10` [P1]** — Erros HTTP/Frontend, Confirmações Destrutivas & Feedbacks Visíveis (`API-10`, `DB-12`, `SEC-12`, `SEC-15`, `API-14`, `API-15`, `FE-09`, `UX-04`, `UX-09` parcial) — *validado localmente (aguardando commit)*
-- [ ] **`PR-11` [P2]** — Ergonomia Mobile, `safe-area`, Paginação, Ciclo de Formulários & Uploads (`UX-05`, `UX-08`, `UX-09` parcial, `UX-10`, `UX-11`, `FE-08`, `FE-11`, `FE-16`, `UX-15`, `SEC-09`, `API-11`, `API-19`)
+- [x] **`PR-11` [P2]** — Ergonomia Mobile, `safe-area`, Paginação, Ciclo de Formulários & Uploads (`UX-05`, `UX-08`, `UX-09` parcial, `UX-10`, `UX-11`, `FE-08`, `FE-11`, `FE-16`, `UX-15`, `SEC-09`, `API-11`, `API-19`) — *validado localmente (aguardando commit)*
 - [ ] **`PR-12` [P2]** — Acessibilidade Sistêmica WCAG 2.1 A/AA & Primitivas de UI (`UX-06`, `UX-12`)
 - [ ] **`PR-13` [P2]** — Branding/Domínio, Tradução de `ENUM`s, `RRULE` & Infra PWA/Nginx/Stealth Gate (`UX-07`, `UX-13`, `UX-14`, `SEC-21`, `SEC-10`, `FE-10`, `FE-12` parcial, `SEC-16`, `SEC-23`, `SEC-24`, `FE-15` parcial)
 - [ ] **`PR-14` [P3]** — Governança `audit_logs` (LGPD/Imutabilidade), Higiene de Schema & `00-DB-SCHEMA-GLOBAL.md` (`DB-09`, `DB-11`, `DB-13`, `DB-14`, `DB-19`, `DB-20`, `DB-21`, `DB-22`, `SEC-19`, `API-20`)

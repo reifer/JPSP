@@ -127,12 +127,11 @@ presbiterioRouter.patch(
 );
 presbiterioRouter.post(
   '/branding/logo',
-  express.json({ limit: '4mb' }),
   roleGuard('ADMIN_GLOBAL'),
   validateDto({ body: z.object({ dataUrl: z.string().min(20) }) }),
   asyncHandler(async (req, res) => {
     const { dataUrl } = req.body as { dataUrl: string };
-    const saved = saveBase64Image(dataUrl, 'logos');
+    const saved = await saveBase64Image(dataUrl, 'logos');
     const updated = await coreService.updatePresbiterioBranding(req, { logo_url: saved.url });
     res.status(200).json({ data: updated });
   })

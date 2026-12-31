@@ -9,6 +9,7 @@ import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useAuth } from '../../contexts/AuthContext';
 import { resolveAssetUrl } from '../../lib/api-client';
 import { getLedCelulaIds } from '../../lib/rbac';
+import { useDebouncedValue } from '../../lib/useDebouncedValue';
 import { archiveCelula, CelulaItem, listCelulaCategorias, listCelulas } from './celulasApi';
 
 const DIA_LABELS: Record<string, string> = {
@@ -42,11 +43,14 @@ export function CelulasListPage() {
   const { contextoAtivo, celulasLideradas } = useAuth();
   const qc = useQueryClient();
   const [q, setQ] = useState('');
+  const debouncedQ = useDebouncedValue(q, 300);
   const [categoriaIds, setCategoriaIds] = useState<string[]>([]);
   const [perfis, setPerfis] = useState<string[]>([]);
   const [diasSemana, setDiasSemana] = useState<string[]>([]);
   const [turnos, setTurnos] = useState<string[]>([]);
   const [horario, setHorario] = useState('');
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(20);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<CelulaItem | null>(null);
 
@@ -74,20 +78,23 @@ export function CelulasListPage() {
   const categoriasDisponiveis = categoriasData?.data ?? [];
 
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['celulas', 'list', q, categoriaIds, perfis, diasSemana, turnos, horario],
+    queryKey: ['celulas', 'list', debouncedQ, categoriaIds, perfis, diasSemana, turnos, horario, page, perPage],
     queryFn: () =>
       listCelulas({
-        q: q.trim() || undefined,
+        q: debouncedQ.trim() || undefined,
         categoria_ids: categoriaIds.length > 0 ? categoriaIds.join(',') : undefined,
         perfil_genero: perfis.length > 0 ? perfis.join(',') : undefined,
         dia_semana: diasSemana.length > 0 ? diasSemana.join(',') : undefined,
         turno: turnos.length > 0 ? turnos.join(',') : undefined,
         horario: horario.trim() || undefined,
+        page: String(page),
+        per_page: String(perPage),
       }),
   });
 
   const celulas = data?.data ?? [];
   const totalResultados = data?.meta?.total ?? celulas.length;
+  const totalPages = data?.meta?.total_pages ?? 1;
 
   const activeFiltersCount =
     (q.trim() ? 1 : 0) +
@@ -104,6 +111,7 @@ export function CelulasListPage() {
     setDiasSemana([]);
     setTurnos([]);
     setHorario('');
+    setPage(1);
   }
 
   function renderFilters(idPrefix: string) {
@@ -119,7 +127,10 @@ export function CelulasListPage() {
               id={`${idPrefix}-search`}
               type="search"
               value={q}
-              onChange={(e) => setQ(e.target.value)}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setPage(1);
+              }}
               placeholder="Nome, bairro ou descrição..."
               className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white pl-9 pr-3 text-sm"
             />
@@ -135,12 +146,15 @@ export function CelulasListPage() {
               {categoriasDisponiveis.map((cat) => (
                 <label
                   key={cat.id}
-                  className="flex items-center gap-2.5 min-h-[36px] text-sm text-slate-700 cursor-pointer"
+                  className="flex items-center gap-2.5 min-h-[44px] text-sm text-slate-700 cursor-pointer"
                 >
                   <input
                     type="checkbox"
                     checked={categoriaIds.includes(cat.id)}
-                    onChange={() => setCategoriaIds((prev) => toggleInArray(prev, cat.id))}
+                    onChange={() => {
+                      setCategoriaIds((prev) => toggleInArray(prev, cat.id));
+                      setPage(1);
+                    }}
                     className="h-4 w-4 rounded border-slate-300 text-primary"
                   />
                   <span className="truncate">{cat.nome}</span>
@@ -154,11 +168,14 @@ export function CelulasListPage() {
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">Sexo / Perfil</p>
           <div className="space-y-1.5">
             {Object.entries(PERFIL_LABELS).map(([key, label]) => (
-              <label key={key} className="flex items-center gap-2.5 min-h-[36px] text-sm text-slate-700 cursor-pointer">
+              <label key={key} className="flex items-center gap-2.5 min-h-[44px] text-sm text-slate-700 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={perfis.includes(key)}
-                  onChange={() => setPerfis((prev) => toggleInArray(prev, key))}
+                  onChange={() => {
+                    setPerfis((prev) => toggleInArray(prev, key));
+                    setPage(1);
+                  }}
                   className="h-4 w-4 rounded border-slate-300 text-primary"
                 />
                 <span>{label}</span>
@@ -171,11 +188,14 @@ export function CelulasListPage() {
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">Dia da semana</p>
           <div className="space-y-1.5">
             {Object.entries(DIA_LABELS).map(([key, label]) => (
-              <label key={key} className="flex items-center gap-2.5 min-h-[36px] text-sm text-slate-700 cursor-pointer">
+              <label key={key} className="flex items-center gap-2.5 min-h-[44px] text-sm text-slate-700 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={diasSemana.includes(key)}
-                  onChange={() => setDiasSemana((prev) => toggleInArray(prev, key))}
+                  onChange={() => {
+                    setDiasSemana((prev) => toggleInArray(prev, key));
+                    setPage(1);
+                  }}
                   className="h-4 w-4 rounded border-slate-300 text-primary"
                 />
                 <span>{label}</span>
@@ -188,11 +208,14 @@ export function CelulasListPage() {
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">Horário</p>
           <div className="space-y-1.5 mb-2.5">
             {Object.entries(TURNO_LABELS).map(([key, label]) => (
-              <label key={key} className="flex items-center gap-2.5 min-h-[36px] text-sm text-slate-700 cursor-pointer">
+              <label key={key} className="flex items-center gap-2.5 min-h-[44px] text-sm text-slate-700 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={turnos.includes(key)}
-                  onChange={() => setTurnos((prev) => toggleInArray(prev, key))}
+                  onChange={() => {
+                    setTurnos((prev) => toggleInArray(prev, key));
+                    setPage(1);
+                  }}
                   className="h-4 w-4 rounded border-slate-300 text-primary"
                 />
                 <span>{label}</span>
@@ -206,7 +229,10 @@ export function CelulasListPage() {
             id={`${idPrefix}-horario`}
             type="time"
             value={horario}
-            onChange={(e) => setHorario(e.target.value)}
+            onChange={(e) => {
+              setHorario(e.target.value);
+              setPage(1);
+            }}
             className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-sm"
           />
         </div>
@@ -463,6 +489,47 @@ export function CelulasListPage() {
                   </div>
                 );
               })}
+            </div>
+          )}
+
+          {!isLoading && !isError && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+              <select
+                aria-label="Grupos por página"
+                value={perPage}
+                onChange={(e) => {
+                  setPerPage(Number(e.target.value));
+                  setPage(1);
+                }}
+                className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-2.5"
+              >
+                {[12, 20, 50, 100].map((n) => (
+                  <option key={n} value={n}>
+                    {n} por página
+                  </option>
+                ))}
+              </select>
+              <div className="flex items-center gap-2">
+                <span>
+                  Página {data?.meta?.page ?? page} de {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="min-h-[44px] px-3 rounded-xl border border-slate-300 bg-white font-medium text-slate-700 disabled:opacity-40"
+                >
+                  Anterior
+                </button>
+                <button
+                  type="button"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => p + 1)}
+                  className="min-h-[44px] px-3 rounded-xl border border-slate-300 bg-white font-medium text-slate-700 disabled:opacity-40"
+                >
+                  Próxima
+                </button>
+              </div>
             </div>
           )}
         </div>

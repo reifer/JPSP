@@ -8,6 +8,7 @@ import { startReunioesPendentesCronJob } from './modules/grupos/jobs/reunioes-pe
 import { startAcompanhamentosCronJob } from './modules/ensino/jobs/acompanhamento-atraso.cron';
 import { startEstudosNaoLidosCronJob } from './modules/ensino/jobs/estudos-nao-lidos.cron';
 import { startAgendaLembretesCronJob } from './modules/agenda/jobs/agenda-lembretes.cron';
+import { startOrphanUploadsCronJob } from './modules/uploads/jobs/orphan-uploads.cron';
 
 const cronTasks: ScheduledTask[] = [];
 let shuttingDown = false;
@@ -20,7 +21,8 @@ const server = app.listen(env.PORT, () => {
     startReunioesPendentesCronJob(),
     startAcompanhamentosCronJob(),
     startEstudosNaoLidosCronJob(),
-    startAgendaLembretesCronJob()
+    startAgendaLembretesCronJob(),
+    startOrphanUploadsCronJob()
   );
 });
 

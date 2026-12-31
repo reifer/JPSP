@@ -313,7 +313,7 @@ export function OrcamentosPage() {
         />
         <button
           type="button"
-          disabled={!nome.trim()}
+          disabled={!nome.trim() || createMut.isPending}
           onClick={() =>
             createMut.mutate({
               ano_fiscal: ano,
@@ -324,7 +324,7 @@ export function OrcamentosPage() {
           }
           className="min-h-[44px] rounded-xl bg-primary px-4 text-sm font-medium text-white disabled:opacity-40"
         >
-          Criar Orçamento
+          {createMut.isPending ? 'Criando...' : 'Criar Orçamento'}
         </button>
       </div>
 

@@ -95,7 +95,12 @@ export function TurmasPage() {
         <div className="flex justify-end">
           <button
             type="button"
-            onClick={() => setCreateOpen(true)}
+            onClick={() => {
+              setEscolaId('');
+              setNome('');
+              setTurno('NOITE');
+              setCreateOpen(true);
+            }}
             className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-medium text-white"
           >
             <Plus className="h-4 w-4" /> Nova Turma
@@ -231,6 +236,17 @@ export function TurmasPage() {
               className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
             />
             <select
+              aria-label="Turno da turma"
+              value={editing.turno}
+              onChange={(e) => setEditing({ ...editing, turno: e.target.value })}
+              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+            >
+              <option value="MANHA">Manhã</option>
+              <option value="TARDE">Tarde</option>
+              <option value="NOITE">Noite</option>
+            </select>
+            <select
+              aria-label="Status da turma"
               value={editing.status}
               onChange={(e) => setEditing({ ...editing, status: e.target.value as TurmaItem['status'] })}
               className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
@@ -244,8 +260,8 @@ export function TurmasPage() {
               <button type="button" onClick={() => setEditing(null)} className="min-h-[44px] px-4 rounded-xl border border-slate-300 text-sm">
                 Cancelar
               </button>
-              <button type="submit" className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium">
-                Salvar
+              <button type="submit" disabled={updateMut.isPending} className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium disabled:opacity-60">
+                {updateMut.isPending ? 'Salvando...' : 'Salvar'}
               </button>
             </div>
           </form>

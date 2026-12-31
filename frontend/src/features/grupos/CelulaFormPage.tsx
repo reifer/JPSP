@@ -1,7 +1,7 @@
 import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Camera, Save, Trash2, X } from 'lucide-react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { GroupCoverImage } from '../../components/ui/GroupCoverImage';
 import { ImageCropModal } from '../../components/ui/ImageCropModal';
 import { UserAvatar } from '../../components/ui/UserAvatar';
@@ -22,7 +22,14 @@ export function CelulaFormPage() {
   const { contextoAtivo } = useAuth();
   const isGlobalAdmin = contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL';
   const navigate = useNavigate();
+  const location = useLocation();
   const qc = useQueryClient();
+
+  function resolveBackPath(): string {
+    const from = (location.state as { from?: string } | null)?.from;
+    if (from && from.startsWith('/')) return from;
+    return isEditing && id ? `/celulas/${id}` : '/celulas';
+  }
 
   const [igrejaId, setIgrejaId] = useState(contextoAtivo?.igreja_id ?? '');
   const [nome, setNome] = useState('');
@@ -38,11 +45,13 @@ export function CelulaFormPage() {
   const [selectedCategoriaIds, setSelectedCategoriaIds] = useState<string[]>([]);
   const [uploadingCapa, setUploadingCapa] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [mediaNotice, setMediaNotice] = useState<string | null>(null);
   const [cropState, setCropState] = useState<{ file: File; target: 'capa' | 'avatar' } | null>(null);
   const [liderQuery, setLiderQuery] = useState('');
   const [selectedLideres, setSelectedLideres] = useState<Array<{ id: string; nome: string }>>([]);
   const [error, setError] = useState<string | null>(null);
   const [invalidFields, setInvalidFields] = useState<Record<string, boolean>>({});
+  const prevRouteIdRef = useRef<string | undefined>(id);
   const initializedIdRef = useRef<string | null>(null);
   const igrejaSelectRef = useRef<HTMLSelectElement | null>(null);
   const diaSemanaSelectRef = useRef<HTMLSelectElement | null>(null);
@@ -69,7 +78,32 @@ export function CelulaFormPage() {
   });
 
   useEffect(() => {
-    if (!detailData?.data) return;
+    if (prevRouteIdRef.current !== id) {
+      prevRouteIdRef.current = id;
+      initializedIdRef.current = null;
+      setIgrejaId(contextoAtivo?.igreja_id ?? '');
+      setNome('');
+      setDescricao('');
+      setCapaUrl('');
+      setAvatarUrl('');
+      setDataAbertura('');
+      setDiaSemana('');
+      setPerfilGenero('');
+      setHorario('');
+      setTurno('NAO_DEFINIDO');
+      setBairro('');
+      setSelectedCategoriaIds([]);
+      setLiderQuery('');
+      setSelectedLideres([]);
+      setCropState(null);
+      setMediaNotice(null);
+      setError(null);
+      setInvalidFields({});
+    }
+  }, [id, contextoAtivo?.igreja_id]);
+
+  useEffect(() => {
+    if (!isEditing || !id || !detailData?.data || detailData.data.id !== id) return;
     if (initializedIdRef.current === detailData.data.id) return;
     initializedIdRef.current = detailData.data.id;
     const c = detailData.data;
@@ -140,7 +174,7 @@ export function CelulaFormPage() {
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['celulas'] });
-      navigate(isEditing && id ? `/celulas/${id}` : '/celulas');
+      navigate(resolveBackPath());
     },
     onError: (err: Error) => setError(err.message),
   });
@@ -185,6 +219,7 @@ export function CelulaFormPage() {
       const res = await uploadImagem(croppedFile, 'grupos');
       if (target === 'capa') setCapaUrl(res.data.url);
       else setAvatarUrl(res.data.url);
+      setMediaNotice('Imagem carregada. Clique em Salvar para aplicar as alterações do grupo.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao enviar imagem.');
     } finally {
@@ -225,7 +260,22 @@ export function CelulaFormPage() {
   );
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5 pb-28">
+    <form onSubmit={handleSubmit} className="space-y-5 pb-[calc(9.5rem+env(safe-area-inset-bottom))] md:pb-28">
+      <nav aria-label="Breadcrumb" className="text-xs text-slate-500 flex items-center gap-1.5">
+        <Link to="/celulas" className="hover:text-primary font-medium">
+          Grupos
+        </Link>
+        {isEditing && id && (
+          <>
+            <span>/</span>
+            <Link to={`/celulas/${id}`} className="hover:text-primary font-medium truncate max-w-[12rem]">
+              {nome || 'Detalhes'}
+            </Link>
+          </>
+        )}
+        <span>/</span>
+        <span className="text-slate-700 font-medium">{isEditing ? 'Editar' : 'Novo Grupo'}</span>
+      </nav>
       <h2 className="text-lg font-semibold text-slate-900">
         {isEditing ? 'Editar Grupo' : 'Novo Grupo'}
       </h2>
@@ -241,7 +291,7 @@ export function CelulaFormPage() {
                 <span>{uploadingCapa ? 'Enviando...' : 'Upload Capa'}</span>
                 <input
                   type="file"
-                  accept="image/jpeg,image/png,image/webp"
+                  accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
                   onChange={(e) => void handleImageUpload(e, 'capa')}
                   disabled={uploadingCapa}
                   className="sr-only"
@@ -250,7 +300,10 @@ export function CelulaFormPage() {
               {capaUrl && (
                 <button
                   type="button"
-                  onClick={() => setCapaUrl('')}
+                  onClick={() => {
+                    setCapaUrl('');
+                    setMediaNotice('Capa removida. Clique em Salvar para confirmar.');
+                  }}
                   className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-red-200 px-3 text-sm font-medium text-red-700"
                 >
                   <Trash2 className="h-4 w-4" /> Remover Capa
@@ -269,7 +322,7 @@ export function CelulaFormPage() {
                   <span>{uploadingAvatar ? 'Enviando...' : 'Upload Avatar'}</span>
                   <input
                     type="file"
-                    accept="image/jpeg,image/png,image/webp"
+                    accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
                     onChange={(e) => void handleImageUpload(e, 'avatar')}
                     disabled={uploadingAvatar}
                     className="sr-only"
@@ -278,13 +331,21 @@ export function CelulaFormPage() {
                 {avatarUrl && (
                   <button
                     type="button"
-                    onClick={() => setAvatarUrl('')}
+                    onClick={() => {
+                      setAvatarUrl('');
+                      setMediaNotice('Avatar removido. Clique em Salvar para confirmar.');
+                    }}
                     className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-red-200 px-3 text-sm font-medium text-red-700"
                   >
                     <Trash2 className="h-4 w-4" /> Remover
                   </button>
                 )}
               </div>
+              {mediaNotice && (
+                <p role="status" className="text-xs font-medium text-amber-700">
+                  {mediaNotice}
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -495,7 +556,7 @@ export function CelulaFormPage() {
                           type="button"
                           onClick={() => handleRemoveLider(l.id)}
                           aria-label={`Remover líder ${l.nome}`}
-                          className="min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded-lg hover:bg-slate-200"
+                          className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg hover:bg-slate-200"
                         >
                           <X className="h-3.5 w-3.5" />
                         </button>
@@ -509,7 +570,10 @@ export function CelulaFormPage() {
         )}
       </div>
 
-      <div className="fixed bottom-16 md:bottom-0 left-0 right-0 z-20 bg-white border-t border-slate-200 px-4 py-3 flex flex-wrap items-center justify-end gap-3">
+      <div
+        data-sticky-action-bar="true"
+        className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] md:bottom-0 md:pb-[max(0.75rem,env(safe-area-inset-bottom))] left-0 right-0 z-30 bg-white border-t border-slate-200 px-4 py-3 flex flex-wrap items-center justify-end gap-3"
+      >
         {error && (
           <p role="alert" className="w-full md:w-auto md:mr-auto text-xs font-medium text-red-700">
             {error}
@@ -517,7 +581,7 @@ export function CelulaFormPage() {
         )}
         <button
           type="button"
-          onClick={() => navigate('/celulas')}
+          onClick={() => navigate(resolveBackPath())}
           className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-slate-300 px-4 text-sm"
         >
           <ArrowLeft className="h-4 w-4" /> Voltar

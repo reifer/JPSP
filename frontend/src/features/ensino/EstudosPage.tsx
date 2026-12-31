@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowUpDown,
@@ -15,6 +15,7 @@ import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { useAuth } from '../../contexts/AuthContext';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
 import { formatDateOnlyPtBr } from '../../lib/formatDate';
+import { useDebouncedValue } from '../../lib/useDebouncedValue';
 import { listCelulas } from '../grupos/celulasApi';
 import {
   createEstudo,
@@ -31,8 +32,35 @@ import {
 
 type SortByField = 'titulo' | 'categoria' | 'temporada_serie' | 'data_referencia' | 'created_at';
 
+function useIsMobileViewport(): boolean {
+  const getMatches = () => {
+    if (typeof window === 'undefined') return false;
+    if (typeof window.matchMedia === 'function') {
+      const mql = window.matchMedia('(max-width: 767px)');
+      if (typeof mql?.matches === 'boolean' && mql.matches) return true;
+    }
+    return window.innerWidth > 0 && window.innerWidth < 768;
+  };
+
+  const [isMobile, setIsMobile] = useState(getMatches);
+
+  useEffect(() => {
+    const onChange = () => setIsMobile(getMatches());
+    window.addEventListener('resize', onChange);
+    const mql = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 767px)') : null;
+    mql?.addEventListener?.('change', onChange);
+    return () => {
+      window.removeEventListener('resize', onChange);
+      mql?.removeEventListener?.('change', onChange);
+    };
+  }, []);
+
+  return isMobile;
+}
+
 export function EstudosPage() {
   const qc = useQueryClient();
+  const isMobileViewport = useIsMobileViewport();
   const { contextoAtivo } = useAuth();
   const isGlobal = contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL';
   const canManage =
@@ -41,6 +69,7 @@ export function EstudosPage() {
     (contextoAtivo?.designacoes ?? []).includes('ESTUDOS');
 
   const [q, setQ] = useState('');
+  const debouncedQ = useDebouncedValue(q, 300);
   const [categoriaFiltro, setCategoriaFiltro] = useState('');
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState<20 | 50 | 100 | 200>(20);
@@ -55,6 +84,29 @@ export function EstudosPage() {
     criadoEm: true,
   });
   const [colsMenuOpen, setColsMenuOpen] = useState(false);
+  const colsMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!colsMenuOpen) return;
+    const onPointerDown = (event: MouseEvent | TouchEvent) => {
+      if (colsMenuRef.current && !colsMenuRef.current.contains(event.target as Node)) {
+        setColsMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setColsMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('touchstart', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('touchstart', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [colsMenuOpen]);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingEstudo, setEditingEstudo] = useState<EstudoItem | null>(null);
@@ -92,10 +144,10 @@ export function EstudosPage() {
   const gruposDisponiveis = celulasData?.data ?? [];
 
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['ensino', 'estudos', q, categoriaFiltro, page, perPage, sortBy, sortDir],
+    queryKey: ['ensino', 'estudos', debouncedQ, categoriaFiltro, page, perPage, sortBy, sortDir],
     queryFn: () =>
       listEstudos({
-        q: q.trim() || undefined,
+        q: debouncedQ.trim() || undefined,
         categoria_id: categoriaFiltro || undefined,
         page,
         per_page: perPage,
@@ -312,63 +364,70 @@ export function EstudosPage() {
             ))}
           </select>
 
-          <div className="relative">
+          <div ref={colsMenuRef} className="relative">
             <button
               type="button"
+              aria-expanded={colsMenuOpen}
+              aria-haspopup="menu"
               onClick={() => setColsMenuOpen((v) => !v)}
               className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700"
             >
               <Columns3 className="h-4 w-4" /> Colunas
             </button>
             {colsMenuOpen && (
-              <div className="absolute right-0 mt-1 w-48 rounded-xl border border-slate-200 bg-white p-3 shadow-lg z-20 space-y-2">
-                <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+              <div role="menu" className="absolute right-0 mt-1 w-48 rounded-xl border border-slate-200 bg-white p-3 shadow-lg z-20 space-y-1">
+                <label className="min-h-[44px] flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={visibleCols.categoria}
                     onChange={(e) =>
                       setVisibleCols((prev) => ({ ...prev, categoria: e.target.checked }))
                     }
+                    className="h-4 w-4"
                   />
                   Categoria
                 </label>
-                <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <label className="min-h-[44px] flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={visibleCols.textoBiblico}
                     onChange={(e) =>
                       setVisibleCols((prev) => ({ ...prev, textoBiblico: e.target.checked }))
                     }
+                    className="h-4 w-4"
                   />
                   Texto bíblico
                 </label>
-                <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <label className="min-h-[44px] flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={visibleCols.temporada}
                     onChange={(e) =>
                       setVisibleCols((prev) => ({ ...prev, temporada: e.target.checked }))
                     }
+                    className="h-4 w-4"
                   />
                   Temporada/Série
                 </label>
-                <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <label className="min-h-[44px] flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={visibleCols.dataReferencia}
                     onChange={(e) =>
                       setVisibleCols((prev) => ({ ...prev, dataReferencia: e.target.checked }))
                     }
+                    className="h-4 w-4"
                   />
                   Data referência
                 </label>
-                <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <label className="min-h-[44px] flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={visibleCols.criadoEm}
                     onChange={(e) =>
                       setVisibleCols((prev) => ({ ...prev, criadoEm: e.target.checked }))
                     }
+                    className="h-4 w-4"
                   />
                   Criado em
                 </label>
@@ -412,6 +471,65 @@ export function EstudosPage() {
               title="Nenhum estudo encontrado."
               description="Ajuste os filtros ou cadastre um novo estudo bíblico."
             />
+          </div>
+        ) : isMobileViewport ? (
+          <div className="divide-y divide-slate-100" data-testid="estudos-mobile-cards">
+            {estudos.map((e) => {
+              const canMutate = canManage && (isGlobal || e.escopo === 'LOCAL');
+              return (
+                <article key={e.id} className="p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="font-semibold text-slate-900 text-sm">{e.titulo}</h3>
+                      <p className="text-xs text-slate-500">
+                        {e.codigo !== undefined ? `#${e.codigo} · ` : ''}
+                        {e.categoria_nome ?? 'Sem categoria'}
+                        {e.temporada_serie ? ` · ${e.temporada_serie}` : ''}
+                      </p>
+                    </div>
+                    {e.escopo === 'PRESBITERIO' && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 text-indigo-700 px-2 py-0.5 text-[11px] font-medium shrink-0">
+                        <Globe className="h-3 w-3" /> Presbitério
+                      </span>
+                    )}
+                  </div>
+                  {(e.texto_biblico || e.data_referencia) && (
+                    <p className="text-xs text-slate-600">
+                      {e.texto_biblico ?? ''}
+                      {e.texto_biblico && e.data_referencia ? ' · ' : ''}
+                      {e.data_referencia ? formatDateOnlyPtBr(e.data_referencia) : ''}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setSelected(e)}
+                      className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-xs font-medium text-slate-700"
+                    >
+                      <Eye className="h-4 w-4" /> Visualizar
+                    </button>
+                    {canMutate && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(e)}
+                          className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-xs font-medium text-slate-700"
+                        >
+                          <Pencil className="h-4 w-4" /> Editar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(e)}
+                          className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-red-200 px-3 text-xs font-medium text-red-700"
+                        >
+                          <Trash2 className="h-4 w-4" /> Excluir
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -572,7 +690,7 @@ export function EstudosPage() {
                 type="button"
                 disabled={page <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="min-h-[36px] px-3 rounded-lg border border-slate-200 disabled:opacity-50"
+                className="min-h-[44px] px-3 rounded-lg border border-slate-200 disabled:opacity-50"
               >
                 Anterior
               </button>
@@ -580,7 +698,7 @@ export function EstudosPage() {
                 type="button"
                 disabled={page >= meta.total_pages}
                 onClick={() => setPage((p) => p + 1)}
-                className="min-h-[36px] px-3 rounded-lg border border-slate-200 disabled:opacity-50"
+                className="min-h-[44px] px-3 rounded-lg border border-slate-200 disabled:opacity-50"
               >
                 Próxima
               </button>
@@ -692,7 +810,7 @@ export function EstudosPage() {
                 <button
                   type="button"
                   onClick={() => setNovaCatOpen((v) => !v)}
-                  className="text-xs font-medium text-primary hover:underline"
+                  className="min-h-[44px] px-2 text-xs font-medium text-primary hover:underline"
                 >
                   + Nova categoria
                 </button>
@@ -742,7 +860,7 @@ export function EstudosPage() {
                         type="button"
                         aria-label={`Excluir categoria ${c.nome}`}
                         onClick={() => setDeleteCatTarget(c)}
-                        className="min-h-[28px] min-w-[28px] inline-flex items-center justify-center rounded-full text-slate-500 hover:text-red-700"
+                        className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full text-slate-500 hover:text-red-700"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -847,7 +965,7 @@ export function EstudosPage() {
                         onClick={() =>
                           setFormDatasPlanejadas((prev) => prev.filter((item) => item !== d))
                         }
-                        className="text-slate-400 hover:text-red-600"
+                        className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-slate-500 hover:text-red-600"
                       >
                         ×
                       </button>
@@ -865,7 +983,7 @@ export function EstudosPage() {
                       return (
                         <label
                           key={g.id}
-                          className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs cursor-pointer"
+                          className="min-h-[44px] flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs cursor-pointer"
                         >
                           <input
                             type="checkbox"

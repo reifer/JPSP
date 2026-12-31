@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ArrowLeft,
   ArrowRightLeft,
   BarChart3,
   GitBranch,
@@ -217,6 +218,13 @@ export function CelulaDetailPage() {
 
   return (
     <div className="space-y-5 pb-20">
+      <nav aria-label="Breadcrumb" className="text-xs text-slate-500 flex items-center gap-1.5">
+        <Link to="/celulas" className="hover:text-primary font-medium">
+          Grupos
+        </Link>
+        <span>/</span>
+        <span className="text-slate-700 font-medium">Detalhes</span>
+      </nav>
       {/* Cabeçalho de ações */}
       <div className="rounded-2xl bg-white p-5 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -232,6 +240,12 @@ export function CelulaDetailPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link
+            to="/celulas"
+            className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 text-sm font-medium text-slate-700"
+          >
+            <ArrowLeft className="h-4 w-4" /> Voltar
+          </Link>
           {canEdit && (
             <Link
               to={`/celulas/${celula.id}/editar`}
@@ -631,7 +645,7 @@ export function CelulaDetailPage() {
                                 setEditingReuniao(r);
                                 setChamadaOpen(true);
                               }}
-                              className="min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-700"
+                              className="min-h-[44px] inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-700"
                             >
                               <Pencil className="h-3.5 w-3.5" /> Editar
                             </button>

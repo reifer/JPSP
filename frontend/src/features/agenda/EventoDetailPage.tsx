@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { QrCode, RefreshCw, Ticket, UserCheck, XCircle } from 'lucide-react';
-import { useParams } from 'react-router-dom';
+import { ArrowLeft, QrCode, RefreshCw, Ticket, UserCheck, XCircle } from 'lucide-react';
+import { Link, useParams } from 'react-router-dom';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
 import {
   clearSyncedCheckins,
@@ -242,11 +242,30 @@ export function EventoDetailPage() {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl bg-white p-5 border border-slate-200 space-y-1">
-        <h2 className="text-lg font-semibold text-slate-900">{ev.titulo}</h2>
-        <p className="text-xs text-slate-500">
-          {new Date(ev.inicio_em).toLocaleString('pt-BR')} • {ev.vagas_ocupadas} inscritos • {ev.total_checkins} check-ins
-        </p>
+      <nav aria-label="Breadcrumb" className="text-xs text-slate-500 flex items-center gap-1.5">
+        <Link to="/agenda" className="hover:text-primary font-medium">
+          Agenda
+        </Link>
+        <span>/</span>
+        <Link to="/agenda/eventos" className="hover:text-primary font-medium">
+          Eventos
+        </Link>
+        <span>/</span>
+        <span className="text-slate-700 font-medium">Detalhes</span>
+      </nav>
+      <div className="rounded-2xl bg-white p-5 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-1">
+          <h2 className="text-lg font-semibold text-slate-900">{ev.titulo}</h2>
+          <p className="text-xs text-slate-500">
+            {new Date(ev.inicio_em).toLocaleString('pt-BR')} • {ev.vagas_ocupadas} inscritos • {ev.total_checkins} check-ins
+          </p>
+        </div>
+        <Link
+          to="/agenda/eventos"
+          className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 text-sm font-medium text-slate-700"
+        >
+          <ArrowLeft className="h-4 w-4" /> Voltar
+        </Link>
       </div>
 
       {auth !== null && (ev.status === 'PUBLICADO' || Boolean(minhaInscricao)) && (

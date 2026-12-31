@@ -46,7 +46,7 @@ export function BottomNav() {
       {moreOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 md:hidden" onClick={() => setMoreOpen(false)}>
           <div
-            className="absolute bottom-16 left-0 right-0 rounded-t-2xl bg-white p-4 shadow-xl border-t border-slate-200 space-y-2"
+            className="absolute bottom-[calc(4rem+env(safe-area-inset-bottom))] left-0 right-0 rounded-t-2xl bg-white p-4 shadow-xl border-t border-slate-200 space-y-2"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">

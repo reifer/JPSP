@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Cropper, { Area } from 'react-easy-crop';
 import { X } from 'lucide-react';
 import { convertHeicToJpeg, isHeicFile } from '../../lib/heic-converter';
@@ -34,22 +34,30 @@ function canvasToBlob(
 
 export const AVATAR_MAX_DIMENSION = 1024;
 export const AVATAR_MAX_TARGET_BYTES = Math.floor(2.5 * 1024 * 1024);
+export const MAX_SAFE_CANVAS_PIXELS = 16_000_000;
 
 export async function cropAndCompressImage(
   imageSrc: string,
   pixelCrop: Area,
   categoria: 'avatars' | 'logos' | 'grupos',
-  originalFile: File
+  originalFile: File,
+  preloadedImage?: HTMLImageElement | null
 ): Promise<File> {
-  const image = await loadImage(imageSrc);
+  const image = preloadedImage ?? (await loadImage(imageSrc));
   const initialMaxDimension = categoria === 'grupos' ? 1600 : AVATAR_MAX_DIMENSION;
   const targetMaxBytes =
     categoria === 'grupos' ? Math.floor(4.5 * 1024 * 1024) : AVATAR_MAX_TARGET_BYTES;
   const targetLabel = categoria === 'grupos' ? '4,5 MB' : '2,5 MB';
 
-  const baseScale = Math.min(
+  const safeCropWidth = Math.max(1, pixelCrop.width);
+  const safeCropHeight = Math.max(1, pixelCrop.height);
+  const areaScaleCap = Math.min(
     1,
-    initialMaxDimension / Math.max(pixelCrop.width, pixelCrop.height, 1)
+    Math.sqrt(MAX_SAFE_CANVAS_PIXELS / (safeCropWidth * safeCropHeight))
+  );
+  const baseScale = Math.min(
+    areaScaleCap,
+    initialMaxDimension / Math.max(safeCropWidth, safeCropHeight)
   );
   const scaleFactors = [1, 0.75, 0.55];
   const qualities = [0.88, 0.78, 0.68, 0.56, 0.45];
@@ -150,11 +158,13 @@ export function ImageCropModal({
   const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(null);
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const loadedImageRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
     if (!file) {
       setImageSrc(null);
       setPreparedFile(null);
+      loadedImageRef.current = null;
       setConverting(false);
       setError(null);
       return;
@@ -166,6 +176,7 @@ export function ImageCropModal({
     async function prepare() {
       setImageSrc(null);
       setPreparedFile(null);
+      loadedImageRef.current = null;
       setCroppedAreaPixels(null);
       setCrop({ x: 0, y: 0 });
       setZoom(1);
@@ -197,18 +208,25 @@ export function ImageCropModal({
       setPreparedFile(readyFile);
       setImageSrc(objectUrl);
 
-      void loadImage(objectUrl).catch(() => {
-        if (cancelled) return;
-        if (objectUrl) {
-          URL.revokeObjectURL(objectUrl);
-          objectUrl = null;
-        }
-        setImageSrc(null);
-        setPreparedFile(null);
-        setError(
-          'Falha ao carregar a imagem para recorte. Tente selecionar outro arquivo em JPEG, PNG ou WebP.'
-        );
-      });
+      void loadImage(objectUrl)
+        .then((img) => {
+          if (!cancelled) {
+            loadedImageRef.current = img;
+          }
+        })
+        .catch(() => {
+          if (cancelled) return;
+          if (objectUrl) {
+            URL.revokeObjectURL(objectUrl);
+            objectUrl = null;
+          }
+          loadedImageRef.current = null;
+          setImageSrc(null);
+          setPreparedFile(null);
+          setError(
+            'Falha ao carregar a imagem para recorte. Tente selecionar outro arquivo em JPEG, PNG ou WebP.'
+          );
+        });
     }
 
     void prepare();
@@ -238,7 +256,8 @@ export function ImageCropModal({
         imageSrc,
         croppedAreaPixels,
         categoria,
-        preparedFile ?? file
+        preparedFile ?? file,
+        loadedImageRef.current
       );
       onConfirm(croppedFile);
     } catch (err) {

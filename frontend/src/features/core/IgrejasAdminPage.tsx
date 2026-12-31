@@ -23,6 +23,7 @@ export function IgrejasAdminPage() {
   const [cidade, setCidade] = useState('');
   const [bairro, setBairro] = useState('');
   const [uploadingIgrejaLogo, setUploadingIgrejaLogo] = useState(false);
+  const [igrejaLogoNotice, setIgrejaLogoNotice] = useState<string | null>(null);
   const [cropLogoState, setCropLogoState] = useState<{
     file: File;
     target: 'presbiterio' | 'igreja';
@@ -110,6 +111,7 @@ export function IgrejasAdminPage() {
       setCorPrimaria(DEFAULT_PRIMARY_HEX);
       setCidade('');
       setBairro('');
+      setIgrejaLogoNotice(null);
       setError(null);
     },
     onError: (err: Error) => setError(err.message),
@@ -178,6 +180,7 @@ export function IgrejasAdminPage() {
     try {
       const res = await uploadImagem(file, 'logos');
       setLogoUrl(res.data.url);
+      setIgrejaLogoNotice('Logo carregada. Clique em Salvar para aplicar na igreja.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao enviar logo.');
     } finally {
@@ -303,7 +306,7 @@ export function IgrejasAdminPage() {
               <span>{uploadingPresbLogo ? 'Enviando...' : 'Enviar Logo'}</span>
               <input
                 type="file"
-                accept="image/jpeg,image/png,image/webp,image/svg+xml"
+                accept="image/jpeg,image/png,image/webp,image/svg+xml,image/heic,image/heif,.heic,.heif"
                 onChange={(e) => void handlePresbLogoUpload(e)}
                 disabled={uploadingPresbLogo}
                 className="sr-only"
@@ -509,7 +512,7 @@ export function IgrejasAdminPage() {
               <span>{uploadingIgrejaLogo ? 'Enviando...' : 'Upload Logo'}</span>
               <input
                 type="file"
-                accept="image/jpeg,image/png,image/webp"
+                accept="image/jpeg,image/png,image/webp,image/svg+xml,image/heic,image/heif,.heic,.heif"
                 onChange={(e) => void handleIgrejaLogoUpload(e)}
                 disabled={uploadingIgrejaLogo}
                 className="sr-only"
@@ -518,13 +521,21 @@ export function IgrejasAdminPage() {
             {logoUrl && (
               <button
                 type="button"
-                onClick={() => setLogoUrl('')}
+                onClick={() => {
+                  setLogoUrl('');
+                  setIgrejaLogoNotice('Logo removida. Clique em Salvar para confirmar.');
+                }}
                 className="min-h-[44px] px-2.5 rounded-xl border border-red-200 text-xs text-red-700"
               >
                 Remover
               </button>
             )}
           </div>
+          {igrejaLogoNotice && (
+            <p role="status" className="mt-1 text-xs font-medium text-amber-700">
+              {igrejaLogoNotice}
+            </p>
+          )}
         </div>
         <input
           type="text"
@@ -563,7 +574,7 @@ export function IgrejasAdminPage() {
                 setCorPrimaria(e.target.value);
                 setError(null);
               }}
-              className="h-10 w-14 rounded border border-slate-200 cursor-pointer"
+              className="min-h-[44px] h-11 w-14 rounded border border-slate-200 cursor-pointer"
             />
             <span className="text-xs font-mono text-slate-600">{colorEval.hex}</span>
             <span
@@ -597,7 +608,7 @@ export function IgrejasAdminPage() {
                   setCorPrimaria(colorEval.accessibleTextHex);
                   setError(null);
                 }}
-                className="min-h-[36px] inline-flex items-center rounded-lg border border-amber-300 bg-white px-2.5 text-xs font-medium text-amber-900 hover:bg-amber-100"
+                className="min-h-[44px] inline-flex items-center rounded-lg border border-amber-300 bg-white px-2.5 text-xs font-medium text-amber-900 hover:bg-amber-100"
               >
                 Ajustar para contraste AA ({colorEval.accessibleTextHex})
               </button>
@@ -616,6 +627,9 @@ export function IgrejasAdminPage() {
                 setSlug('');
                 setLogoUrl('');
                 setCorPrimaria(DEFAULT_PRIMARY_HEX);
+                setCidade('');
+                setBairro('');
+                setIgrejaLogoNotice(null);
                 setError(null);
               }}
               className="min-h-[44px] flex-1 rounded-xl border border-slate-200 text-sm"

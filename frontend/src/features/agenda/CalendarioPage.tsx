@@ -99,9 +99,17 @@ export function CalendarioPage() {
   const [igrejaAtivId, setIgrejaAtivId] = useState('');
   const [createError, setCreateError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [icsFallbackOpen, setIcsFallbackOpen] = useState(false);
 
   const [viewItem, setViewItem] = useState<CalendarioItem | null>(null);
-  const [editAtiv, setEditAtiv] = useState<{ id: string; titulo: string } | null>(null);
+  const [editAtiv, setEditAtiv] = useState<{
+    id: string;
+    titulo: string;
+    inicio_em: string;
+    fim_em: string;
+    local: string;
+    descricao: string;
+  } | null>(null);
   const [deleteAtiv, setDeleteAtiv] = useState<CalendarioItem | null>(null);
 
   const [catNome, setCatNome] = useState('');
@@ -188,7 +196,14 @@ export function CalendarioPage() {
   });
 
   const updateAtivMut = useMutation({
-    mutationFn: () => updateAtividade(editAtiv!.id, { titulo: editAtiv!.titulo }),
+    mutationFn: () =>
+      updateAtividade(editAtiv!.id, {
+        titulo: editAtiv!.titulo.trim(),
+        ...(editAtiv!.inicio_em ? { inicio_em: new Date(editAtiv!.inicio_em).toISOString() } : {}),
+        ...(editAtiv!.fim_em ? { fim_em: new Date(editAtiv!.fim_em).toISOString() } : {}),
+        local: editAtiv!.local.trim() || null,
+        descricao: editAtiv!.descricao.trim() || null,
+      }),
     onSuccess: () => {
       setEditAtiv(null);
       void qc.invalidateQueries({ queryKey: ['agenda', 'calendario'] });
@@ -234,10 +249,19 @@ export function CalendarioPage() {
       : API_BASE_URL;
   const icsUrl = `${resolvedApiBase}/public/${slug}/agenda.ics`;
 
-  function handleCopyIcs() {
-    void navigator.clipboard.writeText(icsUrl);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  async function handleCopyIcs() {
+    setCopied(false);
+    setIcsFallbackOpen(false);
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error('Clipboard API indisponível');
+      }
+      await navigator.clipboard.writeText(icsUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setIcsFallbackOpen(true);
+    }
   }
 
   function handleSubmit(e: FormEvent) {
@@ -301,6 +325,31 @@ export function CalendarioPage() {
           </button>
         )}
       </div>
+
+      {icsFallbackOpen && (
+        <div role="status" className="rounded-2xl bg-amber-50 border border-amber-200 p-3 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-amber-900">
+              Não foi possível copiar automaticamente. Copie o link abaixo:
+            </span>
+            <button
+              type="button"
+              onClick={() => setIcsFallbackOpen(false)}
+              className="min-h-[44px] px-2.5 text-xs font-medium text-amber-900 underline"
+            >
+              Fechar
+            </button>
+          </div>
+          <input
+            type="text"
+            readOnly
+            aria-label="Link do calendário .ics"
+            value={icsUrl}
+            onFocus={(e) => e.currentTarget.select()}
+            className="w-full min-h-[44px] rounded-xl border border-amber-300 bg-white px-3 text-xs font-mono text-slate-800"
+          />
+        </div>
+      )}
 
       <div className="rounded-2xl bg-white p-3 sm:p-4 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -437,7 +486,16 @@ export function CalendarioPage() {
                     <>
                       <button
                         type="button"
-                        onClick={() => setEditAtiv({ id: item.id, titulo: item.titulo })}
+                        onClick={() =>
+                          setEditAtiv({
+                            id: item.id,
+                            titulo: item.titulo,
+                            inicio_em: item.inicio_em ? toLocalDateTimeInput(new Date(item.inicio_em)) : '',
+                            fim_em: item.fim_em ? toLocalDateTimeInput(new Date(item.fim_em)) : '',
+                            local: item.local ?? '',
+                            descricao: item.descricao ?? '',
+                          })
+                        }
                         className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-slate-200 text-slate-700"
                         aria-label={`Editar ${item.titulo}`}
                       >
@@ -493,10 +551,11 @@ export function CalendarioPage() {
                       />
                       <button
                         type="button"
+                        disabled={updateCatMut.isPending}
                         onClick={() => updateCatMut.mutate()}
-                        className="min-h-[44px] px-3 rounded-xl bg-primary text-white text-xs"
+                        className="min-h-[44px] px-3 rounded-xl bg-primary text-white text-xs disabled:opacity-60"
                       >
-                        Salvar
+                        {updateCatMut.isPending ? 'Salvando...' : 'Salvar'}
                       </button>
                     </div>
                   ) : (
@@ -683,21 +742,51 @@ export function CalendarioPage() {
               e.preventDefault();
               updateAtivMut.mutate();
             }}
-            className="w-full max-w-md rounded-2xl bg-white p-5 space-y-3"
+            className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-5 space-y-3"
           >
             <h3 className="font-semibold text-slate-900">Editar Atividade</h3>
             <input
               required
+              aria-label="Título da atividade"
               value={editAtiv.titulo}
               onChange={(e) => setEditAtiv({ ...editAtiv, titulo: e.target.value })}
               className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+            />
+            <input
+              type="datetime-local"
+              aria-label="Início da atividade"
+              value={editAtiv.inicio_em}
+              onChange={(e) => setEditAtiv({ ...editAtiv, inicio_em: e.target.value })}
+              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+            />
+            <input
+              type="datetime-local"
+              aria-label="Término da atividade"
+              value={editAtiv.fim_em}
+              onChange={(e) => setEditAtiv({ ...editAtiv, fim_em: e.target.value })}
+              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+            />
+            <input
+              aria-label="Local da atividade"
+              placeholder="Local (opcional)"
+              value={editAtiv.local}
+              onChange={(e) => setEditAtiv({ ...editAtiv, local: e.target.value })}
+              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+            />
+            <textarea
+              rows={2}
+              aria-label="Descrição da atividade"
+              placeholder="Descrição (opcional)"
+              value={editAtiv.descricao}
+              onChange={(e) => setEditAtiv({ ...editAtiv, descricao: e.target.value })}
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
             />
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setEditAtiv(null)} className="min-h-[44px] px-4 rounded-xl border border-slate-300 text-sm">
                 Cancelar
               </button>
-              <button type="submit" className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium">
-                Salvar
+              <button type="submit" disabled={updateAtivMut.isPending} className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium disabled:opacity-60">
+                {updateAtivMut.isPending ? 'Salvando...' : 'Salvar'}
               </button>
             </div>
           </form>

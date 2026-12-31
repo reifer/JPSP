@@ -4,6 +4,7 @@ import { Eye, Globe, Pencil, Trash2 } from 'lucide-react';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
 import { useAuth } from '../../contexts/AuthContext';
+import { resolveAssetUrl } from '../../lib/api-client';
 import { createMural, deleteMural, listMurais, MuralItem, updateMural } from './agendaApi';
 
 export function MuraisPage() {
@@ -131,7 +132,13 @@ export function MuraisPage() {
                 )}
               </div>
               {m.conteudo_texto && <p className="text-sm text-slate-700">{m.conteudo_texto}</p>}
-              {m.imagem_url && <img src={m.imagem_url} alt={m.titulo ?? 'Aviso'} className="rounded-xl mt-2" />}
+              {m.imagem_url && (
+                <img
+                  src={resolveAssetUrl(m.imagem_url) ?? m.imagem_url}
+                  alt={m.titulo ?? 'Aviso'}
+                  className="rounded-xl mt-2"
+                />
+              )}
               <div className="pt-2 border-t border-slate-100 flex justify-end gap-1.5">
                 <button
                   type="button"
@@ -179,6 +186,13 @@ export function MuraisPage() {
           <div className="w-full max-w-md rounded-2xl bg-white p-5 space-y-3 text-sm" onClick={(e) => e.stopPropagation()}>
             <h3 className="font-semibold text-slate-900 text-base">{viewItem.titulo ?? 'Aviso'}</h3>
             {viewItem.conteudo_texto && <p className="text-slate-700">{viewItem.conteudo_texto}</p>}
+            {viewItem.imagem_url && (
+              <img
+                src={resolveAssetUrl(viewItem.imagem_url) ?? viewItem.imagem_url}
+                alt={viewItem.titulo ?? 'Aviso'}
+                className="rounded-xl max-h-80 object-contain"
+              />
+            )}
             <div className="flex justify-end">
               <button type="button" onClick={() => setViewItem(null)} className="min-h-[44px] px-4 rounded-xl border border-slate-300">
                 Fechar
@@ -209,8 +223,8 @@ export function MuraisPage() {
               <button type="button" onClick={() => setEditing(null)} className="min-h-[44px] px-4 rounded-xl border border-slate-300 text-sm">
                 Cancelar
               </button>
-              <button type="submit" className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium">
-                Salvar
+              <button type="submit" disabled={updateMut.isPending} className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium disabled:opacity-60">
+                {updateMut.isPending ? 'Salvando...' : 'Salvar'}
               </button>
             </div>
           </form>

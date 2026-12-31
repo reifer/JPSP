@@ -20,7 +20,11 @@ import { agendaRouter, publicAgendaRouter } from './modules/agenda/agenda.routes
 import { ensinoRouter } from './modules/ensino/ensino.routes';
 import { financeiroRouter } from './modules/financeiro/routes/financeiro.routes';
 import { dashboardRouter } from './modules/dashboard/routes/dashboard.routes';
-import { getUploadsRootDir, uploadsRouter } from './modules/uploads/uploads.routes';
+import {
+  getUploadsRootDir,
+  UPLOAD_JSON_BODY_LIMIT,
+  uploadsRouter,
+} from './modules/uploads/uploads.routes';
 
 export const app = express();
 
@@ -50,6 +54,7 @@ app.use(
 );
 app.use(cookieParser());
 app.use('/api/v1/uploads', uploadsRouter);
+app.use('/api/v1/presbiterio/branding/logo', express.json({ limit: UPLOAD_JSON_BODY_LIMIT }));
 app.use(express.json({ limit: '2mb' }));
 
 app.get('/api/v1/health', async (_req, res) => {
@@ -78,6 +83,8 @@ app.use(
   '/uploads',
   (_req, res, next) => {
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
     next();
   },
   express.static(uploadsRoot, { maxAge: '7d' })

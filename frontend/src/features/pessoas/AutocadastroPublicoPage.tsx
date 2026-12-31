@@ -66,6 +66,9 @@ export function AutocadastroPublicoPage() {
               className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
             />
             <input
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
               value={telefone}
               onChange={(e) => setTelefone(e.target.value)}
               placeholder="WhatsApp (DDD + número)"

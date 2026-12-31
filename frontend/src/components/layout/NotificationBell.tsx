@@ -150,7 +150,7 @@ export function NotificationBell() {
             className="fixed inset-0 z-40 bg-slate-900/30 md:bg-transparent"
             onClick={() => setOpen(false)}
           />
-          <div className="fixed bottom-0 left-0 right-0 z-50 md:absolute md:bottom-auto md:left-auto md:right-0 md:top-12 md:w-96 rounded-t-2xl md:rounded-2xl bg-white border border-slate-200 shadow-xl flex flex-col max-h-[80vh]">
+          <div className="fixed bottom-0 left-0 right-0 z-50 md:absolute md:bottom-auto md:left-auto md:right-0 md:top-12 md:w-96 rounded-t-2xl md:rounded-2xl bg-white border border-slate-200 shadow-xl flex flex-col max-h-[80vh] pb-[env(safe-area-inset-bottom)] md:pb-0">
             <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
               <span className="text-sm font-semibold text-slate-900">
                 Notificações ({totalNaoLidas})

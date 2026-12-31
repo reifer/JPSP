@@ -1,12 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Columns3, Filter, Phone, Plus, Search, Trash2, X } from 'lucide-react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useAuth } from '../../contexts/AuthContext';
 import { isAdminRole } from '../../lib/rbac';
+import { useDebouncedValue } from '../../lib/useDebouncedValue';
 import { AprovarPendenteModal } from './AprovarPendenteModal';
 import {
   ALL_22_COLUMNS,
@@ -27,16 +28,19 @@ const STATUS_TABS = [
 export function PessoasListPage() {
   const { contextoAtivo, usuario } = useAuth();
   const queryClient = useQueryClient();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const categoriaIdsParam = searchParams.get('categoriaIds') ?? '';
   const [status, setStatus] = useState<string>('ATIVO');
   const [q, setQ] = useState('');
+  const debouncedQ = useDebouncedValue(q, 300);
   const [genero, setGenero] = useState('');
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(100);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
   const [colsOpen, setColsOpen] = useState(false);
+  const colsMenuRef = useRef<HTMLDivElement | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<PessoaItem | null>(null);
   const [deactivateTarget, setDeactivateTarget] = useState<PessoaItem | null>(null);
   const [batchArchiveOpen, setBatchArchiveOpen] = useState(false);
@@ -45,6 +49,7 @@ export function PessoasListPage() {
   const isAdmin = isAdminRole(contextoAtivo?.papel_codigo);
   const canHardDelete = isAdmin;
   const isLiderOnly = contextoAtivo?.papel_codigo === 'LIDER_CELULA';
+  const currentLocationFrom = `${location.pathname}${location.search}`;
   const [visibleCols, setVisibleCols] = useState<string[]>([
     'nome_completo',
     ...(contextoAtivo?.modo === 'PRESBITERIO' ? ['igreja_nome'] : []),
@@ -54,12 +59,39 @@ export function PessoasListPage() {
     'status',
   ]);
 
+  useEffect(() => {
+    if (!colsOpen) return;
+    const onPointerDown = (event: MouseEvent | TouchEvent) => {
+      if (colsMenuRef.current && !colsMenuRef.current.contains(event.target as Node)) {
+        setColsOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setColsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('touchstart', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('touchstart', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [colsOpen]);
+
+  useEffect(() => {
+    setPage(1);
+    setSelectedIds([]);
+  }, [categoriaIdsParam]);
+
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['pessoas', 'list', status, q, genero, categoriaIdsParam, page, perPage],
+    queryKey: ['pessoas', 'list', status, debouncedQ, genero, categoriaIdsParam, page, perPage],
     queryFn: () =>
       listPessoas({
         status,
-        q,
+        q: debouncedQ,
         genero,
         categoriaIds: categoriaIdsParam || undefined,
         page,
@@ -141,6 +173,7 @@ export function PessoasListPage() {
               onClick={() => {
                 setStatus(tab.key);
                 setPage(1);
+                setSelectedIds([]);
               }}
               className={`min-h-[44px] px-3.5 py-2 rounded-xl text-sm font-medium inline-flex items-center gap-2 ${
                 status === tab.key
@@ -158,6 +191,7 @@ export function PessoasListPage() {
 
         <Link
           to="/pessoas/novo"
+          state={{ from: currentLocationFrom }}
           className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-medium text-white shadow-sm"
         >
           <Plus className="h-4 w-4" />
@@ -171,7 +205,11 @@ export function PessoasListPage() {
           <input
             type="search"
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setPage(1);
+              setSelectedIds([]);
+            }}
             placeholder="Buscar por nome, CPF, e-mail ou telefone..."
             className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white pl-9 pr-3 text-sm"
           />
@@ -199,9 +237,11 @@ export function PessoasListPage() {
           </button>
         )}
 
-        <div className="relative hidden md:block">
+        <div ref={colsMenuRef} className="relative hidden md:block">
           <button
             type="button"
+            aria-expanded={colsOpen}
+            aria-haspopup="menu"
             onClick={() => setColsOpen((p) => !p)}
             className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700"
           >
@@ -209,9 +249,9 @@ export function PessoasListPage() {
             Colunas ({visibleCols.length}/22)
           </button>
           {colsOpen && (
-            <div className="absolute right-0 top-12 z-30 w-64 max-h-80 overflow-y-auto rounded-xl bg-white border border-slate-200 shadow-lg p-3 space-y-1">
+            <div role="menu" className="absolute right-0 top-12 z-30 w-64 max-h-80 overflow-y-auto rounded-xl bg-white border border-slate-200 shadow-lg p-3 space-y-1">
               {ALL_22_COLUMNS.map((col) => (
-                <label key={col.key} className="flex items-center gap-2 text-xs py-1 cursor-pointer">
+                <label key={col.key} className="min-h-[44px] flex items-center gap-2.5 text-xs px-1 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={visibleCols.includes(col.key)}
@@ -220,6 +260,7 @@ export function PessoasListPage() {
                         prev.includes(col.key) ? prev.filter((c) => c !== col.key) : [...prev, col.key]
                       )
                     }
+                    className="h-4 w-4"
                   />
                   <span>{col.label}</span>
                 </label>
@@ -271,7 +312,7 @@ export function PessoasListPage() {
                   <div className="flex items-center gap-3 min-w-0">
                     <UserAvatar nome={p.nome_completo} fotoUrl={p.foto_url} size="sm" />
                     <div className="min-w-0">
-                      <Link to={`/pessoas/${p.id}`} className="font-semibold text-slate-900 hover:text-primary block truncate">
+                      <Link to={`/pessoas/${p.id}`} state={{ from: currentLocationFrom }} className="font-semibold text-slate-900 hover:text-primary block truncate">
                         {p.nome_completo}
                       </Link>
                       <p className="text-xs text-slate-500 truncate">{p.igreja_nome}</p>
@@ -304,6 +345,7 @@ export function PessoasListPage() {
                     )}
                     <Link
                       to={`/pessoas/${p.id}`}
+                      state={{ from: currentLocationFrom }}
                       className="min-h-[44px] inline-flex items-center px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-700"
                     >
                       Abrir
@@ -349,6 +391,7 @@ export function PessoasListPage() {
                           aria-label={`Selecionar ${p.nome_completo}`}
                           checked={selectedIds.includes(p.id)}
                           onChange={() => toggleSelect(p.id)}
+                          className="h-5 w-5"
                         />
                       </td>
                     )}
@@ -357,7 +400,7 @@ export function PessoasListPage() {
                         {col.key === 'nome_completo' ? (
                           <div className="flex items-center gap-2.5">
                             <UserAvatar nome={p.nome_completo} fotoUrl={p.foto_url} size="sm" />
-                            <Link to={`/pessoas/${p.id}`} className="font-medium text-slate-900 hover:text-primary">
+                            <Link to={`/pessoas/${p.id}`} state={{ from: currentLocationFrom }} className="font-medium text-slate-900 hover:text-primary">
                               {p.nome_completo}
                             </Link>
                           </div>
@@ -366,48 +409,51 @@ export function PessoasListPage() {
                         )}
                       </td>
                     ))}
-                    <td className="p-3 text-right space-x-2">
-                      {isAdmin && p.status === 'PENDENTE_REVISAO' && (
-                        <button
-                          type="button"
-                          onClick={() => setReviewTarget(p)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white"
-                        >
-                          <Check className="h-3.5 w-3.5" /> Aprovar
-                        </button>
-                      )}
-                      {canEditRow(p) && (
-                        <Link
-                          to={`/pessoas/${p.id}/editar`}
-                          className="text-xs font-medium text-primary hover:underline"
-                        >
-                          Editar
-                        </Link>
-                      )}
-                      {isAdmin && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (p.status === 'INATIVO') {
-                              statusMut.mutate({ id: p.id, status: 'ATIVO' });
-                            } else {
-                              setDeactivateTarget(p);
-                            }
-                          }}
-                          className="text-xs text-slate-600 hover:text-amber-700"
-                        >
-                          {p.status === 'INATIVO' ? 'Reativar' : 'Desativar'}
-                        </button>
-                      )}
-                      {canHardDelete && p.id !== usuario?.pessoa_id && (
-                        <button
-                          type="button"
-                          onClick={() => setDeleteTarget(p)}
-                          className="text-xs text-red-600 hover:underline"
-                        >
-                          Excluir
-                        </button>
-                      )}
+                    <td className="p-3 text-right">
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        {isAdmin && p.status === 'PENDENTE_REVISAO' && (
+                          <button
+                            type="button"
+                            onClick={() => setReviewTarget(p)}
+                            className="min-h-[44px] inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-xs font-medium text-white"
+                          >
+                            <Check className="h-3.5 w-3.5" /> Aprovar
+                          </button>
+                        )}
+                        {canEditRow(p) && (
+                          <Link
+                            to={`/pessoas/${p.id}/editar`}
+                            state={{ from: currentLocationFrom }}
+                            className="min-h-[44px] inline-flex items-center px-2.5 text-xs font-medium text-primary hover:underline"
+                          >
+                            Editar
+                          </Link>
+                        )}
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (p.status === 'INATIVO') {
+                                statusMut.mutate({ id: p.id, status: 'ATIVO' });
+                              } else {
+                                setDeactivateTarget(p);
+                              }
+                            }}
+                            className="min-h-[44px] inline-flex items-center px-2 text-xs text-slate-600 hover:text-amber-700"
+                          >
+                            {p.status === 'INATIVO' ? 'Reativar' : 'Desativar'}
+                          </button>
+                        )}
+                        {canHardDelete && p.id !== usuario?.pessoa_id && (
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(p)}
+                            className="min-h-[44px] inline-flex items-center px-2 text-xs text-red-600 hover:underline"
+                          >
+                            Excluir
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -417,21 +463,50 @@ export function PessoasListPage() {
         </>
       )}
 
-      <div className="flex items-center justify-between text-xs text-slate-600">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
         <select
+          aria-label="Itens por página"
           value={perPage}
-          onChange={(e) => setPerPage(Number(e.target.value))}
+          onChange={(e) => {
+            setPerPage(Number(e.target.value));
+            setPage(1);
+            setSelectedIds([]);
+          }}
           className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-2.5"
         >
-          {[10, 25, 50, 100, 250, 500, 1000].map((n) => (
+          {[10, 25, 50, 100, 200].map((n) => (
             <option key={n} value={n}>
               {n} por página
             </option>
           ))}
         </select>
-        <span>
-          Página {data?.meta.page ?? 1} de {data?.meta.totalPages ?? 1}
-        </span>
+        <div className="flex items-center gap-2">
+          <span>
+            Página {data?.meta.page ?? page} de {data?.meta.totalPages ?? 1}
+          </span>
+          <button
+            type="button"
+            disabled={page <= 1}
+            onClick={() => {
+              setPage((p) => Math.max(1, p - 1));
+              setSelectedIds([]);
+            }}
+            className="min-h-[44px] px-3 rounded-xl border border-slate-300 bg-white font-medium text-slate-700 disabled:opacity-40"
+          >
+            Anterior
+          </button>
+          <button
+            type="button"
+            disabled={page >= (data?.meta.totalPages ?? 1)}
+            onClick={() => {
+              setPage((p) => p + 1);
+              setSelectedIds([]);
+            }}
+            className="min-h-[44px] px-3 rounded-xl border border-slate-300 bg-white font-medium text-slate-700 disabled:opacity-40"
+          >
+            Próxima
+          </button>
+        </div>
       </div>
 
       {filterDrawerOpen && (
@@ -451,7 +526,11 @@ export function PessoasListPage() {
               <label className="text-sm font-medium text-slate-700">Gênero</label>
               <select
                 value={genero}
-                onChange={(e) => setGenero(e.target.value)}
+                onChange={(e) => {
+                  setGenero(e.target.value);
+                  setPage(1);
+                  setSelectedIds([]);
+                }}
                 className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
               >
                 <option value="">Todos</option>

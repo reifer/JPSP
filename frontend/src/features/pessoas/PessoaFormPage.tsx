@@ -1,7 +1,7 @@
 import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Camera, Save, Trash2 } from 'lucide-react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { ImageCropModal } from '../../components/ui/ImageCropModal';
 import { useAuth } from '../../contexts/AuthContext';
@@ -56,6 +56,7 @@ export function PessoaFormPage() {
   const { id } = useParams();
   const isEdit = Boolean(id);
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
   const { contextoAtivo, usuario, refreshSession } = useAuth();
   const canSeePrivate =
@@ -64,6 +65,22 @@ export function PessoaFormPage() {
   const isGlobalAdmin = contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL';
   const isLiderCelula = contextoAtivo?.papel_codigo === 'LIDER_CELULA';
   const isSelfEdit = isEdit && Boolean(usuario?.pessoa_id) && usuario?.pessoa_id === id && !canSeePrivate;
+  const isMembroRole = contextoAtivo?.papel_codigo === 'MEMBRO';
+
+  function resolveBackPath(): string {
+    if (isMembroRole) {
+      const from = (location.state as { from?: string } | null)?.from;
+      if (from && from.startsWith('/') && !from.startsWith('/pessoas')) {
+        return from;
+      }
+      return '/';
+    }
+    const from = (location.state as { from?: string } | null)?.from;
+    if (from && from.startsWith('/')) {
+      return from;
+    }
+    return isEdit && id ? `/pessoas/${id}` : '/pessoas';
+  }
 
   const perfilOptions = isGlobalAdmin
     ? [
@@ -104,12 +121,14 @@ export function PessoaFormPage() {
     celulas_lideradas_ids: string[];
     perfilAcesso: string;
     camposSerialized: string;
+    scalarForm: typeof INITIAL_FORM_STATE;
   }>({
     categoria_ids: [],
     cargo_ids: [],
     celulas_lideradas_ids: [],
     perfilAcesso: 'MEMBRO',
     camposSerialized: '[]',
+    scalarForm: INITIAL_FORM_STATE,
   });
   const errorRef = useRef<HTMLParagraphElement | null>(null);
 
@@ -151,6 +170,11 @@ export function PessoaFormPage() {
       prevRouteIdRef.current = id;
       initializedIdRef.current = null;
       setIsHydrated(!id);
+      setIgrejaId(contextoAtivo?.igreja_id ?? '');
+      setCategoriaPessoa('MEMBRO');
+      setCelulaSelection('');
+      setNotesTab('public');
+      setCropFile(null);
       setForm(INITIAL_FORM_STATE);
       setSelectedCategoriaIds([]);
       setSelectedCargoIds([]);
@@ -166,9 +190,10 @@ export function PessoaFormPage() {
         celulas_lideradas_ids: [],
         perfilAcesso: 'MEMBRO',
         camposSerialized: '[]',
+        scalarForm: INITIAL_FORM_STATE,
       };
     }
-  }, [id]);
+  }, [id, contextoAtivo?.igreja_id]);
 
   useEffect(() => {
     if (error) {
@@ -230,7 +255,7 @@ export function PessoaFormPage() {
   const canGrantAccess = canSeePrivate;
 
   useEffect(() => {
-    if (!pessoaData?.data) return;
+    if (!isEdit || !id || !pessoaData?.data || pessoaData.data.id !== id) return;
     if (initializedIdRef.current === pessoaData.data.id) return;
     initializedIdRef.current = pessoaData.data.id;
     const p = pessoaData.data;
@@ -265,12 +290,42 @@ export function PessoaFormPage() {
       })
       .filter((x): x is NonNullable<typeof x> => x !== null)
       .sort((a, b) => a.campo_id.localeCompare(b.campo_id));
+    const hydratedForm: typeof INITIAL_FORM_STATE = {
+      foto_url: p.foto_url ?? '',
+      nome_completo: p.nome_completo ?? '',
+      nome_social: p.nome_social ?? '',
+      cpf: p.cpf ?? '',
+      documento_2: p.documento_2 ?? '',
+      email: p.email ?? '',
+      telefone: p.telefone ?? '',
+      data_nascimento: p.data_nascimento ? p.data_nascimento.slice(0, 10) : '',
+      genero: p.genero ?? 'NAO_INFORMADO',
+      estado_civil: p.estado_civil ?? 'SOLTEIRO',
+      nome_conjuge: p.nome_conjuge ?? '',
+      conjuge_convertido:
+        p.conjuge_convertido === true ? 'true' : p.conjuge_convertido === false ? 'false' : '',
+      conjuge_pessoa_id: p.conjuge_pessoa_id ?? '',
+      data_conversao: p.data_conversao ? p.data_conversao.slice(0, 10) : '',
+      batizado: p.batizado === true ? 'true' : p.batizado === false ? 'false' : '',
+      data_batismo: p.data_batismo ? p.data_batismo.slice(0, 10) : '',
+      local_batismo: p.local_batismo ?? '',
+      endereco_cep: p.endereco_cep ?? '',
+      endereco_logradouro: p.endereco_logradouro ?? '',
+      endereco_numero: p.endereco_numero ?? '',
+      endereco_bairro: p.endereco_bairro ?? '',
+      endereco_cidade: p.endereco_cidade ?? 'São Paulo',
+      endereco_estado: p.endereco_estado ?? 'São Paulo',
+      anotacoes_publicas: p.anotacoes_publicas ?? '',
+      anotacoes_privadas: p.anotacoes_privadas ?? '',
+      lgpd_consent: true,
+    };
     initialSnapshotRef.current = {
       categoria_ids: initialCategorias,
       cargo_ids: initialCargos,
       celulas_lideradas_ids: initialCelulas,
       perfilAcesso: initialPerfil,
       camposSerialized: JSON.stringify(initialCamposPayload),
+      scalarForm: hydratedForm,
     };
     setCriarAcesso(false);
     setSelectedCategoriaIds(initialCategorias);
@@ -278,37 +333,9 @@ export function PessoaFormPage() {
     setCelulasLideradasIds(initialCelulas);
     setCamposValores(initialCamposMap);
     setPerfilAcesso(initialPerfil);
-      setForm({
-        foto_url: p.foto_url ?? '',
-        nome_completo: p.nome_completo ?? '',
-        nome_social: p.nome_social ?? '',
-        cpf: p.cpf ?? '',
-        documento_2: p.documento_2 ?? '',
-        email: p.email ?? '',
-        telefone: p.telefone ?? '',
-        data_nascimento: p.data_nascimento ? p.data_nascimento.slice(0, 10) : '',
-        genero: p.genero ?? 'NAO_INFORMADO',
-        estado_civil: p.estado_civil ?? 'SOLTEIRO',
-        nome_conjuge: p.nome_conjuge ?? '',
-        conjuge_convertido:
-          p.conjuge_convertido === true ? 'true' : p.conjuge_convertido === false ? 'false' : '',
-        conjuge_pessoa_id: p.conjuge_pessoa_id ?? '',
-        data_conversao: p.data_conversao ? p.data_conversao.slice(0, 10) : '',
-        batizado: p.batizado === true ? 'true' : p.batizado === false ? 'false' : '',
-        data_batismo: p.data_batismo ? p.data_batismo.slice(0, 10) : '',
-        local_batismo: p.local_batismo ?? '',
-        endereco_cep: p.endereco_cep ?? '',
-        endereco_logradouro: p.endereco_logradouro ?? '',
-        endereco_numero: p.endereco_numero ?? '',
-        endereco_bairro: p.endereco_bairro ?? '',
-        endereco_cidade: p.endereco_cidade ?? 'São Paulo',
-        endereco_estado: p.endereco_estado ?? 'São Paulo',
-        anotacoes_publicas: p.anotacoes_publicas ?? '',
-        anotacoes_privadas: p.anotacoes_privadas ?? '',
-        lgpd_consent: true,
-      });
+    setForm(hydratedForm);
     setIsHydrated(true);
-  }, [pessoaData]);
+  }, [isEdit, id, pessoaData]);
 
   async function handleCepBlur() {
     const digits = form.endereco_cep.replace(/\D/g, '');
@@ -351,7 +378,7 @@ export function PessoaFormPage() {
       );
       const camposChanged = JSON.stringify(camposPayload) !== initial.camposSerialized;
 
-      const payload: Record<string, unknown> = {
+      const normalizedScalars: Record<string, unknown> = {
         ...form,
         foto_url: form.foto_url || null,
         cpf: form.cpf || null,
@@ -367,6 +394,29 @@ export function PessoaFormPage() {
         batizado: form.batizado === '' ? null : isBatizado,
         data_batismo: isBatizado ? (form.data_batismo || null) : null,
         local_batismo: isBatizado ? (form.local_batismo || null) : null,
+      };
+
+      const scalarPayload: Record<string, unknown> = !isEdit
+        ? normalizedScalars
+        : Object.entries(normalizedScalars).reduce<Record<string, unknown>>((acc, [key, val]) => {
+            if (key === 'lgpd_consent') return acc;
+            const prevRaw = initial.scalarForm[key as keyof typeof INITIAL_FORM_STATE];
+            if (form[key as keyof typeof INITIAL_FORM_STATE] !== prevRaw) {
+              acc[key] = val;
+            } else if (
+              key === 'nome_conjuge' ||
+              key === 'conjuge_convertido' ||
+              key === 'conjuge_pessoa_id'
+            ) {
+              if (form.estado_civil !== initial.scalarForm.estado_civil) acc[key] = val;
+            } else if (key === 'data_batismo' || key === 'local_batismo') {
+              if (form.batizado !== initial.scalarForm.batizado) acc[key] = val;
+            }
+            return acc;
+          }, {});
+
+      const payload: Record<string, unknown> = {
+        ...scalarPayload,
         ...(!isEdit
           ? {
               categoria_ids: selectedCategoriaIds,
@@ -416,7 +466,7 @@ export function PessoaFormPage() {
       if (isEdit && id === usuario?.pessoa_id) {
         void refreshSession();
       }
-      navigate(contextoAtivo?.papel_codigo === 'MEMBRO' ? '/' : '/pessoas');
+      navigate(resolveBackPath());
     },
     onError: (err: Error) => setError(err.message),
   });
@@ -452,6 +502,33 @@ export function PessoaFormPage() {
       setPhotoStatusMsg(null);
     } finally {
       setUploadingPhoto(false);
+    }
+  }
+
+  async function handleRemovePhoto() {
+    setError(null);
+    setPhotoStatusMsg(null);
+    if (isEdit && id) {
+      setUploadingPhoto(true);
+      try {
+        await updatePessoa(id, { foto_url: null });
+        setForm((prev) => ({ ...prev, foto_url: '' }));
+        initialSnapshotRef.current.scalarForm = {
+          ...initialSnapshotRef.current.scalarForm,
+          foto_url: '',
+        };
+        await queryClient.invalidateQueries({ queryKey: ['pessoas'] });
+        if (id === usuario?.pessoa_id) {
+          await refreshSession();
+        }
+        setPhotoStatusMsg('Foto removida com sucesso.');
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Erro ao remover foto.');
+      } finally {
+        setUploadingPhoto(false);
+      }
+    } else {
+      setForm((prev) => ({ ...prev, foto_url: '' }));
     }
   }
 
@@ -499,7 +576,34 @@ export function PessoaFormPage() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6 pb-24">
+    <form onSubmit={handleSubmit} className="space-y-6 pb-[calc(9.5rem+env(safe-area-inset-bottom))] md:pb-24">
+      <nav aria-label="Breadcrumb" className="text-xs text-slate-500 flex items-center gap-1.5">
+        {isMembroRole ? (
+          <>
+            <Link to="/" className="hover:text-primary font-medium">
+              Início
+            </Link>
+            <span>/</span>
+            <span className="text-slate-700 font-medium">Meu Perfil</span>
+          </>
+        ) : (
+          <>
+            <Link to="/pessoas" className="hover:text-primary font-medium">
+              Pessoas
+            </Link>
+            {isEdit && id && (
+              <>
+                <span>/</span>
+                <Link to={`/pessoas/${id}`} className="hover:text-primary font-medium truncate max-w-[12rem]">
+                  {form.nome_completo || 'Detalhes'}
+                </Link>
+              </>
+            )}
+            <span>/</span>
+            <span className="text-slate-700 font-medium">{isEdit ? 'Editar' : 'Nova Pessoa'}</span>
+          </>
+        )}
+      </nav>
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-slate-900">
           {isEdit ? 'Editar Pessoa' : 'Nova Pessoa'}
@@ -535,8 +639,9 @@ export function PessoaFormPage() {
             {form.foto_url && (
               <button
                 type="button"
-                onClick={() => setForm((prev) => ({ ...prev, foto_url: '' }))}
-                className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-red-200 px-3 text-sm font-medium text-red-700"
+                disabled={uploadingPhoto}
+                onClick={() => void handleRemovePhoto()}
+                className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-red-200 px-3 text-sm font-medium text-red-700 disabled:opacity-60"
               >
                 <Trash2 className="h-4 w-4" /> Remover
               </button>
@@ -656,6 +761,7 @@ export function PessoaFormPage() {
         <div>
           <label className="block text-sm font-medium text-slate-700 mb-1">Documento 1 / CPF (Opcional)</label>
           <input
+            inputMode="numeric"
             value={form.cpf}
             onChange={(e) => setForm({ ...form, cpf: e.target.value })}
             placeholder="000.000.000-00"
@@ -688,6 +794,9 @@ export function PessoaFormPage() {
         <div>
           <label className="block text-sm font-medium text-slate-700 mb-1">Telefone (E.164)</label>
           <input
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
             value={form.telefone}
             onChange={(e) => setForm({ ...form, telefone: e.target.value })}
             placeholder="(11) 99999-9999"
@@ -828,6 +937,8 @@ export function PessoaFormPage() {
           </label>
           <input
             id="pessoa-endereco-cep"
+            inputMode="numeric"
+            autoComplete="postal-code"
             value={form.endereco_cep}
             onChange={(e) => setForm({ ...form, endereco_cep: e.target.value })}
             onBlur={() => void handleCepBlur()}
@@ -1283,7 +1394,10 @@ export function PessoaFormPage() {
       )}
 
       {/* Sticky footer mobile-first */}
-      <div className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] md:bottom-0 left-0 right-0 z-30 bg-white border-t border-slate-200 px-4 py-3 flex flex-wrap items-center justify-end gap-3">
+      <div
+        data-sticky-action-bar="true"
+        className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] md:bottom-0 md:pb-[max(0.75rem,env(safe-area-inset-bottom))] left-0 right-0 z-30 bg-white border-t border-slate-200 px-4 py-3 flex flex-wrap items-center justify-end gap-3"
+      >
         {error && (
           <p ref={errorRef} role="alert" className="w-full md:w-auto md:mr-auto text-xs text-red-700 font-medium">
             {error}
@@ -1291,7 +1405,7 @@ export function PessoaFormPage() {
         )}
         <button
           type="button"
-          onClick={() => navigate(contextoAtivo?.papel_codigo === 'MEMBRO' ? '/' : '/pessoas')}
+          onClick={() => navigate(resolveBackPath())}
           className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-slate-300 px-4 text-sm font-medium text-slate-700"
         >
           <ArrowLeft className="h-4 w-4" /> Voltar

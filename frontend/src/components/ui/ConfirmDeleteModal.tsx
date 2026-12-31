@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react';
+import { Button } from './Button';
+import { FormField } from './FormField';
+import { ModalDialog } from './ModalDialog';
 
 interface ConfirmDeleteModalProps {
   open: boolean;
@@ -29,58 +32,49 @@ export function ConfirmDeleteModal({
     }
   }, [open]);
 
-  if (!open) return null;
-
   const isConfirmationValid =
     !requireConfirmationText ||
     typedText.trim().toUpperCase() === requireConfirmationText.trim().toUpperCase();
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      onClick={onCancel}
+    <ModalDialog
+      open={open}
+      onClose={onCancel}
+      title={title}
+      description={description}
+      disableEscape={isLoading}
+      closeOnBackdropClick={!isLoading}
     >
-      <div
-        className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl space-y-4"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h3 className="text-base font-semibold text-slate-900">{title}</h3>
-        <p className="text-sm text-slate-600">{description}</p>
-        {requireConfirmationText && (
-          <div className="space-y-1.5">
-            <label className="block text-xs font-medium text-slate-700">
+      {requireConfirmationText && (
+        <FormField
+          label={
+            <>
               Digite <strong>{requireConfirmationText}</strong> para confirmar:
-            </label>
-            <input
-              type="text"
-              value={typedText}
-              onChange={(e) => setTypedText(e.target.value)}
-              placeholder={requireConfirmationText}
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-            />
-          </div>
-        )}
-        <div className="flex justify-end gap-2 pt-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={isLoading}
-            className="min-h-[44px] px-4 rounded-xl border border-slate-300 text-sm font-medium text-slate-700"
-          >
-            Cancelar
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            disabled={isLoading || !isConfirmationValid}
-            className="min-h-[44px] px-4 rounded-xl bg-red-600 text-white text-sm font-medium disabled:opacity-50"
-          >
-            {isLoading ? 'Processando...' : confirmLabel}
-          </button>
-        </div>
+            </>
+          }
+          className="space-y-1.5"
+        >
+          <input
+            type="text"
+            value={typedText}
+            onChange={(e) => setTypedText(e.target.value)}
+            placeholder={requireConfirmationText}
+            className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+          />
+        </FormField>
+      )}
+      <div className="flex justify-end gap-2 pt-2">
+        <Button variant="secondary" onClick={onCancel} disabled={isLoading}>
+          Cancelar
+        </Button>
+        <Button
+          variant="danger"
+          onClick={onConfirm}
+          disabled={isLoading || !isConfirmationValid}
+        >
+          {isLoading ? 'Processando...' : confirmLabel}
+        </Button>
       </div>
-    </div>
+    </ModalDialog>
   );
 }

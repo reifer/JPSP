@@ -12,6 +12,7 @@ import {
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTenantTheme } from '../../contexts/TenantThemeContext';
+import { formatIgrejaSelectLabel } from '../../lib/enum-labels';
 import { dashboardApi, PeriodoDashboard } from './dashboardApi';
 
 export function DashboardPresbiterioPage() {
@@ -100,12 +101,16 @@ export function DashboardPresbiterioPage() {
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div className="rounded-2xl bg-white p-4 border border-slate-200 space-y-2">
-              <h3 className="text-sm font-semibold text-slate-900">Saúde das 13 Igrejas (Drill-down)</h3>
+              <h3 className="text-sm font-semibold text-slate-900">
+                {(d?.comparativo_igrejas ?? []).length > 0
+                  ? `Saúde das ${(d?.comparativo_igrejas ?? []).length} ${(d?.comparativo_igrejas ?? []).length === 1 ? 'Igreja' : 'Igrejas'} (Drill-down)`
+                  : 'Saúde das Igrejas (Drill-down)'}
+              </h3>
               <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
                 {(d?.comparativo_igrejas ?? []).map((ig) => (
                   <div key={ig.igreja_id} className="py-2 flex items-center justify-between gap-2 text-sm">
                     <div>
-                      <p className="font-medium text-slate-900">{ig.nome_igreja}</p>
+                      <p className="font-medium text-slate-900">{formatIgrejaSelectLabel(ig)}</p>
                       <p className="text-xs text-slate-500">
                         {ig.jovens_ativos} jovens · {ig.celulas_ativas} grupos ·{' '}
                         {ig.assiduidade_pct !== null ? `${ig.assiduidade_pct}%` : 'Sem reuniões'}

@@ -70,6 +70,9 @@ const envSchema = z
     MODO_BIOMETRIA_DEV: z.enum(['true', 'false']).default('false'),
     BIOMETRIA_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(15),
     BIOMETRIA_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900000),
+    STEALTH_GATE_ENABLED: z.string().optional().default('false'),
+    PWA_ICON_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(60),
+    PWA_ICON_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV !== 'test') {
@@ -160,3 +163,16 @@ export const env = {
   MODO_BIOMETRIA_DEV_ATIVO:
     parsed.data.NODE_ENV === 'development' && parsed.data.MODO_BIOMETRIA_DEV === 'true',
 };
+
+export function isStealthGateEnabled(): boolean {
+  const raw = process.env.STEALTH_GATE_ENABLED ?? env.STEALTH_GATE_ENABLED ?? 'false';
+  return ['true', '1'].includes(String(raw).trim().toLowerCase());
+}
+
+export function getAllowedCorsOrigins(): string[] {
+  const raw = process.env.CORS_ORIGIN ?? env.CORS_ORIGIN;
+  return raw
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+}

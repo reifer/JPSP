@@ -1,9 +1,14 @@
 import { FormEvent, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, Globe, Pencil, Trash2 } from 'lucide-react';
+import { Badge } from '../../components/ui/Badge';
+import { Button } from '../../components/ui/Button';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
+import { FormField } from '../../components/ui/FormField';
+import { ModalDialog } from '../../components/ui/ModalDialog';
 import { useAuth } from '../../contexts/AuthContext';
+import { resolveAssetUrl } from '../../lib/api-client';
 import { createMural, deleteMural, listMurais, MuralItem, updateMural } from './agendaApi';
 
 export function MuraisPage() {
@@ -73,27 +78,30 @@ export function MuraisPage() {
     <div className="space-y-4">
       {canManage && (
         <div className="rounded-2xl bg-white p-4 border border-slate-200 space-y-2">
-          <input
-            value={titulo}
-            onChange={(e) => setTitulo(e.target.value)}
-            placeholder="Título do aviso"
-            className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-          />
-          <textarea
-            rows={2}
-            value={texto}
-            onChange={(e) => setTexto(e.target.value)}
-            placeholder="Conteúdo do aviso..."
-            className="w-full rounded-xl border border-slate-300 p-3 text-sm"
-          />
-          <button
-            type="button"
+          <FormField id="mural-novo-titulo" label="Título do aviso" srOnlyLabel>
+            <input
+              value={titulo}
+              onChange={(e) => setTitulo(e.target.value)}
+              placeholder="Título do aviso"
+              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+            />
+          </FormField>
+          <FormField id="mural-novo-texto" label="Conteúdo do aviso" srOnlyLabel>
+            <textarea
+              rows={2}
+              value={texto}
+              onChange={(e) => setTexto(e.target.value)}
+              placeholder="Conteúdo do aviso..."
+              className="w-full rounded-xl border border-slate-300 p-3 text-sm"
+            />
+          </FormField>
+          <Button
+            variant="primary"
             disabled={!texto.trim() || mut.isPending}
             onClick={() => mut.mutate()}
-            className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium disabled:opacity-50"
           >
             Publicar Aviso
-          </button>
+          </Button>
         </div>
       )}
 
@@ -125,13 +133,19 @@ export function MuraisPage() {
               <div className="flex items-start justify-between gap-2">
                 <h3 className="font-semibold text-slate-900">{m.titulo ?? 'Aviso'}</h3>
                 {m.escopo === 'PRESBITERIO' && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 text-indigo-700 px-2 py-0.5 text-xs font-medium">
-                    <Globe className="h-3 w-3" /> Presbitério
-                  </span>
+                  <Badge variant="primary" icon={<Globe className="h-3 w-3" />}>
+                    Presbitério
+                  </Badge>
                 )}
               </div>
               {m.conteudo_texto && <p className="text-sm text-slate-700">{m.conteudo_texto}</p>}
-              {m.imagem_url && <img src={m.imagem_url} alt={m.titulo ?? 'Aviso'} className="rounded-xl mt-2" />}
+              {m.imagem_url && (
+                <img
+                  src={resolveAssetUrl(m.imagem_url) ?? m.imagem_url}
+                  alt={m.titulo ?? 'Aviso'}
+                  className="rounded-xl mt-2"
+                />
+              )}
               <div className="pt-2 border-t border-slate-100 flex justify-end gap-1.5">
                 <button
                   type="button"
@@ -174,48 +188,67 @@ export function MuraisPage() {
       </div>
       )}
 
-      {viewItem && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4" onClick={() => setViewItem(null)}>
-          <div className="w-full max-w-md rounded-2xl bg-white p-5 space-y-3 text-sm" onClick={(e) => e.stopPropagation()}>
-            <h3 className="font-semibold text-slate-900 text-base">{viewItem.titulo ?? 'Aviso'}</h3>
+      <ModalDialog
+        open={Boolean(viewItem)}
+        onClose={() => setViewItem(null)}
+        title={viewItem?.titulo ?? 'Aviso'}
+      >
+        {viewItem && (
+          <div className="space-y-3 text-sm">
             {viewItem.conteudo_texto && <p className="text-slate-700">{viewItem.conteudo_texto}</p>}
+            {viewItem.imagem_url && (
+              <img
+                src={resolveAssetUrl(viewItem.imagem_url) ?? viewItem.imagem_url}
+                alt={viewItem.titulo ?? 'Aviso'}
+                className="rounded-xl max-h-80 object-contain"
+              />
+            )}
             <div className="flex justify-end">
-              <button type="button" onClick={() => setViewItem(null)} className="min-h-[44px] px-4 rounded-xl border border-slate-300">
+              <Button variant="secondary" onClick={() => setViewItem(null)}>
                 Fechar
-              </button>
+              </Button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </ModalDialog>
 
-      {editing && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
-          <form onSubmit={handleEditSubmit} className="w-full max-w-md rounded-2xl bg-white p-5 space-y-3">
-            <h3 className="font-semibold text-slate-900">Editar Aviso</h3>
-            <input
-              value={editing.titulo}
-              onChange={(e) => setEditing({ ...editing, titulo: e.target.value })}
-              placeholder="Título"
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-            />
-            <textarea
-              required
-              rows={3}
-              value={editing.conteudo_texto}
-              onChange={(e) => setEditing({ ...editing, conteudo_texto: e.target.value })}
-              className="w-full rounded-xl border border-slate-300 p-3 text-sm"
-            />
+      <ModalDialog
+        open={Boolean(editing)}
+        onClose={() => setEditing(null)}
+        title="Editar Aviso"
+        disableEscape={updateMut.isPending}
+        closeOnBackdropClick={!updateMut.isPending}
+      >
+        {editing && (
+          <form onSubmit={handleEditSubmit} className="space-y-3">
+            <FormField id="mural-edit-titulo" label="Título">
+              <input
+                value={editing.titulo}
+                onChange={(e) => setEditing({ ...editing, titulo: e.target.value })}
+                placeholder="Título"
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+              />
+            </FormField>
+            <FormField id="mural-edit-texto" label="Conteúdo *">
+              <textarea
+                required
+                rows={3}
+                value={editing.conteudo_texto}
+                onChange={(e) => setEditing({ ...editing, conteudo_texto: e.target.value })}
+                className="w-full rounded-xl border border-slate-300 p-3 text-sm"
+              />
+            </FormField>
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setEditing(null)} className="min-h-[44px] px-4 rounded-xl border border-slate-300 text-sm">
+              <Button variant="secondary" onClick={() => setEditing(null)}>
                 Cancelar
-              </button>
-              <button type="submit" className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium">
-                Salvar
-              </button>
+              </Button>
+              <Button type="submit" variant="primary" disabled={updateMut.isPending}>
+                {updateMut.isPending ? 'Salvando...' : 'Salvar'}
+              </Button>
             </div>
           </form>
-        </div>
-      )}
+        )}
+      </ModalDialog>
 
       <ConfirmDeleteModal
         open={Boolean(deleteTarget)}

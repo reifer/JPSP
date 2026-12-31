@@ -1,8 +1,12 @@
 import { FormEvent, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Button } from '../../components/ui/Button';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
+import { FormField } from '../../components/ui/FormField';
+import { ModalDialog } from '../../components/ui/ModalDialog';
+import { formatEnumLabel, STATUS_ACOMPANHAMENTO_LABELS } from '../../lib/enum-labels';
 import { getLedCelulaIds, isAdminRole, useOptionalAuth } from '../../lib/rbac';
 import {
   AcompanhamentoItem,
@@ -151,7 +155,8 @@ export function AcompanhamentosPage() {
               <div>
                 <h3 className="font-semibold text-slate-900">{a.titulo}</h3>
                 <p className="text-xs text-slate-500">
-                  {a.celula_nome ?? 'Geral'} • Progresso: {a.progresso_percentual}% • {a.status}
+                  {a.celula_nome ?? 'Geral'} • Progresso: {a.progresso_percentual}% •{' '}
+                  {formatEnumLabel(STATUS_ACOMPANHAMENTO_LABELS, a.status)}
                 </p>
               </div>
               <div className="flex gap-1.5">
@@ -203,10 +208,15 @@ export function AcompanhamentosPage() {
         })
       )}
 
-      {createOpen && canCreate && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
-          <form onSubmit={handleCreateSubmit} className="w-full max-w-md rounded-2xl bg-white p-5 space-y-3">
-            <h3 className="font-semibold text-slate-900">Novo Acompanhamento</h3>
+      <ModalDialog
+        open={createOpen && canCreate}
+        onClose={() => setCreateOpen(false)}
+        title="Novo Acompanhamento"
+        disableEscape={createMut.isPending}
+        closeOnBackdropClick={!createMut.isPending}
+      >
+        <form onSubmit={handleCreateSubmit} className="space-y-3">
+          <FormField id="acomp-create-titulo" label="Título do acompanhamento *">
             <input
               required
               value={titulo}
@@ -214,7 +224,9 @@ export function AcompanhamentosPage() {
               placeholder="Título do acompanhamento"
               className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
             />
-            {isLider && celulasLideradasList.length > 0 && (
+          </FormField>
+          {isLider && celulasLideradasList.length > 0 && (
+            <FormField id="acomp-create-grupo" label="Grupo do acompanhamento">
               <select
                 aria-label="Grupo do acompanhamento"
                 value={celulaId}
@@ -227,77 +239,91 @@ export function AcompanhamentosPage() {
                   </option>
                 ))}
               </select>
-            )}
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setCreateOpen(false)} className="min-h-[44px] px-4 rounded-xl border border-slate-300 text-sm">
-                Cancelar
-              </button>
-              <button type="submit" disabled={createMut.isPending} className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium">
-                Criar
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+            </FormField>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setCreateOpen(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" variant="primary" disabled={createMut.isPending}>
+              Criar
+            </Button>
+          </div>
+        </form>
+      </ModalDialog>
 
-      {viewItem && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4" onClick={() => setViewItem(null)}>
-          <div className="w-full max-w-md rounded-2xl bg-white p-5 space-y-2 text-sm" onClick={(e) => e.stopPropagation()}>
-            <h3 className="font-semibold text-slate-900 text-base">{viewItem.titulo}</h3>
+      <ModalDialog
+        open={Boolean(viewItem)}
+        onClose={() => setViewItem(null)}
+        title={viewItem?.titulo ?? 'Detalhes do acompanhamento'}
+      >
+        {viewItem && (
+          <div className="space-y-2 text-sm">
             <p><strong>Grupo:</strong> {viewItem.celula_nome ?? 'Geral'}</p>
             <p><strong>Progresso:</strong> {viewItem.progresso_percentual}%</p>
-            <p><strong>Status:</strong> {viewItem.status}</p>
+            <p><strong>Status:</strong> {formatEnumLabel(STATUS_ACOMPANHAMENTO_LABELS, viewItem.status)}</p>
             <div className="flex justify-end pt-2">
-              <button type="button" onClick={() => setViewItem(null)} className="min-h-[44px] px-4 rounded-xl border border-slate-300">
+              <Button variant="secondary" onClick={() => setViewItem(null)}>
                 Fechar
-              </button>
+              </Button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </ModalDialog>
 
-      {editing && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
-          <form onSubmit={handleEditSubmit} className="w-full max-w-md rounded-2xl bg-white p-5 space-y-3">
-            <h3 className="font-semibold text-slate-900">Editar Acompanhamento</h3>
-            <input
-              required
-              value={editing.titulo}
-              onChange={(e) => setEditing({ ...editing, titulo: e.target.value })}
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-            />
-            <input
-              type="number"
-              min={0}
-              max={100}
-              value={editing.progresso_percentual}
-              onChange={(e) =>
-                setEditing({ ...editing, progresso_percentual: Number(e.target.value) })
-              }
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-            />
-            <select
-              value={editing.status}
-              onChange={(e) =>
-                setEditing({ ...editing, status: e.target.value as AcompanhamentoItem['status'] })
-              }
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-            >
-              <option value="EM_ANDAMENTO">EM_ANDAMENTO</option>
-              <option value="CONCLUIDO">CONCLUIDO</option>
-              <option value="ATRASADO">ATRASADO</option>
-            </select>
+      <ModalDialog
+        open={Boolean(editing)}
+        onClose={() => setEditing(null)}
+        title="Editar Acompanhamento"
+        disableEscape={updateMut.isPending}
+        closeOnBackdropClick={!updateMut.isPending}
+      >
+        {editing && (
+          <form onSubmit={handleEditSubmit} className="space-y-3">
+            <FormField id="acomp-edit-titulo" label="Título *">
+              <input
+                required
+                value={editing.titulo}
+                onChange={(e) => setEditing({ ...editing, titulo: e.target.value })}
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+              />
+            </FormField>
+            <FormField id="acomp-edit-progresso" label="Progresso (%)">
+              <input
+                type="number"
+                min={0}
+                max={100}
+                value={editing.progresso_percentual}
+                onChange={(e) =>
+                  setEditing({ ...editing, progresso_percentual: Number(e.target.value) })
+                }
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+              />
+            </FormField>
+            <FormField id="acomp-edit-status" label="Status">
+              <select
+                value={editing.status}
+                onChange={(e) =>
+                  setEditing({ ...editing, status: e.target.value as AcompanhamentoItem['status'] })
+                }
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+              >
+                <option value="EM_ANDAMENTO">Em andamento</option>
+                <option value="CONCLUIDO">Concluído</option>
+                <option value="ATRASADO">Atrasado</option>
+              </select>
+            </FormField>
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setEditing(null)} className="min-h-[44px] px-4 rounded-xl border border-slate-300 text-sm">
+              <Button variant="secondary" onClick={() => setEditing(null)}>
                 Cancelar
-              </button>
-              <button type="submit" className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium">
-                Salvar
-              </button>
+              </Button>
+              <Button type="submit" variant="primary" disabled={updateMut.isPending}>
+                {updateMut.isPending ? 'Salvando...' : 'Salvar'}
+              </Button>
             </div>
           </form>
-        </div>
-      )}
+        )}
+      </ModalDialog>
 
       <ConfirmDeleteModal
         open={Boolean(deleteTarget)}

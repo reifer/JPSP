@@ -68,12 +68,23 @@ describe('PR-07 — Auth e Autocadastro Público (UI)', () => {
 
   it('AutocadastroPublicoPage trava duplo envio enquanto o POST está em andamento', async () => {
     let resolvePost!: () => void;
-    mockApiFetch.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolvePost = () => resolve({ data: { id: 'p-1', status: 'PENDENTE_REVISAO' } });
-        })
-    );
+    mockApiFetch.mockImplementation((path: string) => {
+      if (String(path).includes('/branding')) {
+        return Promise.resolve({
+          data: {
+            slug: 'igreja-01',
+            nome_igreja: 'IPR São Miguel',
+            nome_juventude: 'GAAJ',
+            cor_primaria: '#1E3A8A',
+            logo_url: null,
+            presbiterio_nome: 'Lighthouse Sistema de Gestão Ministerial',
+          },
+        });
+      }
+      return new Promise((resolve) => {
+        resolvePost = () => resolve({ data: { id: 'p-1', status: 'PENDENTE_REVISAO' } });
+      });
+    });
 
     renderWithQuery(
       <Routes>
@@ -94,7 +105,10 @@ describe('PR-07 — Auth e Autocadastro Público (UI)', () => {
     await waitFor(() => {
       expect(btn.disabled).toBe(true);
       expect(btn.textContent).toBe('Enviando...');
-      expect(mockApiFetch).toHaveBeenCalledTimes(1);
+      const postCalls = mockApiFetch.mock.calls.filter((c) =>
+        String(c[0]).includes('/autocadastro')
+      );
+      expect(postCalls).toHaveLength(1);
     });
 
     resolvePost();

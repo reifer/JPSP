@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowUpDown,
@@ -9,12 +9,15 @@ import {
   Plus,
   Search,
   Trash2,
-  X,
 } from 'lucide-react';
+import { Badge } from '../../components/ui/Badge';
+import { Button } from '../../components/ui/Button';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { useAuth } from '../../contexts/AuthContext';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
+import { ModalDialog } from '../../components/ui/ModalDialog';
 import { formatDateOnlyPtBr } from '../../lib/formatDate';
+import { useDebouncedValue } from '../../lib/useDebouncedValue';
 import { listCelulas } from '../grupos/celulasApi';
 import {
   createEstudo,
@@ -31,8 +34,35 @@ import {
 
 type SortByField = 'titulo' | 'categoria' | 'temporada_serie' | 'data_referencia' | 'created_at';
 
+function useIsMobileViewport(): boolean {
+  const getMatches = () => {
+    if (typeof window === 'undefined') return false;
+    if (typeof window.matchMedia === 'function') {
+      const mql = window.matchMedia('(max-width: 767px)');
+      if (typeof mql?.matches === 'boolean' && mql.matches) return true;
+    }
+    return window.innerWidth > 0 && window.innerWidth < 768;
+  };
+
+  const [isMobile, setIsMobile] = useState(getMatches);
+
+  useEffect(() => {
+    const onChange = () => setIsMobile(getMatches());
+    window.addEventListener('resize', onChange);
+    const mql = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 767px)') : null;
+    mql?.addEventListener?.('change', onChange);
+    return () => {
+      window.removeEventListener('resize', onChange);
+      mql?.removeEventListener?.('change', onChange);
+    };
+  }, []);
+
+  return isMobile;
+}
+
 export function EstudosPage() {
   const qc = useQueryClient();
+  const isMobileViewport = useIsMobileViewport();
   const { contextoAtivo } = useAuth();
   const isGlobal = contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL';
   const canManage =
@@ -41,6 +71,7 @@ export function EstudosPage() {
     (contextoAtivo?.designacoes ?? []).includes('ESTUDOS');
 
   const [q, setQ] = useState('');
+  const debouncedQ = useDebouncedValue(q, 300);
   const [categoriaFiltro, setCategoriaFiltro] = useState('');
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState<20 | 50 | 100 | 200>(20);
@@ -55,6 +86,29 @@ export function EstudosPage() {
     criadoEm: true,
   });
   const [colsMenuOpen, setColsMenuOpen] = useState(false);
+  const colsMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!colsMenuOpen) return;
+    const onPointerDown = (event: MouseEvent | TouchEvent) => {
+      if (colsMenuRef.current && !colsMenuRef.current.contains(event.target as Node)) {
+        setColsMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setColsMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('touchstart', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('touchstart', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [colsMenuOpen]);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingEstudo, setEditingEstudo] = useState<EstudoItem | null>(null);
@@ -92,10 +146,10 @@ export function EstudosPage() {
   const gruposDisponiveis = celulasData?.data ?? [];
 
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['ensino', 'estudos', q, categoriaFiltro, page, perPage, sortBy, sortDir],
+    queryKey: ['ensino', 'estudos', debouncedQ, categoriaFiltro, page, perPage, sortBy, sortDir],
     queryFn: () =>
       listEstudos({
-        q: q.trim() || undefined,
+        q: debouncedQ.trim() || undefined,
         categoria_id: categoriaFiltro || undefined,
         page,
         per_page: perPage,
@@ -249,8 +303,12 @@ export function EstudosPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap flex-1 min-w-[240px] gap-2">
           <div className="relative flex-1 min-w-[200px]">
-            <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+            <label htmlFor="estudos-busca" className="sr-only">
+              Buscar estudo ou temporada
+            </label>
             <input
+              id="estudos-busca"
               type="search"
               value={q}
               onChange={(e) => {
@@ -312,63 +370,70 @@ export function EstudosPage() {
             ))}
           </select>
 
-          <div className="relative">
+          <div ref={colsMenuRef} className="relative">
             <button
               type="button"
+              aria-expanded={colsMenuOpen}
+              aria-haspopup="menu"
               onClick={() => setColsMenuOpen((v) => !v)}
               className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700"
             >
               <Columns3 className="h-4 w-4" /> Colunas
             </button>
             {colsMenuOpen && (
-              <div className="absolute right-0 mt-1 w-48 rounded-xl border border-slate-200 bg-white p-3 shadow-lg z-20 space-y-2">
-                <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+              <div role="menu" className="absolute right-0 mt-1 w-48 rounded-xl border border-slate-200 bg-white p-3 shadow-lg z-20 space-y-1">
+                <label className="min-h-[44px] flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={visibleCols.categoria}
                     onChange={(e) =>
                       setVisibleCols((prev) => ({ ...prev, categoria: e.target.checked }))
                     }
+                    className="h-4 w-4"
                   />
                   Categoria
                 </label>
-                <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <label className="min-h-[44px] flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={visibleCols.textoBiblico}
                     onChange={(e) =>
                       setVisibleCols((prev) => ({ ...prev, textoBiblico: e.target.checked }))
                     }
+                    className="h-4 w-4"
                   />
                   Texto bíblico
                 </label>
-                <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <label className="min-h-[44px] flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={visibleCols.temporada}
                     onChange={(e) =>
                       setVisibleCols((prev) => ({ ...prev, temporada: e.target.checked }))
                     }
+                    className="h-4 w-4"
                   />
                   Temporada/Série
                 </label>
-                <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <label className="min-h-[44px] flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={visibleCols.dataReferencia}
                     onChange={(e) =>
                       setVisibleCols((prev) => ({ ...prev, dataReferencia: e.target.checked }))
                     }
+                    className="h-4 w-4"
                   />
                   Data referência
                 </label>
-                <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <label className="min-h-[44px] flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={visibleCols.criadoEm}
                     onChange={(e) =>
                       setVisibleCols((prev) => ({ ...prev, criadoEm: e.target.checked }))
                     }
+                    className="h-4 w-4"
                   />
                   Criado em
                 </label>
@@ -412,6 +477,65 @@ export function EstudosPage() {
               title="Nenhum estudo encontrado."
               description="Ajuste os filtros ou cadastre um novo estudo bíblico."
             />
+          </div>
+        ) : isMobileViewport ? (
+          <div className="divide-y divide-slate-100" data-testid="estudos-mobile-cards">
+            {estudos.map((e) => {
+              const canMutate = canManage && (isGlobal || e.escopo === 'LOCAL');
+              return (
+                <article key={e.id} className="p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="font-semibold text-slate-900 text-sm">{e.titulo}</h3>
+                      <p className="text-xs text-slate-500">
+                        {e.codigo !== undefined ? `#${e.codigo} · ` : ''}
+                        {e.categoria_nome ?? 'Sem categoria'}
+                        {e.temporada_serie ? ` · ${e.temporada_serie}` : ''}
+                      </p>
+                    </div>
+                    {e.escopo === 'PRESBITERIO' && (
+                      <Badge variant="primary" icon={<Globe className="h-3 w-3" />}>
+                        Presbitério
+                      </Badge>
+                    )}
+                  </div>
+                  {(e.texto_biblico || e.data_referencia) && (
+                    <p className="text-xs text-slate-600">
+                      {e.texto_biblico ?? ''}
+                      {e.texto_biblico && e.data_referencia ? ' · ' : ''}
+                      {e.data_referencia ? formatDateOnlyPtBr(e.data_referencia) : ''}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setSelected(e)}
+                      className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-xs font-medium text-slate-700"
+                    >
+                      <Eye className="h-4 w-4" /> Visualizar
+                    </button>
+                    {canMutate && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(e)}
+                          className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-xs font-medium text-slate-700"
+                        >
+                          <Pencil className="h-4 w-4" /> Editar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(e)}
+                          className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-red-200 px-3 text-xs font-medium text-red-700"
+                        >
+                          <Trash2 className="h-4 w-4" /> Excluir
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -487,9 +611,9 @@ export function EstudosPage() {
                             <span className="text-xs text-slate-400">#{e.codigo}</span>
                           )}
                           {e.escopo === 'PRESBITERIO' && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 text-indigo-700 px-2 py-0.5 text-[11px] font-medium">
-                              <Globe className="h-3 w-3" /> Presbitério
-                            </span>
+                            <Badge variant="primary" icon={<Globe className="h-3 w-3" />}>
+                              Presbitério
+                            </Badge>
                           )}
                         </div>
                       </td>
@@ -572,7 +696,7 @@ export function EstudosPage() {
                 type="button"
                 disabled={page <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="min-h-[36px] px-3 rounded-lg border border-slate-200 disabled:opacity-50"
+                className="min-h-[44px] px-3 rounded-lg border border-slate-200 disabled:opacity-50"
               >
                 Anterior
               </button>
@@ -580,7 +704,7 @@ export function EstudosPage() {
                 type="button"
                 disabled={page >= meta.total_pages}
                 onClick={() => setPage((p) => p + 1)}
-                className="min-h-[36px] px-3 rounded-lg border border-slate-200 disabled:opacity-50"
+                className="min-h-[44px] px-3 rounded-lg border border-slate-200 disabled:opacity-50"
               >
                 Próxima
               </button>
@@ -590,16 +714,14 @@ export function EstudosPage() {
       </div>
 
       {/* Modal Visualizar */}
-      {selected && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4"
-          onClick={() => setSelected(null)}
-        >
-          <div
-            className="w-full max-w-lg rounded-2xl bg-white p-5 space-y-3"
-            onClick={(ev) => ev.stopPropagation()}
-          >
-            <h3 className="text-lg font-semibold text-slate-900">{selected.titulo}</h3>
+      <ModalDialog
+        open={Boolean(selected)}
+        onClose={() => setSelected(null)}
+        title={selected?.titulo ?? 'Detalhes do Estudo'}
+        maxWidthClass="max-w-lg"
+      >
+        {selected && (
+          <div className="space-y-3">
             <p className="text-xs text-slate-500">
               {selected.categoria_nome ?? 'Sem categoria'}
               {selected.temporada_serie ? ` • ${selected.temporada_serie}` : ''}
@@ -627,47 +749,34 @@ export function EstudosPage() {
                   Lido
                 </span>
               ) : (
-                <button
-                  type="button"
+                <Button
+                  variant="primary"
                   disabled={marcarLidoMut.isPending}
                   onClick={() => marcarLidoMut.mutate(selected.id)}
-                  className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium disabled:opacity-60"
                 >
                   {marcarLidoMut.isPending ? 'Marcando...' : 'Marcar como lido'}
-                </button>
+                </Button>
               )}
-              <button
-                type="button"
-                onClick={() => setSelected(null)}
-                className="min-h-[44px] px-4 rounded-xl bg-slate-900 text-white text-sm"
-              >
+              <Button variant="secondary" onClick={() => setSelected(null)}>
                 Fechar
-              </button>
+              </Button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </ModalDialog>
 
       {/* Modal Adicionar / Editar Estudo */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
-          <form
-            onSubmit={handleFormSubmit}
-            className="w-full max-w-lg rounded-2xl bg-white p-5 space-y-3 max-h-[90vh] overflow-y-auto"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="font-semibold text-slate-900">
-                {editingEstudo ? 'Editar Estudo' : 'Adicionar Estudo'}
-              </h3>
-              <button
-                type="button"
-                aria-label="Fechar modal de estudo"
-                onClick={() => setModalOpen(false)}
-                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
+      <ModalDialog
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editingEstudo ? 'Editar Estudo' : 'Adicionar Estudo'}
+        showCloseButton
+        closeLabel="Fechar modal de estudo"
+        maxWidthClass="max-w-lg"
+        disableEscape={saveMut.isPending}
+        closeOnBackdropClick={!saveMut.isPending}
+      >
+        <form onSubmit={handleFormSubmit} className="space-y-3">
 
             <div>
               <label htmlFor="estudo-titulo" className="block text-xs font-medium text-slate-600 mb-1">
@@ -691,8 +800,9 @@ export function EstudosPage() {
                 </label>
                 <button
                   type="button"
+                  aria-expanded={novaCatOpen}
                   onClick={() => setNovaCatOpen((v) => !v)}
-                  className="text-xs font-medium text-primary hover:underline"
+                  className="min-h-[44px] px-2 text-xs font-medium text-primary hover:underline"
                 >
                   + Nova categoria
                 </button>
@@ -713,20 +823,24 @@ export function EstudosPage() {
 
               {novaCatOpen && (
                 <div className="mt-2 flex gap-2">
+                  <label htmlFor="estudo-nova-cat-nome" className="sr-only">
+                    Nome da nova categoria
+                  </label>
                   <input
+                    id="estudo-nova-cat-nome"
                     value={novaCatNome}
                     onChange={(e) => setNovaCatNome(e.target.value)}
                     placeholder="Nome da nova categoria"
                     className="flex-1 min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
                   />
-                  <button
-                    type="button"
+                  <Button
+                    variant="primary"
+                    size="sm"
                     disabled={novaCatNome.trim().length < 2 || createCatMut.isPending}
                     onClick={() => createCatMut.mutate()}
-                    className="min-h-[44px] px-3 rounded-xl bg-slate-900 text-white text-xs font-medium disabled:opacity-50"
                   >
                     Criar
-                  </button>
+                  </Button>
                 </div>
               )}
 
@@ -742,7 +856,7 @@ export function EstudosPage() {
                         type="button"
                         aria-label={`Excluir categoria ${c.nome}`}
                         onClick={() => setDeleteCatTarget(c)}
-                        className="min-h-[28px] min-w-[28px] inline-flex items-center justify-center rounded-full text-slate-500 hover:text-red-700"
+                        className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full text-slate-500 hover:text-red-700"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -847,7 +961,7 @@ export function EstudosPage() {
                         onClick={() =>
                           setFormDatasPlanejadas((prev) => prev.filter((item) => item !== d))
                         }
-                        className="text-slate-400 hover:text-red-600"
+                        className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-slate-500 hover:text-red-600"
                       >
                         ×
                       </button>
@@ -865,7 +979,7 @@ export function EstudosPage() {
                       return (
                         <label
                           key={g.id}
-                          className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs cursor-pointer"
+                          className="min-h-[44px] flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs cursor-pointer"
                         >
                           <input
                             type="checkbox"
@@ -897,24 +1011,19 @@ export function EstudosPage() {
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="min-h-[44px] px-4 rounded-xl border border-slate-300 text-sm"
-              >
+              <Button variant="secondary" onClick={() => setModalOpen(false)}>
                 Cancelar
-              </button>
-              <button
+              </Button>
+              <Button
                 type="submit"
+                variant="primary"
                 disabled={formTitulo.trim().length < 3 || saveMut.isPending}
-                className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium disabled:opacity-50"
               >
                 {saveMut.isPending ? 'Salvando...' : 'Salvar'}
-              </button>
+              </Button>
             </div>
           </form>
-        </div>
-      )}
+      </ModalDialog>
 
       <ConfirmDeleteModal
         open={Boolean(deleteTarget)}

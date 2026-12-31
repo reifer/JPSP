@@ -9,6 +9,7 @@ export const CRON_LOCK_IDS = {
   REUNIOES_PENDENTES: 4,
   ACOMPANHAMENTO_ATRASO: 5,
   ESTUDOS_NAO_LIDOS: 6,
+  ORPHAN_UPLOADS: 7,
 } as const;
 
 const inFlightLocks = new Set<number>();

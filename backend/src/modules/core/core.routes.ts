@@ -7,6 +7,7 @@ import { validateDto } from '../../shared/middlewares/validate-dto.middleware';
 import { asyncHandler } from '../../shared/utils/async-handler';
 import { saveBase64Image } from '../uploads/uploads.routes';
 import * as coreService from './core.service';
+import { pwaIconRateLimit } from './pwa-icon-rate-limit';
 import {
   atribuirDesignacaoController,
   atribuirPapelController,
@@ -15,6 +16,7 @@ import {
   getIgrejaByIdController,
   getManifestController,
   getPresbiterioBrandingController,
+  getPublicIgrejaBrandingController,
   getPwaIconController,
   listAuditLogsController,
   listDesignacoesController,
@@ -31,6 +33,7 @@ import {
   auditLogsQuerySchema,
   createIgrejaSchema,
   igrejaPapeisParamsSchema,
+  publicSlugParamSchema,
   revogarDesignacaoParamsSchema,
   revogarPapelParamsSchema,
   updateIgrejaSchema,
@@ -41,7 +44,12 @@ import {
 export const publicCoreRouter = Router();
 publicCoreRouter.get('/manifest.webmanifest', asyncHandler(getManifestController));
 publicCoreRouter.get('/manifest', asyncHandler(getManifestController));
-publicCoreRouter.get('/icone-pwa/:variante', asyncHandler(getPwaIconController));
+publicCoreRouter.get('/icone-pwa/:variante', pwaIconRateLimit, asyncHandler(getPwaIconController));
+publicCoreRouter.get(
+  '/igrejas/:slug/branding',
+  validateDto({ params: publicSlugParamSchema }),
+  asyncHandler(getPublicIgrejaBrandingController)
+);
 
 export const igrejasRouter = Router();
 igrejasRouter.use(authMiddleware, tenantGuard);
@@ -127,12 +135,11 @@ presbiterioRouter.patch(
 );
 presbiterioRouter.post(
   '/branding/logo',
-  express.json({ limit: '4mb' }),
   roleGuard('ADMIN_GLOBAL'),
   validateDto({ body: z.object({ dataUrl: z.string().min(20) }) }),
   asyncHandler(async (req, res) => {
     const { dataUrl } = req.body as { dataUrl: string };
-    const saved = saveBase64Image(dataUrl, 'logos');
+    const saved = await saveBase64Image(dataUrl, 'logos');
     const updated = await coreService.updatePresbiterioBranding(req, { logo_url: saved.url });
     res.status(200).json({ data: updated });
   })

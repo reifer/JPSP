@@ -406,7 +406,7 @@ describe('PR-06 (P0) — Matriz RBAC Multi-Perfil e Destravamento de Fluxos Core
           expect(screen.queryByRole('button', { name: /Matricular/i })).toBeNull();
           expect(screen.queryByLabelText('Status da matrícula de Lucas Aluno')).toBeNull();
           expect(screen.queryByRole('button', { name: 'Remover matrícula de Lucas Aluno' })).toBeNull();
-          expect(screen.getByText('ATIVO')).toBeTruthy();
+          expect(screen.getByText('Ativo')).toBeTruthy();
           const calledPessoas = mocks.apiFetch.mock.calls.some((c) =>
             String(c[0]).startsWith('/pessoas?')
           );
@@ -925,7 +925,7 @@ describe('PR-06 (P0) — Matriz RBAC Multi-Perfil e Destravamento de Fluxos Core
 
       fireEvent.click(screen.getByRole('button', { name: /Transferir de Igreja/i }));
       const selectDestino = await screen.findByLabelText('Igreja de Destino *');
-      await screen.findByRole('option', { name: 'IPR Penha' });
+      await screen.findByRole('option', { name: 'Penha — IPR Penha' });
       fireEvent.change(selectDestino, { target: { value: 'ig-2' } });
       fireEvent.change(screen.getByLabelText('Motivo da Transferência *'), {
         target: { value: 'Mudança de residência para outro bairro' },

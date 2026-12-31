@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ArrowLeft,
   ArrowRightLeft,
   BarChart3,
   GitBranch,
@@ -22,12 +23,14 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { Button } from '../../components/ui/Button';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { formatDateOnlyPtBr } from '../../lib/formatDate';
 import { GroupCoverImage } from '../../components/ui/GroupCoverImage';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useAuth } from '../../contexts/AuthContext';
 import { resolveAssetUrl } from '../../lib/api-client';
+import { formatEnumLabel, STATUS_CELULA_LABELS } from '../../lib/enum-labels';
 import { getLedCelulaIds } from '../../lib/rbac';
 import { listPessoas } from '../pessoas/pessoasApi';
 import { TransferirCelulaModal } from '../pessoas/TransferirCelulaModal';
@@ -217,6 +220,13 @@ export function CelulaDetailPage() {
 
   return (
     <div className="space-y-5 pb-20">
+      <nav aria-label="Breadcrumb" className="text-xs text-slate-500 flex items-center gap-1.5">
+        <Link to="/celulas" className="hover:text-primary font-medium">
+          Grupos
+        </Link>
+        <span>/</span>
+        <span className="text-slate-700 font-medium">Detalhes</span>
+      </nav>
       {/* Cabeçalho de ações */}
       <div className="rounded-2xl bg-white p-5 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -228,10 +238,17 @@ export function CelulaDetailPage() {
           </div>
           <p className="text-xs text-slate-500">
             {DIA_LABELS[celula.dia_semana] ?? celula.dia_semana} •{' '}
-            {PERFIL_LABELS[celula.perfil_genero] ?? celula.perfil_genero} • {celula.status}
+            {PERFIL_LABELS[celula.perfil_genero] ?? celula.perfil_genero} •{' '}
+            {formatEnumLabel(STATUS_CELULA_LABELS, celula.status)}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link
+            to="/celulas"
+            className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 text-sm font-medium text-slate-700"
+          >
+            <ArrowLeft className="h-4 w-4" /> Voltar
+          </Link>
           {canEdit && (
             <Link
               to={`/celulas/${celula.id}/editar`}
@@ -321,41 +338,56 @@ export function CelulaDetailPage() {
             {canEdit && (
               <button
                 type="button"
+                aria-expanded={addOpen}
                 onClick={() => {
                   setAddOpen((v) => !v);
                   setMembroError('');
                 }}
                 className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-primary px-3 text-xs font-medium text-white"
               >
-                <Plus className="h-4 w-4" /> Adicionar
+                <Plus className="h-4 w-4" aria-hidden="true" /> Adicionar
               </button>
             )}
           </div>
 
           {addOpen && canEdit && (
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2.5">
+              <label htmlFor="celula-add-pessoa-busca" className="sr-only">
+                Buscar pessoa para vincular ao grupo
+              </label>
               <input
+                id="celula-add-pessoa-busca"
                 value={pessoaQuery}
                 onChange={(e) => setPessoaQuery(e.target.value)}
                 placeholder="Buscar pessoa (2+ letras)..."
                 className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-sm"
               />
               {(pessoasData?.data ?? []).length > 0 && (
-                <select
-                  value={pessoaId}
-                  onChange={(e) => setPessoaId(e.target.value)}
-                  className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-sm"
-                >
-                  <option value="">Selecione uma pessoa...</option>
-                  {(pessoasData?.data ?? []).map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.nome_completo}
-                    </option>
-                  ))}
-                </select>
+                <>
+                  <label htmlFor="celula-add-pessoa-select" className="sr-only">
+                    Selecionar pessoa
+                  </label>
+                  <select
+                    id="celula-add-pessoa-select"
+                    value={pessoaId}
+                    onChange={(e) => setPessoaId(e.target.value)}
+                    className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-sm"
+                  >
+                    <option value="">Selecione uma pessoa...</option>
+                    {(pessoasData?.data ?? []).map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nome_completo}
+                      </option>
+                    ))}
+                  </select>
+                </>
               )}
               <div className="flex gap-2">
+                <label htmlFor="celula-add-funcao" className="sr-only">
+                  Função do participante no grupo
+                </label>
                 <select
+                  id="celula-add-funcao"
                   value={funcao}
                   onChange={(e) => setFuncao(e.target.value)}
                   className="flex-1 min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-sm"
@@ -365,22 +397,26 @@ export function CelulaDetailPage() {
                   <option value="CO_LIDER">Co-líder</option>
                   <option value="ANFITRIAO">Anfitrião</option>
                 </select>
-                <button
-                  type="button"
+                <Button
+                  variant="primary"
+                  size="sm"
                   disabled={!pessoaId || addMembroMut.isPending}
                   onClick={() => addMembroMut.mutate()}
-                  className="min-h-[44px] rounded-xl bg-slate-900 px-4 text-xs font-medium text-white disabled:opacity-50"
                 >
                   Vincular
-                </button>
+                </Button>
               </div>
-              {membroError && <p className="text-xs text-red-600">{membroError}</p>}
+              {membroError && <p role="alert" className="text-xs text-red-600">{membroError}</p>}
             </div>
           )}
 
           <div className="relative">
-            <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+            <label htmlFor="celula-membro-filtro" className="sr-only">
+              Filtrar participantes do grupo
+            </label>
             <input
+              id="celula-membro-filtro"
               type="search"
               value={membroFiltro}
               onChange={(e) => setMembroFiltro(e.target.value)}
@@ -521,7 +557,11 @@ export function CelulaDetailPage() {
 
         <section className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-3">
           <h3 className="text-sm font-semibold text-slate-900">Anotações do grupo</h3>
+          <label htmlFor="celula-anotacoes" className="sr-only">
+            Anotações do grupo
+          </label>
           <textarea
+            id="celula-anotacoes"
             value={anotacoes}
             onChange={(e) => setAnotacoes(e.target.value)}
             disabled={!canEdit}
@@ -531,17 +571,17 @@ export function CelulaDetailPage() {
           />
           {canEdit && (
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs text-emerald-700">
+              <span role="status" className="text-xs text-emerald-700">
                 {anotacoesSaved ? 'Anotações salvas com sucesso.' : ''}
               </span>
-              <button
-                type="button"
+              <Button
+                variant="primary"
+                size="sm"
                 disabled={saveAnotacoesMut.isPending}
                 onClick={() => saveAnotacoesMut.mutate()}
-                className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-xs font-medium text-white disabled:opacity-50"
               >
-                <Save className="h-4 w-4" /> Salvar anotações
-              </button>
+                <Save className="h-4 w-4" aria-hidden="true" /> Salvar anotações
+              </Button>
             </div>
           )}
         </section>
@@ -564,7 +604,9 @@ export function CelulaDetailPage() {
                 className="min-h-[44px] flex items-center justify-between rounded-xl border border-slate-200 px-3.5 py-2 text-sm hover:border-primary"
               >
                 <span className="font-medium text-slate-900 truncate">{filha.nome}</span>
-                <span className="text-xs text-slate-500 shrink-0">{filha.status}</span>
+                <span className="text-xs text-slate-500 shrink-0">
+                  {formatEnumLabel(STATUS_CELULA_LABELS, filha.status)}
+                </span>
               </Link>
             ))}
           </div>
@@ -631,7 +673,7 @@ export function CelulaDetailPage() {
                                 setEditingReuniao(r);
                                 setChamadaOpen(true);
                               }}
-                              className="min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-700"
+                              className="min-h-[44px] inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-700"
                             >
                               <Pencil className="h-3.5 w-3.5" /> Editar
                             </button>

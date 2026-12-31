@@ -39,7 +39,18 @@ export async function getPwaIconController(req: Request, res: Response): Promise
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
   res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.setHeader('ETag', result.etag);
+  if (req.headers['if-none-match'] === result.etag) {
+    res.status(304).end();
+    return;
+  }
   res.status(200).send(result.buffer);
+}
+
+export async function getPublicIgrejaBrandingController(req: Request, res: Response): Promise<void> {
+  const data = await coreService.getPublicIgrejaBranding(String(req.params.slug));
+  res.setHeader('Cache-Control', 'public, max-age=60');
+  res.status(200).json({ data });
 }
 
 export async function listIgrejasController(req: Request, res: Response): Promise<void> {

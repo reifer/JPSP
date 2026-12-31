@@ -294,7 +294,7 @@ describe('T19 — Células em Visão Presbitério (UI)', () => {
     );
 
     renderWithProviders(<CelulaFormPage />);
-    const opt = await screen.findByRole('option', { name: 'IPR Alfa (Jovens Alfa)' });
+    const opt = await screen.findByRole('option', { name: 'Jovens Alfa — IPR Alfa' });
     const select = opt.closest('select') as HTMLSelectElement;
     expect(select.required).toBe(true);
     expect(select.value).toBe('');

@@ -224,11 +224,64 @@ export async function softDeleteAtividade(id: string) {
   return (res.rowCount ?? 0) > 0;
 }
 
+export async function listAtividadesPublicasParaIcs(params: {
+  tenantIgrejaId: string | null;
+  apenasPresbiterio?: boolean;
+  inicio: string;
+  fim: string;
+  categoriaId?: string;
+}) {
+  const scopeFilter = params.apenasPresbiterio
+    ? `a.escopo = 'PRESBITERIO'`
+    : `(a.escopo = 'PRESBITERIO' OR a.igreja_id = $1)`;
+  const values: unknown[] = params.apenasPresbiterio
+    ? [params.inicio, params.fim]
+    : [params.tenantIgrejaId, params.inicio, params.fim];
+  const inicioIdx = params.apenasPresbiterio ? 1 : 2;
+  const fimIdx = params.apenasPresbiterio ? 2 : 3;
+
+  let catFilter = '';
+  if (params.categoriaId) {
+    values.push(params.categoriaId);
+    catFilter = `AND a.categoria_id = $${values.length}`;
+  }
+
+  const res = await pool.query(
+    `SELECT a.*, ac.nome AS categoria_nome, ac.cor_hex AS categoria_cor
+     FROM agenda_atividades a
+     LEFT JOIN agenda_categorias ac ON ac.id = a.categoria_id
+     WHERE a.deleted_at IS NULL
+       AND a.celula_id IS NULL
+       AND (a.categoria_id IS NULL OR ac.deleted_at IS NULL)
+       AND ${scopeFilter}
+       AND (a.rrule IS NOT NULL OR (a.fim_em >= $${inicioIdx}::timestamptz AND a.inicio_em <= $${fimIdx}::timestamptz))
+       ${catFilter}
+     ORDER BY a.inicio_em ASC`,
+    values
+  );
+  return res.rows;
+}
+
 export async function listEventosPublicadosNoPeriodo(params: {
   tenantIgrejaId: string | null;
+  apenasPresbiterio?: boolean;
   inicio: string;
   fim: string;
 }) {
+  if (params.apenasPresbiterio) {
+    const res = await pool.query(
+      `SELECT id, escopo, titulo, inicio_em, fim_em, local_nome
+       FROM agenda_eventos
+       WHERE deleted_at IS NULL
+         AND status = 'PUBLICADO'
+         AND escopo = 'PRESBITERIO'
+         AND inicio_em BETWEEN $1::timestamptz AND $2::timestamptz
+       ORDER BY inicio_em ASC`,
+      [params.inicio, params.fim]
+    );
+    return res.rows;
+  }
+
   const res = await pool.query(
     `SELECT id, escopo, titulo, inicio_em, fim_em, local_nome
      FROM agenda_eventos

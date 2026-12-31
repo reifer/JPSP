@@ -6,7 +6,13 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
 import { useTenantTheme } from '../../contexts/TenantThemeContext';
 import { apiFetch } from '../../lib/api-client';
+import {
+  formatEnumLabel,
+  NIVEL_ALERTA_EVASAO_LABELS,
+  STATUS_CELULA_LABELS,
+} from '../../lib/enum-labels';
 import { formatDateOnlyPtBr } from '../../lib/formatDate';
+import { formatWhatsAppHref } from '../../lib/phone';
 import { dashboardApi, PeriodoDashboard } from './dashboardApi';
 
 export function DashboardCelulaPage() {
@@ -39,7 +45,7 @@ export function DashboardCelulaPage() {
             {d?.celula?.nome ?? 'Dashboard do Grupo'}
           </h2>
           <p className="text-xs text-slate-500">
-            Status: {d?.celula?.status ?? '-'} ·{' '}
+            Status: {formatEnumLabel(STATUS_CELULA_LABELS, d?.celula?.status)} ·{' '}
             {d?.celula?.dias_sem_reuniao !== null && d?.celula?.dias_sem_reuniao !== undefined
               ? `${d.celula.dias_sem_reuniao} dia(s) desde última reunião`
               : 'Sem reuniões registradas'}
@@ -48,15 +54,21 @@ export function DashboardCelulaPage() {
 
         <div className="flex flex-wrap gap-2">
           {!paramCelulaId && (celulasQuery.data?.data.length ?? 0) > 1 && (
-            <select
-              value={activeCelulaId}
-              onChange={(e) => setSelectedCelulaId(e.target.value)}
-              className="min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm"
-            >
-              {(celulasQuery.data?.data ?? []).map((c) => (
-                <option key={c.id} value={c.id}>{c.nome}</option>
-              ))}
-            </select>
+            <>
+              <label htmlFor="dashboard-celula-select" className="sr-only">
+                Selecionar grupo
+              </label>
+              <select
+                id="dashboard-celula-select"
+                value={activeCelulaId}
+                onChange={(e) => setSelectedCelulaId(e.target.value)}
+                className="min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm"
+              >
+                {(celulasQuery.data?.data ?? []).map((c) => (
+                  <option key={c.id} value={c.id}>{c.nome}</option>
+                ))}
+              </select>
+            </>
           )}
           {(['30d', '60d', '90d'] as const).map((p) => (
             <button
@@ -149,17 +161,19 @@ export function DashboardCelulaPage() {
 
           <div className="rounded-2xl bg-white p-4 border border-slate-200 space-y-2">
             <h3 className="text-sm font-semibold text-slate-900">Radar de Evasão do Grupo</h3>
-            {(d?.radar_evasao ?? []).map((r) => (
+            {(d?.radar_evasao ?? []).map((r) => {
+              const whatsappHref = formatWhatsAppHref(r.telefone);
+              return (
               <div key={r.pessoa_id} className="py-2 border-b border-slate-100 flex items-center justify-between gap-2 text-sm">
                 <div>
                   <p className="font-medium text-slate-900">{r.nome_completo}</p>
                   <p className="text-xs text-slate-500">
-                    {r.faltas_consecutivas} faltas consecutivas ({r.nivel_alerta})
+                    {r.faltas_consecutivas} faltas consecutivas ({formatEnumLabel(NIVEL_ALERTA_EVASAO_LABELS, r.nivel_alerta)})
                   </p>
                 </div>
-                {r.telefone && (
+                {whatsappHref && (
                   <a
-                    href={`https://wa.me/${r.telefone.replace(/\D/g, '')}`}
+                    href={whatsappHref}
                     target="_blank"
                     rel="noreferrer"
                     className="min-h-[44px] inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 text-xs font-medium text-white"
@@ -168,7 +182,8 @@ export function DashboardCelulaPage() {
                   </a>
                 )}
               </div>
-            ))}
+              );
+            })}
             {(d?.radar_evasao ?? []).length === 0 && (
               <p className="text-xs text-slate-500">Nenhum membro com 3+ faltas consecutivas.</p>
             )}

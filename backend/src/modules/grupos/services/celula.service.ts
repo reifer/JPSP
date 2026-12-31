@@ -3,6 +3,7 @@ import { PoolClient } from 'pg';
 import { pool, withTransaction } from '../../../config/database';
 import { AppError } from '../../../shared/errors/AppError';
 import { recordAuditLog } from '../../../shared/middlewares/audit-log.interceptor';
+import { removeLocalUploadIfUnreferenced } from '../../uploads/uploads.routes';
 import * as celulaRepo from '../repositories/celula.repository';
 import * as membroRepo from '../repositories/celula-membro.repository';
 import {
@@ -321,7 +322,7 @@ export async function updateCelula(req: Request, id: string, input: UpdateCelula
     await assertCelulaCategoriasScope(input.categoria_ids, before.igreja_id);
   }
 
-  return withTransaction(async (client) => {
+  const result = await withTransaction(async (client) => {
     const updated = await celulaRepo.updateCelula(client, id, input);
     if (input.categoria_ids) {
       await celulaRepo.syncCelulaCategorias(client, id, input.categoria_ids);
@@ -342,6 +343,15 @@ export async function updateCelula(req: Request, id: string, input: UpdateCelula
     );
     return updated;
   });
+
+  if (before.capa_url && before.capa_url !== result?.capa_url) {
+    void removeLocalUploadIfUnreferenced(before.capa_url).catch(() => undefined);
+  }
+  if (before.avatar_url && before.avatar_url !== result?.avatar_url) {
+    void removeLocalUploadIfUnreferenced(before.avatar_url).catch(() => undefined);
+  }
+
+  return result;
 }
 
 export async function archiveCelula(req: Request, id: string) {

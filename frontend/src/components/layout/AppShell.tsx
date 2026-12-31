@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { LogOut } from 'lucide-react';
-import { Link, Outlet } from 'react-router-dom';
+import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTenantTheme } from '../../contexts/TenantThemeContext';
 import { resolveAssetUrl } from '../../lib/api-client';
@@ -14,6 +14,7 @@ import { TenantSwitcher } from './TenantSwitcher';
 
 export function AppShell() {
   const { usuario, logout, contextoAtivo } = useAuth();
+  const location = useLocation();
   const outletContextKey = `${contextoAtivo?.modo ?? 'DEFAULT'}:${contextoAtivo?.igreja_id ?? 'NONE'}:${contextoAtivo?.papel_codigo ?? 'NONE'}:${contextoAtivo?.celula_id ?? 'NONE'}`;
   const { headerTitle, headerSubtitle, headerLogoUrl, headerFallbackText } = useTenantTheme();
   const [logoError, setLogoError] = useState(false);
@@ -28,8 +29,8 @@ export function AppShell() {
     <div className="min-h-screen flex flex-col bg-slate-50">
       <OfflineSyncBanner />
 
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white px-4 py-2.5 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white px-3 sm:px-4 py-2 sm:py-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 basis-[11rem]">
           {resolvedLogo && !logoError ? (
             <img
               src={resolvedLogo}
@@ -50,16 +51,17 @@ export function AppShell() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <TenantSwitcher />
           <NotificationBell />
           <BiometriaButton />
           {usuario && (
             <Link
               to={`/pessoas/${usuario.pessoa_id}/editar`}
+              state={{ from: `${location.pathname}${location.search}` }}
               aria-label="Editar meu perfil"
               title="Meu perfil"
-              className="flex items-center gap-2 pl-1 rounded-full focus:outline-none focus:ring-2 focus:ring-primary"
+              className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full focus:outline-none focus:ring-2 focus:ring-primary"
             >
               <UserAvatar
                 nome={usuario.nome_completo}

@@ -65,13 +65,15 @@ export function CelulaCategoriasPage() {
   return (
     <div className="rounded-2xl bg-white p-5 border border-slate-200 space-y-4">
       {error && (
-        <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
+        <div role="alert" className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
           {error}
         </div>
       )}
       <div className="space-y-2">
         <div className="flex gap-2">
+          <label htmlFor="celula-cat-nome" className="sr-only">Nova categoria customizada</label>
           <input
+            id="celula-cat-nome"
             value={nome}
             onChange={(e) => setNome(e.target.value)}
             placeholder="Nova categoria customizada"
@@ -86,7 +88,9 @@ export function CelulaCategoriasPage() {
             Criar
           </button>
         </div>
+        <label htmlFor="celula-cat-descricao" className="sr-only">Descrição da categoria (opcional)</label>
         <input
+          id="celula-cat-descricao"
           value={descricao}
           onChange={(e) => setDescricao(e.target.value)}
           placeholder="Descrição (opcional)"
@@ -100,7 +104,9 @@ export function CelulaCategoriasPage() {
             {editing?.id === c.id ? (
               <div className="flex flex-1 flex-col gap-2">
                 <div className="flex gap-2">
+                  <label htmlFor={`edit-celula-cat-${c.id}`} className="sr-only">Nome da categoria</label>
                   <input
+                    id={`edit-celula-cat-${c.id}`}
                     value={editing.nome}
                     onChange={(e) => setEditing({ ...editing, nome: e.target.value })}
                     className="flex-1 min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
@@ -120,7 +126,9 @@ export function CelulaCategoriasPage() {
                     Cancelar
                   </button>
                 </div>
+                <label htmlFor={`edit-celula-cat-desc-${c.id}`} className="sr-only">Descrição da categoria</label>
                 <input
+                  id={`edit-celula-cat-desc-${c.id}`}
                   value={editing.descricao}
                   onChange={(e) => setEditing({ ...editing, descricao: e.target.value })}
                   placeholder="Descrição (opcional)"

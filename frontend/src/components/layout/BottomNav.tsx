@@ -11,10 +11,10 @@ import {
   Receipt,
   ShieldCheck,
   Users,
-  X,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { hasFinanceiroAccess } from '../../lib/rbac';
+import { DrawerDialog } from '../ui/DrawerDialog';
 
 export function BottomNav() {
   const { contextoAtivo } = useAuth();
@@ -43,78 +43,69 @@ export function BottomNav() {
 
   return (
     <>
-      {moreOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 md:hidden" onClick={() => setMoreOpen(false)}>
-          <div
-            className="absolute bottom-16 left-0 right-0 rounded-t-2xl bg-white p-4 shadow-xl border-t border-slate-200 space-y-2"
-            onClick={(e) => e.stopPropagation()}
+      <DrawerDialog
+        open={moreOpen}
+        onClose={() => setMoreOpen(false)}
+        title="Mais Módulos"
+        placement="bottom"
+        bottomOffsetClass="bottom-[calc(4rem+env(safe-area-inset-bottom))]"
+        closeLabel="Fechar Mais Módulos"
+        headerClassName="pb-2"
+        panelClassName="space-y-2"
+      >
+        <div className="grid grid-cols-2 gap-2">
+          {canAccessPessoas && (
+            <NavLink
+              to="/pessoas"
+              onClick={() => setMoreOpen(false)}
+              className="min-h-[44px] flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700"
+            >
+              <Users className="h-4 w-4" aria-hidden="true" /> Pessoas
+            </NavLink>
+          )}
+          <NavLink
+            to="/ensino"
+            onClick={() => setMoreOpen(false)}
+            className="min-h-[44px] flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700"
           >
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <span className="text-sm font-semibold text-slate-800">Mais Módulos</span>
-              <button
-                type="button"
-                aria-label="Fechar Mais Módulos"
-                onClick={() => setMoreOpen(false)}
-                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-slate-600"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {canAccessPessoas && (
-                <NavLink
-                  to="/pessoas"
-                  onClick={() => setMoreOpen(false)}
-                  className="min-h-[44px] flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700"
-                >
-                  <Users className="h-4 w-4" /> Pessoas
-                </NavLink>
-              )}
-              <NavLink
-                to="/ensino"
-                onClick={() => setMoreOpen(false)}
-                className="min-h-[44px] flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700"
-              >
-                <BookOpen className="h-4 w-4" /> Ensino
-              </NavLink>
-              <NavLink
-                to="/meus-comprovantes"
-                onClick={() => setMoreOpen(false)}
-                className="min-h-[44px] flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700"
-              >
-                <Receipt className="h-4 w-4" /> Meus Comprovantes
-              </NavLink>
-              {hasFinanceiro && (
-                <NavLink
-                  to="/financeiro"
-                  onClick={() => setMoreOpen(false)}
-                  className="min-h-[44px] flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700"
-                >
-                  <DollarSign className="h-4 w-4" /> Financeiro
-                </NavLink>
-              )}
-              {isAdminLocal && (
-                <NavLink
-                  to="/designacoes"
-                  onClick={() => setMoreOpen(false)}
-                  className="min-h-[44px] flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700"
-                >
-                  <ShieldCheck className="h-4 w-4" /> Designações
-                </NavLink>
-              )}
-              {isAdminGlobal && (
-                <NavLink
-                  to="/igrejas"
-                  onClick={() => setMoreOpen(false)}
-                  className="min-h-[44px] flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700"
-                >
-                  <Building2 className="h-4 w-4" /> Igrejas
-                </NavLink>
-              )}
-            </div>
-          </div>
+            <BookOpen className="h-4 w-4" aria-hidden="true" /> Ensino
+          </NavLink>
+          <NavLink
+            to="/meus-comprovantes"
+            onClick={() => setMoreOpen(false)}
+            className="min-h-[44px] flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700"
+          >
+            <Receipt className="h-4 w-4" aria-hidden="true" /> Meus Comprovantes
+          </NavLink>
+          {hasFinanceiro && (
+            <NavLink
+              to="/financeiro"
+              onClick={() => setMoreOpen(false)}
+              className="min-h-[44px] flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700"
+            >
+              <DollarSign className="h-4 w-4" aria-hidden="true" /> Financeiro
+            </NavLink>
+          )}
+          {isAdminLocal && (
+            <NavLink
+              to="/designacoes"
+              onClick={() => setMoreOpen(false)}
+              className="min-h-[44px] flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700"
+            >
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" /> Designações
+            </NavLink>
+          )}
+          {isAdminGlobal && (
+            <NavLink
+              to="/igrejas"
+              onClick={() => setMoreOpen(false)}
+              className="min-h-[44px] flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700"
+            >
+              <Building2 className="h-4 w-4" aria-hidden="true" /> Igrejas
+            </NavLink>
+          )}
         </div>
-      )}
+      </DrawerDialog>
 
       <nav
         aria-label="Navegação inferior"
@@ -141,10 +132,12 @@ export function BottomNav() {
           })}
           <button
             type="button"
+            aria-expanded={moreOpen}
+            aria-haspopup="dialog"
             onClick={() => setMoreOpen((prev) => !prev)}
             className="min-h-[44px] min-w-[44px] flex flex-col items-center justify-center rounded-xl text-[11px] font-medium text-slate-600"
           >
-            <Menu className="h-5 w-5" />
+            <Menu className="h-5 w-5" aria-hidden="true" />
             <span>Mais</span>
           </button>
         </div>

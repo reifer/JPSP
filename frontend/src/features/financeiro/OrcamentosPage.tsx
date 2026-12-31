@@ -1,8 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, Save, Trash2 } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { Button } from '../../components/ui/Button';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
+import { FormField } from '../../components/ui/FormField';
+import { ModalDialog } from '../../components/ui/ModalDialog';
+import { formatEnumLabel, METODO_CONTABIL_LABELS } from '../../lib/enum-labels';
 import { financeiroApi, Orcamento } from './financeiroApi';
 import { formatBRL } from './formatBRL';
 
@@ -279,8 +283,9 @@ export function OrcamentosPage() {
     <div className="space-y-4">
       <div className="rounded-2xl bg-white p-4 border border-slate-200 shadow-sm flex flex-wrap items-end gap-3">
         <div>
-          <label className="block text-xs text-slate-500 mb-1">Ano Fiscal</label>
+          <label htmlFor="orc-ano-fiscal" className="block text-xs text-slate-500 mb-1">Ano Fiscal</label>
           <input
+            id="orc-ano-fiscal"
             type="number"
             value={ano}
             onChange={(e) => setAno(Number(e.target.value))}
@@ -288,8 +293,9 @@ export function OrcamentosPage() {
           />
         </div>
         <div className="flex-1 min-w-[180px]">
-          <label className="block text-xs text-slate-500 mb-1">Nome do Orçamento</label>
+          <label htmlFor="orc-nome" className="block text-xs text-slate-500 mb-1">Nome do Orçamento</label>
           <input
+            id="orc-nome"
             type="text"
             placeholder="Ex.: Orçamento Anual 2026"
             value={nome}
@@ -297,23 +303,31 @@ export function OrcamentosPage() {
             className="min-h-[44px] w-full rounded-xl border border-slate-200 px-3 text-sm"
           />
         </div>
-        <select
-          value={metodo}
-          onChange={(e) => setMetodo(e.target.value as 'CAIXA' | 'COMPETENCIA')}
-          className="min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm"
-        >
-          <option value="CAIXA">Regime de Caixa</option>
-          <option value="COMPETENCIA">Regime de Competência</option>
-        </select>
-        <input
-          type="text"
-          value={versao}
-          onChange={(e) => setVersao(e.target.value)}
-          className="min-h-[44px] w-40 rounded-xl border border-slate-200 px-3 text-sm"
-        />
+        <div>
+          <label htmlFor="orc-metodo" className="sr-only">Regime contábil</label>
+          <select
+            id="orc-metodo"
+            value={metodo}
+            onChange={(e) => setMetodo(e.target.value as 'CAIXA' | 'COMPETENCIA')}
+            className="min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm"
+          >
+            <option value="CAIXA">Regime de Caixa</option>
+            <option value="COMPETENCIA">Regime de Competência</option>
+          </select>
+        </div>
+        <div>
+          <label htmlFor="orc-versao" className="sr-only">Rótulo da versão</label>
+          <input
+            id="orc-versao"
+            type="text"
+            value={versao}
+            onChange={(e) => setVersao(e.target.value)}
+            className="min-h-[44px] w-40 rounded-xl border border-slate-200 px-3 text-sm"
+          />
+        </div>
         <button
           type="button"
-          disabled={!nome.trim()}
+          disabled={!nome.trim() || createMut.isPending}
           onClick={() =>
             createMut.mutate({
               ano_fiscal: ano,
@@ -324,7 +338,7 @@ export function OrcamentosPage() {
           }
           className="min-h-[44px] rounded-xl bg-primary px-4 text-sm font-medium text-white disabled:opacity-40"
         >
-          Criar Orçamento
+          {createMut.isPending ? 'Criando...' : 'Criar Orçamento'}
         </button>
       </div>
 
@@ -355,14 +369,15 @@ export function OrcamentosPage() {
           <div key={o.id} className="shrink-0 flex items-center gap-1">
             <button
               type="button"
+              aria-pressed={activeId === o.id}
               onClick={() => setSelectedId(o.id)}
               className={`min-h-[44px] rounded-xl border px-3 text-xs font-medium ${
                 activeId === o.id
-                  ? 'bg-slate-900 text-white border-slate-900'
+                  ? 'bg-primary text-white border-primary shadow-sm'
                   : 'bg-white text-slate-700 border-slate-200'
               }`}
             >
-              {o.nome} · {o.versao_rotulo} ({o.metodo_contabil})
+              {o.nome} · {o.versao_rotulo} ({formatEnumLabel(METODO_CONTABIL_LABELS, o.metodo_contabil)})
             </button>
             {o.status !== 'ENCERRADO' && (
               <>
@@ -598,33 +613,42 @@ export function OrcamentosPage() {
         </>
       )}
 
-      {editing && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
-          <form onSubmit={handleEditSubmit} className="w-full max-w-md rounded-2xl bg-white p-5 space-y-3">
-            <h3 className="font-semibold text-slate-900">Editar Orçamento</h3>
-            <input
-              required
-              value={editing.nome}
-              onChange={(e) => setEditing({ ...editing, nome: e.target.value })}
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-            />
-            <input
-              required
-              value={editing.versao_rotulo}
-              onChange={(e) => setEditing({ ...editing, versao_rotulo: e.target.value })}
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-            />
+      <ModalDialog
+        open={Boolean(editing)}
+        onClose={() => setEditing(null)}
+        title="Editar Orçamento"
+        disableEscape={updateMut.isPending}
+        closeOnBackdropClick={!updateMut.isPending}
+      >
+        {editing && (
+          <form onSubmit={handleEditSubmit} className="space-y-3">
+            <FormField id="orc-edit-nome" label="Nome do orçamento *">
+              <input
+                required
+                value={editing.nome}
+                onChange={(e) => setEditing({ ...editing, nome: e.target.value })}
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+              />
+            </FormField>
+            <FormField id="orc-edit-versao" label="Rótulo da versão *">
+              <input
+                required
+                value={editing.versao_rotulo}
+                onChange={(e) => setEditing({ ...editing, versao_rotulo: e.target.value })}
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+              />
+            </FormField>
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setEditing(null)} className="min-h-[44px] px-4 rounded-xl border border-slate-300 text-sm">
+              <Button variant="secondary" onClick={() => setEditing(null)}>
                 Cancelar
-              </button>
-              <button type="submit" disabled={updateMut.isPending} className="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium">
+              </Button>
+              <Button type="submit" variant="primary" disabled={updateMut.isPending}>
                 Salvar
-              </button>
+              </Button>
             </div>
           </form>
-        </div>
-      )}
+        )}
+      </ModalDialog>
 
       <ConfirmDeleteModal
         open={Boolean(deleteTarget)}

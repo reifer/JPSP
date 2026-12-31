@@ -75,6 +75,7 @@ jobs:
       APP_WEB_URL: http://localhost:5173
       VITE_API_URL: https://light.iprsm.com.br/api/v1
       VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+      VITE_STEALTH_GATE_ENABLED: ${{ vars.VITE_STEALTH_GATE_ENABLED }}
 
     steps:
       - name: Checkout do código

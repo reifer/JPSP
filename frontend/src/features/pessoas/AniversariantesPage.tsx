@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Badge } from '../../components/ui/Badge';
+import { Tabs } from '../../components/ui/Tabs';
 import { listAniversariantes } from './pessoasApi';
 
 const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
@@ -15,23 +17,19 @@ export function AniversariantesPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex gap-2 overflow-x-auto pb-1">
-        {MESES.map((m, idx) => {
+      <Tabs
+        variant="filter"
+        ariaLabel="Filtrar aniversariantes por mês"
+        activeKey={String(mes)}
+        onChange={(nextMes) => setMes(Number(nextMes))}
+        items={MESES.map((m, idx) => {
           const num = idx + 1;
-          return (
-            <button
-              key={m}
-              type="button"
-              onClick={() => setMes(num)}
-              className={`min-h-[44px] px-3 rounded-xl text-sm font-medium shrink-0 ${
-                mes === num ? 'bg-primary text-white' : 'bg-white border border-slate-200 text-slate-700'
-              }`}
-            >
-              {m} ({counters.get(num) ?? 0})
-            </button>
-          );
+          return {
+            key: String(num),
+            label: `${m} (${counters.get(num) ?? 0})`,
+          };
         })}
-      </div>
+      />
 
       <div className="rounded-2xl bg-white border border-slate-200 divide-y divide-slate-100">
         {(data?.data ?? []).length === 0 ? (
@@ -43,9 +41,9 @@ export function AniversariantesPage() {
                 <p className="font-medium text-slate-900">{a.nome_completo}</p>
                 <p className="text-xs text-slate-500">{a.igreja_nome}</p>
               </div>
-              <span className="rounded-full bg-blue-50 text-primary px-3 py-1 text-xs font-semibold">
+              <Badge variant="primary" className="px-3 py-1 font-semibold">
                 Dia {a.dia}
-              </span>
+              </Badge>
             </div>
           ))
         )}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { RefreshCw, X } from 'lucide-react';
 import { registerSW } from 'virtual:pwa-register';
+import { Button } from '../ui/Button';
 
 export const UPDATE_CHECK_THROTTLE_MS = 60_000;
 export const UPDATE_CHECK_INTERVAL_MS = 30 * 60_000;
@@ -8,6 +9,7 @@ export const UPDATE_CHECK_INTERVAL_MS = 30 * 60_000;
 export function PwaUpdatePrompt() {
   const [needRefresh, setNeedRefresh] = useState(false);
   const [updating, setUpdating] = useState(false);
+  const [hasStickyActionBar, setHasStickyActionBar] = useState(false);
 
   const updateSWRef = useRef<((reloadPage?: boolean) => Promise<void>) | null>(null);
   const registrationRef = useRef<ServiceWorkerRegistration | null>(null);
@@ -79,6 +81,17 @@ export function PwaUpdatePrompt() {
     };
   }, []);
 
+  useEffect(() => {
+    if (typeof document === 'undefined' || !document.body) return;
+    const syncStickyBar = () => {
+      setHasStickyActionBar(Boolean(document.querySelector('[data-sticky-action-bar="true"]')));
+    };
+    syncStickyBar();
+    const observer = new MutationObserver(syncStickyBar);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, []);
+
   if (!needRefresh) {
     return null;
   }
@@ -97,27 +110,31 @@ export function PwaUpdatePrompt() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] md:bottom-4 right-4 left-4 md:left-auto z-50 max-w-md rounded-2xl bg-slate-900 text-white shadow-xl border border-slate-700 px-4 py-3 flex items-center justify-between gap-3"
+      className={`fixed ${
+        hasStickyActionBar
+          ? 'bottom-[calc(9rem+env(safe-area-inset-bottom))] md:bottom-20'
+          : 'bottom-[calc(4.5rem+env(safe-area-inset-bottom))] md:bottom-4'
+      } right-4 left-4 md:left-auto z-50 max-w-md rounded-2xl bg-white text-slate-900 shadow-xl border border-slate-200 px-4 py-3 flex items-center justify-between gap-3`}
     >
       <div className="text-sm font-medium">Nova versão disponível</div>
       <div className="flex items-center gap-2 shrink-0">
-        <button
-          type="button"
+        <Button
+          variant="primary"
+          size="sm"
           onClick={() => void handleUpdate()}
           disabled={updating}
-          className="min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-primary px-3 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-60"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${updating ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`h-3.5 w-3.5 ${updating ? 'animate-spin' : ''}`} aria-hidden="true" />
           {updating ? 'Atualizando...' : 'Atualizar'}
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
           onClick={() => setNeedRefresh(false)}
           aria-label="Fechar aviso de atualização"
-          className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-xl text-slate-300 hover:bg-slate-800 hover:text-white"
         >
-          <X className="h-4 w-4" />
-        </button>
+          <X className="h-4 w-4" aria-hidden="true" />
+        </Button>
       </div>
     </div>
   );

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Cropper, { Area } from 'react-easy-crop';
-import { X } from 'lucide-react';
 import { convertHeicToJpeg, isHeicFile } from '../../lib/heic-converter';
+import { Button } from './Button';
+import { ModalDialog } from './ModalDialog';
 
 interface ImageCropModalProps {
   file: File | null;
@@ -34,22 +35,30 @@ function canvasToBlob(
 
 export const AVATAR_MAX_DIMENSION = 1024;
 export const AVATAR_MAX_TARGET_BYTES = Math.floor(2.5 * 1024 * 1024);
+export const MAX_SAFE_CANVAS_PIXELS = 16_000_000;
 
 export async function cropAndCompressImage(
   imageSrc: string,
   pixelCrop: Area,
   categoria: 'avatars' | 'logos' | 'grupos',
-  originalFile: File
+  originalFile: File,
+  preloadedImage?: HTMLImageElement | null
 ): Promise<File> {
-  const image = await loadImage(imageSrc);
+  const image = preloadedImage ?? (await loadImage(imageSrc));
   const initialMaxDimension = categoria === 'grupos' ? 1600 : AVATAR_MAX_DIMENSION;
   const targetMaxBytes =
     categoria === 'grupos' ? Math.floor(4.5 * 1024 * 1024) : AVATAR_MAX_TARGET_BYTES;
   const targetLabel = categoria === 'grupos' ? '4,5 MB' : '2,5 MB';
 
-  const baseScale = Math.min(
+  const safeCropWidth = Math.max(1, pixelCrop.width);
+  const safeCropHeight = Math.max(1, pixelCrop.height);
+  const areaScaleCap = Math.min(
     1,
-    initialMaxDimension / Math.max(pixelCrop.width, pixelCrop.height, 1)
+    Math.sqrt(MAX_SAFE_CANVAS_PIXELS / (safeCropWidth * safeCropHeight))
+  );
+  const baseScale = Math.min(
+    areaScaleCap,
+    initialMaxDimension / Math.max(safeCropWidth, safeCropHeight)
   );
   const scaleFactors = [1, 0.75, 0.55];
   const qualities = [0.88, 0.78, 0.68, 0.56, 0.45];
@@ -150,11 +159,13 @@ export function ImageCropModal({
   const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(null);
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const loadedImageRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
     if (!file) {
       setImageSrc(null);
       setPreparedFile(null);
+      loadedImageRef.current = null;
       setConverting(false);
       setError(null);
       return;
@@ -166,6 +177,7 @@ export function ImageCropModal({
     async function prepare() {
       setImageSrc(null);
       setPreparedFile(null);
+      loadedImageRef.current = null;
       setCroppedAreaPixels(null);
       setCrop({ x: 0, y: 0 });
       setZoom(1);
@@ -197,18 +209,25 @@ export function ImageCropModal({
       setPreparedFile(readyFile);
       setImageSrc(objectUrl);
 
-      void loadImage(objectUrl).catch(() => {
-        if (cancelled) return;
-        if (objectUrl) {
-          URL.revokeObjectURL(objectUrl);
-          objectUrl = null;
-        }
-        setImageSrc(null);
-        setPreparedFile(null);
-        setError(
-          'Falha ao carregar a imagem para recorte. Tente selecionar outro arquivo em JPEG, PNG ou WebP.'
-        );
-      });
+      void loadImage(objectUrl)
+        .then((img) => {
+          if (!cancelled) {
+            loadedImageRef.current = img;
+          }
+        })
+        .catch(() => {
+          if (cancelled) return;
+          if (objectUrl) {
+            URL.revokeObjectURL(objectUrl);
+            objectUrl = null;
+          }
+          loadedImageRef.current = null;
+          setImageSrc(null);
+          setPreparedFile(null);
+          setError(
+            'Falha ao carregar a imagem para recorte. Tente selecionar outro arquivo em JPEG, PNG ou WebP.'
+          );
+        });
     }
 
     void prepare();
@@ -238,7 +257,8 @@ export function ImageCropModal({
         imageSrc,
         croppedAreaPixels,
         categoria,
-        preparedFile ?? file
+        preparedFile ?? file,
+        loadedImageRef.current
       );
       onConfirm(croppedFile);
     } catch (err) {
@@ -249,96 +269,77 @@ export function ImageCropModal({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-      className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4"
+    <ModalDialog
+      open={Boolean(file)}
+      onClose={onCancel}
+      title={title}
+      description={`Arraste e ajuste o zoom. A imagem será otimizada (máx. ${maxMb} MB).`}
+      showCloseButton
+      closeLabel="Fechar recorte"
+      maxWidthClass="max-w-lg"
+      disableEscape={processing}
+      closeOnBackdropClick={!processing}
+      backdropClassName="bg-slate-900/60"
     >
-      <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-5 shadow-xl border border-slate-200 space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="text-base font-semibold text-slate-900">{title}</h3>
-            <p className="text-xs text-slate-500">
-              Arraste e ajuste o zoom. A imagem será otimizada (máx. {maxMb} MB).
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onCancel}
-            aria-label="Fechar recorte"
-            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="relative w-full h-60 sm:h-72 rounded-xl overflow-hidden bg-slate-900 flex items-center justify-center">
-          {converting ? (
-            <p className="text-sm font-medium text-white">Convertendo imagem...</p>
-          ) : imageSrc ? (
-            <Cropper
-              image={imageSrc}
-              crop={crop}
-              zoom={zoom}
-              aspect={aspect}
-              cropShape={cropShape}
-              onCropChange={setCrop}
-              onZoomChange={setZoom}
-              onCropComplete={onCropComplete}
-            />
-          ) : (
-            <p className="px-4 text-center text-xs text-slate-300">
-              Não foi possível exibir a pré-visualização da imagem.
-            </p>
-          )}
-        </div>
-
-        <div className="space-y-1">
-          <label htmlFor="crop-zoom" className="block text-xs font-medium text-slate-700">
-            Zoom ({zoom.toFixed(2)}x)
-          </label>
-          <input
-            id="crop-zoom"
-            type="range"
-            min={1}
-            max={3}
-            step={0.05}
-            value={zoom}
-            disabled={processing || converting || !imageSrc}
-            onChange={(e) => setZoom(Number(e.target.value))}
-            className="w-full accent-primary disabled:opacity-50"
+      <div className="relative w-full h-60 sm:h-72 rounded-xl overflow-hidden bg-slate-900 flex items-center justify-center">
+        {converting ? (
+          <p className="text-sm font-medium text-white">Convertendo imagem...</p>
+        ) : imageSrc ? (
+          <Cropper
+            image={imageSrc}
+            crop={crop}
+            zoom={zoom}
+            aspect={aspect}
+            cropShape={cropShape}
+            onCropChange={setCrop}
+            onZoomChange={setZoom}
+            onCropComplete={onCropComplete}
           />
-        </div>
-
-        {error && (
-          <p
-            role="alert"
-            className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2"
-          >
-            {error}
+        ) : (
+          <p className="px-4 text-center text-xs text-slate-300">
+            Não foi possível exibir a pré-visualização da imagem.
           </p>
         )}
-
-        <div className="flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={processing}
-            className="min-h-[44px] rounded-xl border border-slate-300 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            Cancelar
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleConfirm()}
-            disabled={processing || converting || !imageSrc || !croppedAreaPixels}
-            className="min-h-[44px] rounded-xl bg-primary px-4 text-sm font-medium text-white hover:opacity-95 disabled:opacity-60"
-          >
-            {processing ? 'Processando...' : 'Aplicar recorte'}
-          </button>
-        </div>
       </div>
-    </div>
+
+      <div className="space-y-1">
+        <label htmlFor="crop-zoom" className="block text-xs font-medium text-slate-700">
+          Zoom ({zoom.toFixed(2)}x)
+        </label>
+        <input
+          id="crop-zoom"
+          type="range"
+          min={1}
+          max={3}
+          step={0.05}
+          value={zoom}
+          disabled={processing || converting || !imageSrc}
+          onChange={(e) => setZoom(Number(e.target.value))}
+          className="w-full accent-primary disabled:opacity-50"
+        />
+      </div>
+
+      {error && (
+        <p
+          role="alert"
+          className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2"
+        >
+          {error}
+        </p>
+      )}
+
+      <div className="flex justify-end gap-2">
+        <Button variant="secondary" onClick={onCancel} disabled={processing}>
+          Cancelar
+        </Button>
+        <Button
+          variant="primary"
+          onClick={() => void handleConfirm()}
+          disabled={processing || converting || !imageSrc || !croppedAreaPixels}
+        >
+          {processing ? 'Processando...' : 'Aplicar recorte'}
+        </Button>
+      </div>
+    </ModalDialog>
   );
 }

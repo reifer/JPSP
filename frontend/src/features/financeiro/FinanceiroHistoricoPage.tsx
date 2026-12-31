@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
+import { formatAuditAcao, formatAuditEntidade } from '../../lib/enum-labels';
 import { financeiroApi } from './financeiroApi';
 
 export function FinanceiroHistoricoPage() {
@@ -42,7 +43,7 @@ export function FinanceiroHistoricoPage() {
             <div key={item.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-sm">
               <div>
                 <p className="font-medium text-slate-900">
-                  {item.acao} · {item.entidade}
+                  {formatAuditAcao(item.acao)} · {formatAuditEntidade(item.entidade)}
                 </p>
                 <p className="text-xs text-slate-500">
                   Por {item.usuario_nome ?? item.usuario_email ?? 'Sistema'}

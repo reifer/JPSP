@@ -1,10 +1,18 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArrowLeft, ArrowRightLeft, Building2, Check, Pencil, Trash2 } from 'lucide-react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useAuth } from '../../contexts/AuthContext';
+import {
+  ESCOLARIDADE_LABELS,
+  ESTADO_CIVIL_LABELS,
+  formatEnumLabel,
+  GENERO_PESSOA_LABELS,
+  normalizeUf,
+  STATUS_PESSOA_LABELS,
+} from '../../lib/enum-labels';
 import { formatDateOnlyPtBr } from '../../lib/formatDate';
 import { getLedCelulaIds, isAdminRole } from '../../lib/rbac';
 import { AprovarPendenteModal } from './AprovarPendenteModal';
@@ -15,6 +23,7 @@ import { TransferirIgrejaModal } from './TransferirIgrejaModal';
 export function PessoaDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
   const qc = useQueryClient();
   const { contextoAtivo, usuario, celulasLideradas } = useAuth();
   const [confirmStatusOpen, setConfirmStatusOpen] = useState(false);
@@ -70,23 +79,39 @@ export function PessoaDetailPage() {
     papel === 'LIDER_CELULA' && !targetIsAdmin && ledIds.size > 0 && belongsToLedCelula;
   const canEdit = isAdmin || isSelf || canLiderManageTarget;
   const canTransferCelula = isAdmin || canLiderManageTarget;
+  const backFromState = (location.state as { from?: string } | null)?.from;
+  const backPath =
+    papel === 'MEMBRO'
+      ? backFromState && backFromState.startsWith('/') && !backFromState.startsWith('/pessoas')
+        ? backFromState
+        : '/'
+      : backFromState && backFromState.startsWith('/')
+      ? backFromState
+      : '/pessoas';
 
   return (
     <div className="space-y-4 pb-16">
+      <nav aria-label="Breadcrumb" className="text-xs text-slate-500 flex items-center gap-1.5">
+        <Link to={papel === 'MEMBRO' ? '/' : '/pessoas'} className="hover:text-primary font-medium">
+          {papel === 'MEMBRO' ? 'Início' : 'Pessoas'}
+        </Link>
+        <span>/</span>
+        <span className="text-slate-700 font-medium">Detalhes</span>
+      </nav>
       <div className="rounded-2xl bg-white p-5 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3.5">
           <UserAvatar nome={p.nome_completo} fotoUrl={p.foto_url} size="lg" />
           <div>
             <h2 className="text-lg font-semibold text-slate-900">{p.nome_completo}</h2>
             <p className="text-xs text-slate-500">
-              {p.igreja_nome ?? 'Igreja'} • Status: <span className="font-semibold">{p.status}</span>
+              {p.igreja_nome ?? 'Igreja'} • Status: <span className="font-semibold">{formatEnumLabel(STATUS_PESSOA_LABELS, p.status)}</span>
             </p>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => navigate(papel === 'MEMBRO' ? '/' : '/pessoas')}
+            onClick={() => navigate(backPath)}
             className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 text-sm font-medium text-slate-700"
           >
             <ArrowLeft className="h-4 w-4" /> Voltar
@@ -103,6 +128,7 @@ export function PessoaDetailPage() {
           {canEdit && (
             <Link
               to={`/pessoas/${p.id}/editar`}
+              state={{ from: `${location.pathname}${location.search}` }}
               className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-medium text-white"
             >
               <Pencil className="h-4 w-4" /> Editar
@@ -164,8 +190,8 @@ export function PessoaDetailPage() {
             <strong>Data de conversão:</strong>{' '}
             {p.data_conversao ? formatDateOnlyPtBr(p.data_conversao) : '—'}
           </p>
-          <p><strong>Gênero:</strong> {p.genero}</p>
-          <p><strong>Estado civil:</strong> {p.estado_civil}</p>
+          <p><strong>Gênero:</strong> {formatEnumLabel(GENERO_PESSOA_LABELS, p.genero)}</p>
+          <p><strong>Estado civil:</strong> {formatEnumLabel(ESTADO_CIVIL_LABELS, p.estado_civil)}</p>
           {p.estado_civil === 'CASADO' && (
             <>
               <p><strong>Cônjuge:</strong> {p.nome_conjuge ?? '—'}</p>
@@ -192,7 +218,7 @@ export function PessoaDetailPage() {
               <p><strong>Local do batismo:</strong> {p.local_batismo ?? '—'}</p>
             </>
           )}
-          <p><strong>Escolaridade:</strong> {p.escolaridade}</p>
+          <p><strong>Escolaridade:</strong> {formatEnumLabel(ESCOLARIDADE_LABELS, p.escolaridade)}</p>
           {(p.categorias ?? []).length > 0 && (
             <div className="pt-1 flex flex-wrap gap-1.5">
               {(p.categorias ?? []).map((cat) => (
@@ -230,7 +256,7 @@ export function PessoaDetailPage() {
               ? `${p.endereco_logradouro}, ${p.endereco_numero ?? 's/n'} - ${p.endereco_bairro ?? ''}`
               : '—'}
           </p>
-          <p><strong>Cidade/UF:</strong> {p.endereco_cidade ?? '—'} / {p.endereco_estado ?? '—'}</p>
+          <p><strong>Cidade/UF:</strong> {p.endereco_cidade ?? '—'} / {normalizeUf(p.endereco_estado) || '—'}</p>
           <p><strong>Anotações:</strong> {p.anotacoes_publicas ?? '—'}</p>
           {(p.campos_adicionais ?? []).length > 0 && (
             <div className="pt-2 border-t border-slate-100 space-y-1">

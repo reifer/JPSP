@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
+import { Tabs } from '../../components/ui/Tabs';
 import { useTenantTheme } from '../../contexts/TenantThemeContext';
 import { getRelatorio } from './pessoasApi';
 
@@ -30,20 +31,13 @@ export function PessoaRelatoriosPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex gap-2 overflow-x-auto pb-1">
-        {TIPOS.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            onClick={() => setTipo(t.key)}
-            className={`min-h-[44px] px-3 rounded-xl text-sm font-medium shrink-0 ${
-              tipo === t.key ? 'bg-primary text-white' : 'bg-white border border-slate-200 text-slate-700'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        variant="filter"
+        ariaLabel="Tipo de relatório de pessoas"
+        activeKey={tipo}
+        onChange={setTipo}
+        items={TIPOS}
+      />
 
       {query.isLoading ? (
         <LoadingState label="Carregando relatório..." />

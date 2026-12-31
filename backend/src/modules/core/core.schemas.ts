@@ -59,6 +59,10 @@ export const uuidParamSchema = z.object({
   id: z.string().uuid(),
 });
 
+export const publicSlugParamSchema = z.object({
+  slug: z.string().trim().min(2).max(100),
+});
+
 export const igrejaPapeisParamsSchema = z.object({
   igrejaId: z.string().uuid(),
 });

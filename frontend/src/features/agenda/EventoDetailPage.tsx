@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { QrCode, RefreshCw, Ticket, UserCheck, XCircle } from 'lucide-react';
-import { useParams } from 'react-router-dom';
+import { ArrowLeft, QrCode, RefreshCw, Ticket, UserCheck, XCircle } from 'lucide-react';
+import { Link, useParams } from 'react-router-dom';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
+import { formatEnumLabel, STATUS_INSCRICAO_LABELS } from '../../lib/enum-labels';
 import {
   clearSyncedCheckins,
   enqueueOfflineCheckin,
@@ -242,11 +243,30 @@ export function EventoDetailPage() {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl bg-white p-5 border border-slate-200 space-y-1">
-        <h2 className="text-lg font-semibold text-slate-900">{ev.titulo}</h2>
-        <p className="text-xs text-slate-500">
-          {new Date(ev.inicio_em).toLocaleString('pt-BR')} • {ev.vagas_ocupadas} inscritos • {ev.total_checkins} check-ins
-        </p>
+      <nav aria-label="Breadcrumb" className="text-xs text-slate-500 flex items-center gap-1.5">
+        <Link to="/agenda" className="hover:text-primary font-medium">
+          Agenda
+        </Link>
+        <span>/</span>
+        <Link to="/agenda/eventos" className="hover:text-primary font-medium">
+          Eventos
+        </Link>
+        <span>/</span>
+        <span className="text-slate-700 font-medium">Detalhes</span>
+      </nav>
+      <div className="rounded-2xl bg-white p-5 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-1">
+          <h2 className="text-lg font-semibold text-slate-900">{ev.titulo}</h2>
+          <p className="text-xs text-slate-500">
+            {new Date(ev.inicio_em).toLocaleString('pt-BR')} • {ev.vagas_ocupadas} inscritos • {ev.total_checkins} check-ins
+          </p>
+        </div>
+        <Link
+          to="/agenda/eventos"
+          className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 text-sm font-medium text-slate-700"
+        >
+          <ArrowLeft className="h-4 w-4" /> Voltar
+        </Link>
       </div>
 
       {auth !== null && (ev.status === 'PUBLICADO' || Boolean(minhaInscricao)) && (
@@ -263,7 +283,9 @@ export function EventoDetailPage() {
                     : 'bg-primary/10 text-primary'
                 }`}
               >
-                {minhaInscricao.checkin_em ? 'Presente' : minhaInscricao.status_inscricao}
+                {minhaInscricao.checkin_em
+                  ? 'Presente'
+                  : formatEnumLabel(STATUS_INSCRICAO_LABELS, minhaInscricao.status_inscricao)}
               </span>
             ) : (
               <span className="text-xs text-slate-500">
@@ -357,7 +379,11 @@ export function EventoDetailPage() {
           )}
 
           <div className="flex gap-2">
+            <label htmlFor="evento-checkin-codigo" className="sr-only">
+              Código QR de check-in
+            </label>
             <input
+              id="evento-checkin-codigo"
               value={codigoInput}
               onChange={(e) => setCodigoInput(e.target.value)}
               placeholder="Digite ou leia o código QR..."
@@ -368,7 +394,7 @@ export function EventoDetailPage() {
               onClick={() => void handleCheckin()}
               className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-medium text-white"
             >
-              <UserCheck className="h-4 w-4" /> Validar
+              <UserCheck className="h-4 w-4" aria-hidden="true" /> Validar
             </button>
           </div>
         </div>
@@ -390,7 +416,9 @@ export function EventoDetailPage() {
                     i.checkin_em ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'
                   }`}
                 >
-                  {i.checkin_em ? 'Presente' : i.status_inscricao}
+                  {i.checkin_em
+                    ? 'Presente'
+                    : formatEnumLabel(STATUS_INSCRICAO_LABELS, i.status_inscricao)}
                 </span>
                 {isAdmin && i.status_inscricao !== 'CANCELADA' && !i.checkin_em && (
                   <button

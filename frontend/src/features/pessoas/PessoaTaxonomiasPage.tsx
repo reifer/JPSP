@@ -4,6 +4,7 @@ import { Lock, Pencil, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { useAuth } from '../../contexts/AuthContext';
+import { formatEnumLabel, TIPO_CAMPO_ADICIONAL_LABELS } from '../../lib/enum-labels';
 import {
   createCampoAdicional,
   createCargo,
@@ -143,13 +144,15 @@ export function PessoaTaxonomiasPage() {
       <section className="rounded-2xl bg-white p-5 border border-slate-200 space-y-3">
         <h3 className="font-semibold text-slate-900">Categorias</h3>
         {catError && (
-          <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
+          <div role="alert" className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
             {catError}
           </div>
         )}
         <div className="space-y-2">
           <div className="flex gap-2">
+            <label htmlFor="taxonomia-nova-cat" className="sr-only">Nova categoria</label>
             <input
+              id="taxonomia-nova-cat"
               value={nomeCat}
               onChange={(e) => setNomeCat(e.target.value)}
               placeholder="Nova categoria"
@@ -164,7 +167,9 @@ export function PessoaTaxonomiasPage() {
               Criar
             </button>
           </div>
+          <label htmlFor="taxonomia-desc-cat" className="sr-only">Descrição da categoria (opcional)</label>
           <input
+            id="taxonomia-desc-cat"
             value={descCat}
             onChange={(e) => setDescCat(e.target.value)}
             placeholder="Descrição (opcional)"
@@ -179,7 +184,9 @@ export function PessoaTaxonomiasPage() {
               {editCat?.id === c.id ? (
                 <div className="flex flex-1 flex-col gap-1.5">
                   <div className="flex gap-1.5">
+                    <label htmlFor={`edit-cat-${c.id}`} className="sr-only">Nome da categoria</label>
                     <input
+                      id={`edit-cat-${c.id}`}
                       value={editCat.nome}
                       onChange={(e) => setEditCat({ ...editCat, nome: e.target.value })}
                       className="flex-1 min-h-[44px] rounded-xl border border-slate-300 px-2.5 text-sm"
@@ -192,7 +199,9 @@ export function PessoaTaxonomiasPage() {
                       Salvar
                     </button>
                   </div>
+                  <label htmlFor={`edit-cat-desc-${c.id}`} className="sr-only">Descrição da categoria</label>
                   <input
+                    id={`edit-cat-desc-${c.id}`}
                     value={editCat.descricao}
                     onChange={(e) => setEditCat({ ...editCat, descricao: e.target.value })}
                     placeholder="Descrição (opcional)"
@@ -255,7 +264,9 @@ export function PessoaTaxonomiasPage() {
       <section className="rounded-2xl bg-white p-5 border border-slate-200 space-y-3">
         <h3 className="font-semibold text-slate-900">Cargos Ministeriais</h3>
         <div className="flex gap-2">
+          <label htmlFor="taxonomia-novo-cargo" className="sr-only">Novo cargo ministerial</label>
           <input
+            id="taxonomia-novo-cargo"
             value={nomeCargo}
             onChange={(e) => setNomeCargo(e.target.value)}
             placeholder="Novo cargo"
@@ -275,7 +286,9 @@ export function PessoaTaxonomiasPage() {
             <li key={c.id} className="py-2 flex items-center justify-between gap-2">
               {editCargo?.id === c.id ? (
                 <div className="flex flex-1 gap-1.5">
+                  <label htmlFor={`edit-cargo-${c.id}`} className="sr-only">Nome do cargo</label>
                   <input
+                    id={`edit-cargo-${c.id}`}
                     value={editCargo.nome}
                     onChange={(e) => setEditCargo({ ...editCargo, nome: e.target.value })}
                     className="flex-1 min-h-[44px] rounded-xl border border-slate-300 px-2.5 text-sm"
@@ -325,13 +338,17 @@ export function PessoaTaxonomiasPage() {
       <section className="rounded-2xl bg-white p-5 border border-slate-200 space-y-3">
         <h3 className="font-semibold text-slate-900">Campos Adicionais</h3>
         <div className="flex flex-wrap gap-2">
+          <label htmlFor="taxonomia-rotulo-campo" className="sr-only">Rótulo do campo adicional</label>
           <input
+            id="taxonomia-rotulo-campo"
             value={rotuloCampo}
             onChange={(e) => setRotuloCampo(e.target.value)}
             placeholder="Rótulo do campo"
             className="flex-1 min-w-[140px] min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
           />
+          <label htmlFor="taxonomia-tipo-campo" className="sr-only">Tipo do campo adicional</label>
           <select
+            id="taxonomia-tipo-campo"
             value={tipoCampo}
             onChange={(e) => setTipoCampo(e.target.value)}
             className="min-h-[44px] rounded-xl border border-slate-300 px-2.5 text-sm"
@@ -354,7 +371,9 @@ export function PessoaTaxonomiasPage() {
             <li key={c.id} className="py-2 flex items-center justify-between gap-2">
               {editCampo?.id === c.id ? (
                 <div className="flex flex-1 gap-1.5">
+                  <label htmlFor={`edit-campo-${c.id}`} className="sr-only">Rótulo do campo</label>
                   <input
+                    id={`edit-campo-${c.id}`}
                     value={editCampo.rotulo}
                     onChange={(e) => setEditCampo({ ...editCampo, rotulo: e.target.value })}
                     className="flex-1 min-h-[44px] rounded-xl border border-slate-300 px-2.5 text-sm"
@@ -371,7 +390,9 @@ export function PessoaTaxonomiasPage() {
                 <>
                   <div>
                     <span>{c.rotulo}</span>
-                    <span className="ml-1.5 text-xs text-slate-400">({c.tipo_campo})</span>
+                    <span className="ml-1.5 text-xs text-slate-400">
+                      ({formatEnumLabel(TIPO_CAMPO_ADICIONAL_LABELS, c.tipo_campo)})
+                    </span>
                   </div>
                   {canMutateItem(c.escopo) ? (
                     <div className="flex gap-1.5">

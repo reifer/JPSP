@@ -1,6 +1,7 @@
 import { Request } from 'express';
 import { AppError } from '../../../shared/errors/AppError';
 import { assertCanMutateScope } from '../../../shared/middlewares/role-guard.middleware';
+import { removeLocalUploadIfUnreferenced } from '../../uploads/uploads.routes';
 import * as muralRepo from '../repositories/agenda-mural.repository';
 import { CreateMuralInput, UpdateMuralInput } from '../schemas/agenda.schemas';
 
@@ -53,7 +54,11 @@ export async function updateMural(req: Request, id: string, input: UpdateMuralIn
       'VALIDATION_ERROR'
     );
   }
-  return muralRepo.updateMural(id, input);
+  const updated = await muralRepo.updateMural(id, input);
+  if (mural.imagem_url && mural.imagem_url !== updated?.imagem_url) {
+    void removeLocalUploadIfUnreferenced(mural.imagem_url).catch(() => undefined);
+  }
+  return updated;
 }
 
 export async function deleteMural(req: Request, id: string) {
@@ -64,5 +69,8 @@ export async function deleteMural(req: Request, id: string) {
     throw new AppError(403, 'Acesso negado a aviso de outra igreja.', 'FORBIDDEN_TENANT');
   }
   await muralRepo.softDeleteMural(id);
+  if (mural.imagem_url) {
+    void removeLocalUploadIfUnreferenced(mural.imagem_url).catch(() => undefined);
+  }
   return { deleted: true };
 }

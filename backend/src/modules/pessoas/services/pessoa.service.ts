@@ -5,6 +5,7 @@ import { PoolClient } from 'pg';
 import { pool, withTransaction } from '../../../config/database';
 import { AppError } from '../../../shared/errors/AppError';
 import { recordAuditLog } from '../../../shared/middlewares/audit-log.interceptor';
+import { removeLocalUploadIfUnreferenced } from '../../uploads/uploads.routes';
 import * as pessoaRepo from '../repositories/pessoa.repository';
 import * as auxRepo from '../repositories/pessoa-aux.repository';
 import {
@@ -1405,6 +1406,10 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
     return p!;
   });
 
+  if (before.foto_url && before.foto_url !== updated.foto_url) {
+    void removeLocalUploadIfUnreferenced(before.foto_url).catch(() => undefined);
+  }
+
   return sanitizePessoaForRole(updated, req);
 }
 
@@ -1436,6 +1441,10 @@ export async function arquivarPessoa(req: Request, id: string, arquivar: boolean
     );
     return p!;
   });
+
+  if (before.foto_url && before.foto_url !== updated.foto_url) {
+    void removeLocalUploadIfUnreferenced(before.foto_url).catch(() => undefined);
+  }
 
   return sanitizePessoaForRole(updated, req);
 }
@@ -1474,6 +1483,10 @@ export async function updateStatusPessoa(req: Request, id: string, status: 'ATIV
     );
     return p!;
   });
+
+  if (before.foto_url && before.foto_url !== updated.foto_url) {
+    void removeLocalUploadIfUnreferenced(before.foto_url).catch(() => undefined);
+  }
 
   return sanitizePessoaForRole(updated, req);
 }
@@ -1527,6 +1540,10 @@ export async function hardDeletePessoa(req: Request, id: string) {
 
     await pessoaRepo.hardDeletePessoa(client, id);
   });
+
+  if (before.foto_url) {
+    void removeLocalUploadIfUnreferenced(before.foto_url).catch(() => undefined);
+  }
 
   return { deleted: true, id };
 }

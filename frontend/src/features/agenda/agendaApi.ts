@@ -8,6 +8,7 @@ export interface CalendarioItem {
   inicio_em?: string;
   fim_em?: string;
   local?: string | null;
+  descricao?: string | null;
   cor_hex?: string;
 }
 

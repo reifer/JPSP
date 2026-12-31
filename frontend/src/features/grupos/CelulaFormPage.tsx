@@ -1,12 +1,13 @@
 import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Camera, Save, Trash2, X } from 'lucide-react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { GroupCoverImage } from '../../components/ui/GroupCoverImage';
 import { ImageCropModal } from '../../components/ui/ImageCropModal';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiFetch, uploadImagem } from '../../lib/api-client';
+import { DIA_SEMANA_LABELS, formatIgrejaSelectLabel } from '../../lib/enum-labels';
 import { listPessoas } from '../pessoas/pessoasApi';
 import { createCelula, getCelulaDetail, listCelulaCategorias, updateCelula } from './celulasApi';
 
@@ -22,7 +23,14 @@ export function CelulaFormPage() {
   const { contextoAtivo } = useAuth();
   const isGlobalAdmin = contextoAtivo?.papel_codigo === 'ADMIN_GLOBAL';
   const navigate = useNavigate();
+  const location = useLocation();
   const qc = useQueryClient();
+
+  function resolveBackPath(): string {
+    const from = (location.state as { from?: string } | null)?.from;
+    if (from && from.startsWith('/')) return from;
+    return isEditing && id ? `/celulas/${id}` : '/celulas';
+  }
 
   const [igrejaId, setIgrejaId] = useState(contextoAtivo?.igreja_id ?? '');
   const [nome, setNome] = useState('');
@@ -38,11 +46,13 @@ export function CelulaFormPage() {
   const [selectedCategoriaIds, setSelectedCategoriaIds] = useState<string[]>([]);
   const [uploadingCapa, setUploadingCapa] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [mediaNotice, setMediaNotice] = useState<string | null>(null);
   const [cropState, setCropState] = useState<{ file: File; target: 'capa' | 'avatar' } | null>(null);
   const [liderQuery, setLiderQuery] = useState('');
   const [selectedLideres, setSelectedLideres] = useState<Array<{ id: string; nome: string }>>([]);
   const [error, setError] = useState<string | null>(null);
   const [invalidFields, setInvalidFields] = useState<Record<string, boolean>>({});
+  const prevRouteIdRef = useRef<string | undefined>(id);
   const initializedIdRef = useRef<string | null>(null);
   const igrejaSelectRef = useRef<HTMLSelectElement | null>(null);
   const diaSemanaSelectRef = useRef<HTMLSelectElement | null>(null);
@@ -69,7 +79,32 @@ export function CelulaFormPage() {
   });
 
   useEffect(() => {
-    if (!detailData?.data) return;
+    if (prevRouteIdRef.current !== id) {
+      prevRouteIdRef.current = id;
+      initializedIdRef.current = null;
+      setIgrejaId(contextoAtivo?.igreja_id ?? '');
+      setNome('');
+      setDescricao('');
+      setCapaUrl('');
+      setAvatarUrl('');
+      setDataAbertura('');
+      setDiaSemana('');
+      setPerfilGenero('');
+      setHorario('');
+      setTurno('NAO_DEFINIDO');
+      setBairro('');
+      setSelectedCategoriaIds([]);
+      setLiderQuery('');
+      setSelectedLideres([]);
+      setCropState(null);
+      setMediaNotice(null);
+      setError(null);
+      setInvalidFields({});
+    }
+  }, [id, contextoAtivo?.igreja_id]);
+
+  useEffect(() => {
+    if (!isEditing || !id || !detailData?.data || detailData.data.id !== id) return;
     if (initializedIdRef.current === detailData.data.id) return;
     initializedIdRef.current = detailData.data.id;
     const c = detailData.data;
@@ -140,7 +175,7 @@ export function CelulaFormPage() {
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['celulas'] });
-      navigate(isEditing && id ? `/celulas/${id}` : '/celulas');
+      navigate(resolveBackPath());
     },
     onError: (err: Error) => setError(err.message),
   });
@@ -185,6 +220,7 @@ export function CelulaFormPage() {
       const res = await uploadImagem(croppedFile, 'grupos');
       if (target === 'capa') setCapaUrl(res.data.url);
       else setAvatarUrl(res.data.url);
+      setMediaNotice('Imagem carregada. Clique em Salvar para aplicar as alterações do grupo.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao enviar imagem.');
     } finally {
@@ -225,7 +261,22 @@ export function CelulaFormPage() {
   );
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5 pb-28">
+    <form onSubmit={handleSubmit} className="space-y-5 pb-[calc(9.5rem+env(safe-area-inset-bottom))] md:pb-28">
+      <nav aria-label="Breadcrumb" className="text-xs text-slate-500 flex items-center gap-1.5">
+        <Link to="/celulas" className="hover:text-primary font-medium">
+          Grupos
+        </Link>
+        {isEditing && id && (
+          <>
+            <span>/</span>
+            <Link to={`/celulas/${id}`} className="hover:text-primary font-medium truncate max-w-[12rem]">
+              {nome || 'Detalhes'}
+            </Link>
+          </>
+        )}
+        <span>/</span>
+        <span className="text-slate-700 font-medium">{isEditing ? 'Editar' : 'Novo Grupo'}</span>
+      </nav>
       <h2 className="text-lg font-semibold text-slate-900">
         {isEditing ? 'Editar Grupo' : 'Novo Grupo'}
       </h2>
@@ -241,7 +292,7 @@ export function CelulaFormPage() {
                 <span>{uploadingCapa ? 'Enviando...' : 'Upload Capa'}</span>
                 <input
                   type="file"
-                  accept="image/jpeg,image/png,image/webp"
+                  accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
                   onChange={(e) => void handleImageUpload(e, 'capa')}
                   disabled={uploadingCapa}
                   className="sr-only"
@@ -250,7 +301,10 @@ export function CelulaFormPage() {
               {capaUrl && (
                 <button
                   type="button"
-                  onClick={() => setCapaUrl('')}
+                  onClick={() => {
+                    setCapaUrl('');
+                    setMediaNotice('Capa removida. Clique em Salvar para confirmar.');
+                  }}
                   className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-red-200 px-3 text-sm font-medium text-red-700"
                 >
                   <Trash2 className="h-4 w-4" /> Remover Capa
@@ -269,7 +323,7 @@ export function CelulaFormPage() {
                   <span>{uploadingAvatar ? 'Enviando...' : 'Upload Avatar'}</span>
                   <input
                     type="file"
-                    accept="image/jpeg,image/png,image/webp"
+                    accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
                     onChange={(e) => void handleImageUpload(e, 'avatar')}
                     disabled={uploadingAvatar}
                     className="sr-only"
@@ -278,13 +332,21 @@ export function CelulaFormPage() {
                 {avatarUrl && (
                   <button
                     type="button"
-                    onClick={() => setAvatarUrl('')}
+                    onClick={() => {
+                      setAvatarUrl('');
+                      setMediaNotice('Avatar removido. Clique em Salvar para confirmar.');
+                    }}
                     className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-red-200 px-3 text-sm font-medium text-red-700"
                   >
                     <Trash2 className="h-4 w-4" /> Remover
                   </button>
                 )}
               </div>
+              {mediaNotice && (
+                <p role="status" className="text-xs font-medium text-amber-700">
+                  {mediaNotice}
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -293,8 +355,9 @@ export function CelulaFormPage() {
       <div className="rounded-2xl bg-white p-5 border border-slate-200 grid grid-cols-1 md:grid-cols-2 gap-4">
         {!isEditing && isGlobalAdmin && (
           <div className="md:col-span-2">
-            <label className="block text-sm font-medium text-slate-700 mb-1">Igreja *</label>
+            <label htmlFor="celula-igreja" className="block text-sm font-medium text-slate-700 mb-1">Igreja *</label>
             <select
+              id="celula-igreja"
               ref={igrejaSelectRef}
               required
               aria-invalid={invalidFields.igrejaId || undefined}
@@ -310,7 +373,7 @@ export function CelulaFormPage() {
               <option value="">Selecione uma igreja...</option>
               {(igrejasData?.data ?? []).map((ig) => (
                 <option key={ig.id} value={ig.id}>
-                  {ig.nome_igreja} ({ig.nome_juventude})
+                  {formatIgrejaSelectLabel(ig)}
                 </option>
               ))}
             </select>
@@ -318,8 +381,9 @@ export function CelulaFormPage() {
         )}
 
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Nome do Grupo *</label>
+          <label htmlFor="celula-nome" className="block text-sm font-medium text-slate-700 mb-1">Nome do Grupo *</label>
           <input
+            id="celula-nome"
             required
             value={nome}
             onChange={(e) => setNome(e.target.value)}
@@ -327,8 +391,9 @@ export function CelulaFormPage() {
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Dia da Semana *</label>
+          <label htmlFor="celula-dia-semana" className="block text-sm font-medium text-slate-700 mb-1">Dia da Semana *</label>
           <select
+            id="celula-dia-semana"
             ref={diaSemanaSelectRef}
             required
             aria-invalid={invalidFields.diaSemana || undefined}
@@ -342,14 +407,15 @@ export function CelulaFormPage() {
             }`}
           >
             <option value="">Selecione o dia...</option>
-            {['DOMINGO', 'SEGUNDA', 'TERCA', 'QUARTA', 'QUINTA', 'SEXTA', 'SABADO'].map((d) => (
-              <option key={d} value={d}>{d}</option>
+            {Object.entries(DIA_SEMANA_LABELS).map(([key, label]) => (
+              <option key={key} value={key}>{label}</option>
             ))}
           </select>
         </div>
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Perfil de Gênero *</label>
+          <label htmlFor="celula-perfil-genero" className="block text-sm font-medium text-slate-700 mb-1">Perfil de Gênero *</label>
           <select
+            id="celula-perfil-genero"
             ref={perfilGeneroSelectRef}
             required
             aria-invalid={invalidFields.perfilGenero || undefined}
@@ -369,15 +435,18 @@ export function CelulaFormPage() {
           </select>
         </div>
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Horário e Turno</label>
+          <label htmlFor="celula-horario" className="block text-sm font-medium text-slate-700 mb-1">Horário e Turno</label>
           <div className="flex gap-2">
             <input
+              id="celula-horario"
               type="time"
               value={horario}
               onChange={(e) => setHorario(e.target.value)}
               className="flex-1 min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
             />
+            <label htmlFor="celula-turno" className="sr-only">Turno do Grupo</label>
             <select
+              id="celula-turno"
               value={turno}
               onChange={(e) => setTurno(e.target.value)}
               className="min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
@@ -390,16 +459,18 @@ export function CelulaFormPage() {
           </div>
         </div>
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Bairro</label>
+          <label htmlFor="celula-bairro" className="block text-sm font-medium text-slate-700 mb-1">Bairro</label>
           <input
+            id="celula-bairro"
             value={bairro}
             onChange={(e) => setBairro(e.target.value)}
             className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Data de Abertura</label>
+          <label htmlFor="celula-data-abertura" className="block text-sm font-medium text-slate-700 mb-1">Data de Abertura</label>
           <input
+            id="celula-data-abertura"
             type="date"
             value={dataAbertura}
             onChange={(e) => setDataAbertura(e.target.value)}
@@ -407,8 +478,9 @@ export function CelulaFormPage() {
           />
         </div>
         <div className="md:col-span-2">
-          <label className="block text-sm font-medium text-slate-700 mb-1">Descrição</label>
+          <label htmlFor="celula-descricao" className="block text-sm font-medium text-slate-700 mb-1">Descrição</label>
           <textarea
+            id="celula-descricao"
             rows={2}
             value={descricao}
             onChange={(e) => setDescricao(e.target.value)}
@@ -418,9 +490,9 @@ export function CelulaFormPage() {
         </div>
         {(categoriasData?.data ?? []).length > 0 && (
           <div className="md:col-span-2 space-y-2">
-            <label className="block text-sm font-medium text-slate-700">
+            <p className="block text-sm font-medium text-slate-700">
               Categorias do Grupo (Múltipla Seleção)
-            </label>
+            </p>
             <div className="flex flex-wrap gap-2">
               {(categoriasData?.data ?? []).map((cat) => {
                 const checked = selectedCategoriaIds.includes(cat.id);
@@ -455,32 +527,44 @@ export function CelulaFormPage() {
 
         {!isEditing && (
           <div className="md:col-span-2 space-y-2">
-            <label className="block text-sm font-medium text-slate-700">
+            <p className="block text-sm font-medium text-slate-700">
               Líderes do Grupo (apenas categoria Líder da igreja selecionada)
-            </label>
+            </p>
             {!effectiveIgrejaId ? (
               <p className="text-xs text-slate-500">Selecione uma igreja primeiro para listar os líderes.</p>
             ) : (
               <>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <input
-                    value={liderQuery}
-                    onChange={(e) => setLiderQuery(e.target.value)}
-                    placeholder="Filtrar líder por nome..."
-                    className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-                  />
-                  <select
-                    value=""
-                    onChange={(e) => handleAddLider(e.target.value)}
-                    className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm bg-white"
-                  >
-                    <option value="">Adicionar líder...</option>
-                    {availableLideres.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.nome_completo}
-                      </option>
-                    ))}
-                  </select>
+                  <div>
+                    <label htmlFor="celula-lider-filtro" className="sr-only">
+                      Filtrar líder por nome
+                    </label>
+                    <input
+                      id="celula-lider-filtro"
+                      value={liderQuery}
+                      onChange={(e) => setLiderQuery(e.target.value)}
+                      placeholder="Filtrar líder por nome..."
+                      className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="celula-lider-select" className="sr-only">
+                      Adicionar líder ao grupo
+                    </label>
+                    <select
+                      id="celula-lider-select"
+                      value=""
+                      onChange={(e) => handleAddLider(e.target.value)}
+                      className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm bg-white"
+                    >
+                      <option value="">Adicionar líder...</option>
+                      {availableLideres.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.nome_completo}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
 
                 {selectedLideres.length > 0 && (
@@ -495,7 +579,7 @@ export function CelulaFormPage() {
                           type="button"
                           onClick={() => handleRemoveLider(l.id)}
                           aria-label={`Remover líder ${l.nome}`}
-                          className="min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded-lg hover:bg-slate-200"
+                          className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg hover:bg-slate-200"
                         >
                           <X className="h-3.5 w-3.5" />
                         </button>
@@ -509,7 +593,10 @@ export function CelulaFormPage() {
         )}
       </div>
 
-      <div className="fixed bottom-16 md:bottom-0 left-0 right-0 z-20 bg-white border-t border-slate-200 px-4 py-3 flex flex-wrap items-center justify-end gap-3">
+      <div
+        data-sticky-action-bar="true"
+        className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] md:bottom-0 md:pb-[max(0.75rem,env(safe-area-inset-bottom))] left-0 right-0 z-30 bg-white border-t border-slate-200 px-4 py-3 flex flex-wrap items-center justify-end gap-3"
+      >
         {error && (
           <p role="alert" className="w-full md:w-auto md:mr-auto text-xs font-medium text-red-700">
             {error}
@@ -517,7 +604,7 @@ export function CelulaFormPage() {
         )}
         <button
           type="button"
-          onClick={() => navigate('/celulas')}
+          onClick={() => navigate(resolveBackPath())}
           className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-slate-300 px-4 text-sm"
         >
           <ArrowLeft className="h-4 w-4" /> Voltar

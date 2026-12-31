@@ -2,21 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { Building2 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiFetch } from '../../lib/api-client';
+import { formatEnumLabel, formatIgrejaSelectLabel, PAPEL_ACESSO_LABELS } from '../../lib/enum-labels';
 import { IgrejaResumo } from '../../types/auth';
 
 function formatPapelLabel(papel: string): string {
-  switch (papel) {
-    case 'LIDER_CELULA':
-      return 'LÍDER';
-    case 'ADMIN_GLOBAL':
-      return 'ADMIN GLOBAL';
-    case 'ADMIN_LOCAL':
-      return 'ADMIN LOCAL';
-    case 'MEMBRO':
-      return 'MEMBRO';
-    default:
-      return papel;
-  }
+  return formatEnumLabel(PAPEL_ACESSO_LABELS, papel, papel);
 }
 
 export function TenantSwitcher() {
@@ -49,12 +39,12 @@ export function TenantSwitcher() {
               void switchContext({ modo: 'LOCAL', igreja_id: val });
             }
           }}
-          className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 shadow-sm focus:outline-none focus:ring-2 focus:ring-primary"
+          className="min-h-[44px] max-w-[9rem] sm:max-w-[14rem] md:max-w-xs truncate rounded-xl border border-slate-300 bg-white px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-medium text-slate-800 shadow-sm focus:outline-none focus:ring-2 focus:ring-primary"
         >
           <option value="PRESBITERIO">Visão Presbitério</option>
           {igrejas.map((ig) => (
             <option key={ig.id} value={ig.id}>
-              {ig.nome_juventude}
+              {formatIgrejaSelectLabel(ig)}
             </option>
           ))}
         </select>
@@ -84,14 +74,14 @@ export function TenantSwitcher() {
             });
           }
         }}
-        className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 shadow-sm"
+        className="min-h-[44px] max-w-[9rem] sm:max-w-[14rem] md:max-w-xs truncate rounded-xl border border-slate-300 bg-white px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-medium text-slate-800 shadow-sm"
       >
         {contextosDisponiveis.map((ctx) => (
           <option
             key={`${ctx.igreja_id ?? 'presb'}-${ctx.papel_codigo}-${ctx.celula_id ?? 'all'}`}
             value={buildLocalContextValue(ctx)}
           >
-            {ctx.nome_juventude ?? 'Presbitério'}
+            {ctx.igreja_id ? formatIgrejaSelectLabel(ctx) : 'Presbitério'}
             {ctx.celula_nome ? ` — ${ctx.celula_nome}` : ''} ({formatPapelLabel(ctx.papel_codigo)})
           </option>
         ))}

@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { formatAuditAcao } from '../../lib/enum-labels';
 import { listHistoricoPessoas } from './pessoasApi';
 
 export function PessoaHistoricoPage() {
@@ -15,7 +16,9 @@ export function PessoaHistoricoPage() {
         (data?.data ?? []).map((h) => (
           <div key={h.id} className="p-4 flex items-center justify-between gap-4">
             <div>
-              <p className="text-sm font-medium text-slate-900">{h.acao}</p>
+              <p className="text-sm font-medium text-slate-900">
+                {formatAuditAcao(h.acao)}
+              </p>
               <p className="text-xs text-slate-500">{h.email_login ?? 'Sistema (Cron Job)'}</p>
             </div>
             <span className="text-xs text-slate-500">

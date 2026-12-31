@@ -1,6 +1,9 @@
 import { FormEvent, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Minus, Plus, Trash2, UserPlus, X } from 'lucide-react';
+import { Check, Minus, Plus, Trash2, UserPlus } from 'lucide-react';
+import { Button } from '../../components/ui/Button';
+import { DrawerDialog } from '../../components/ui/DrawerDialog';
+import { FormField } from '../../components/ui/FormField';
 import { todayLocalISO } from '../../lib/formatDate';
 import { enqueueChamadaOffline } from '../../lib/offline-db';
 import { listEstudos } from '../ensino/ensinoApi';
@@ -285,25 +288,20 @@ export function CelulaChamadaDrawer({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-end md:items-center justify-center">
+    <DrawerDialog
+      open
+      onClose={onClose}
+      title={reuniaoInicial ? 'Editar Reunião' : 'Adicionar Reunião'}
+      placement="bottom-or-center"
+      closeLabel="Fechar modal de reunião"
+      disableEscape={saveMut.isPending}
+      closeOnBackdropClick={!saveMut.isPending}
+    >
       <form
         onSubmit={handleSave}
         noValidate
-        className="w-full max-w-2xl rounded-t-2xl md:rounded-2xl bg-white max-h-[90vh] flex flex-col"
+        className="flex flex-col flex-1 min-h-0"
       >
-        <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200">
-          <h3 className="font-semibold text-slate-900">
-            {reuniaoInicial ? 'Editar Reunião' : 'Adicionar Reunião'}
-          </h3>
-          <button
-            type="button"
-            aria-label="Fechar modal de reunião"
-            onClick={onClose}
-            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
 
         <div className="p-4 overflow-y-auto space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -569,13 +567,14 @@ export function CelulaChamadaDrawer({
                     </button>
                   </>
                 )}
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  aria-expanded={visitanteOpen}
                   onClick={() => setVisitanteOpen((v) => !v)}
-                  className="min-h-[44px] px-3 rounded-xl bg-slate-900 text-white text-xs font-medium inline-flex items-center gap-1"
                 >
-                  <UserPlus className="h-4 w-4" /> + Adicionar visitante
-                </button>
+                  <UserPlus className="h-4 w-4" aria-hidden="true" /> + Adicionar visitante
+                </Button>
               </div>
             </div>
 
@@ -596,7 +595,7 @@ export function CelulaChamadaDrawer({
                       onClick={() =>
                         setVisitantes((prev) => prev.filter((_, i) => i !== idx))
                       }
-                      className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center text-red-600"
+                      className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-red-600"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -607,26 +606,30 @@ export function CelulaChamadaDrawer({
 
             {visitanteOpen && (
               <div className="rounded-xl border border-slate-300 p-3 space-y-2 bg-white">
-                <input
-                  value={visNome}
-                  onChange={(e) => setVisNome(e.target.value)}
-                  placeholder="Nome do visitante"
-                  className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-                />
-                <input
-                  value={visContato}
-                  onChange={(e) => setVisContato(e.target.value)}
-                  placeholder="Contato / WhatsApp (opcional)"
-                  className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-                />
-                <button
-                  type="button"
+                <FormField id="chamada-visitante-nome" label="Nome do visitante *" srOnlyLabel>
+                  <input
+                    value={visNome}
+                    onChange={(e) => setVisNome(e.target.value)}
+                    placeholder="Nome do visitante"
+                    className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+                  />
+                </FormField>
+                <FormField id="chamada-visitante-contato" label="Contato / WhatsApp (opcional)" srOnlyLabel>
+                  <input
+                    value={visContato}
+                    onChange={(e) => setVisContato(e.target.value)}
+                    placeholder="Contato / WhatsApp (opcional)"
+                    className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+                  />
+                </FormField>
+                <Button
+                  variant="primary"
                   disabled={visNome.trim().length < 2}
                   onClick={handleAddVisitante}
-                  className="w-full min-h-[44px] rounded-xl bg-primary text-white text-sm font-medium disabled:opacity-50"
+                  className="w-full"
                 >
                   Confirmar Visitante
-                </button>
+                </Button>
               </div>
             )}
           </div>
@@ -638,7 +641,7 @@ export function CelulaChamadaDrawer({
           </div>
         </div>
 
-        <div className="p-4 border-t border-slate-200 space-y-2">
+        <div className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] md:pb-4 border-t border-slate-200 space-y-2">
           {(validationError || saveMut.isError) && (
             <p
               role="alert"
@@ -663,6 +666,6 @@ export function CelulaChamadaDrawer({
           </button>
         </div>
       </form>
-    </div>
+    </DrawerDialog>
   );
 }

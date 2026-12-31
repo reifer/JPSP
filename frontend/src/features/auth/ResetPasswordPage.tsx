@@ -89,7 +89,7 @@ export function ResetPasswordPage() {
         </div>
 
         {message && (
-          <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2.5 text-sm text-emerald-800 space-y-2">
+          <div role="status" className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2.5 text-sm text-emerald-800 space-y-2">
             <p>{message}</p>
             <Link to="/login" className="inline-flex font-semibold text-emerald-900 underline">
               Ir para o login

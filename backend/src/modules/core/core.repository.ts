@@ -43,6 +43,17 @@ export async function findIgrejaBySlug(slug: string): Promise<IgrejaRow | null> 
   return res.rows[0] ?? null;
 }
 
+export async function findPublicIgrejaBySlug(slug: string): Promise<IgrejaRow | null> {
+  const res = await pool.query<IgrejaRow>(
+    `SELECT id, presbiterio_id, nome_igreja, nome_juventude, slug, logo_url, cor_primaria, cidade, bairro, ativo, created_at, updated_at
+     FROM igrejas_locais
+     WHERE slug = $1 AND ativo = TRUE AND deleted_at IS NULL
+     LIMIT 1`,
+    [slug]
+  );
+  return res.rows[0] ?? null;
+}
+
 export async function findIgrejaById(id: string): Promise<IgrejaRow | null> {
   const res = await pool.query<IgrejaRow>(
     `SELECT id, presbiterio_id, nome_igreja, nome_juventude, slug, logo_url, cor_primaria, cidade, bairro, ativo, created_at, updated_at

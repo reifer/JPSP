@@ -12,12 +12,21 @@ export function ForceChangePasswordPage() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [showNew, setShowNew] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    if (newPassword.length < 8) {
+      setError('A nova senha deve ter no mínimo 8 caracteres.');
+      return;
+    }
+    if (newPassword === currentPassword) {
+      setError('A nova senha deve ser diferente da senha atual.');
+      return;
+    }
     if (newPassword !== confirmNewPassword) {
       setError('A confirmação da nova senha não confere.');
       return;
@@ -128,19 +137,39 @@ export function ForceChangePasswordPage() {
           </div>
         </div>
 
+        <div className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-600 space-y-1">
+          <p className="font-medium text-slate-700">Requisitos da nova senha:</p>
+          <ul className="list-disc pl-4 space-y-0.5">
+            <li>Mínimo de 8 caracteres;</li>
+            <li>Deve ser diferente da senha atual/provisória;</li>
+            <li>A confirmação deve ser idêntica à nova senha.</li>
+          </ul>
+        </div>
+
         <div className="space-y-1.5">
           <label htmlFor="confirm-pw" className="block text-sm font-medium text-slate-700">
             Confirmar nova senha
           </label>
-          <input
-            id="confirm-pw"
-            type="password"
-            required
-            minLength={8}
-            value={confirmNewPassword}
-            onChange={(e) => setConfirmNewPassword(e.target.value)}
-            className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
-          />
+          <div className="relative flex items-center">
+            <input
+              id="confirm-pw"
+              type={showConfirm ? 'text' : 'password'}
+              required
+              minLength={8}
+              value={confirmNewPassword}
+              onChange={(e) => setConfirmNewPassword(e.target.value)}
+              className="w-full min-h-[44px] rounded-xl border border-slate-300 pl-3 pr-12 py-2 text-sm"
+            />
+            <button
+              type="button"
+              onClick={() => setShowConfirm((prev) => !prev)}
+              aria-label={showConfirm ? 'Ocultar confirmação de senha' : 'Mostrar confirmação de senha'}
+              aria-pressed={showConfirm}
+              className="absolute right-1 min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-slate-500"
+            >
+              {showConfirm ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+            </button>
+          </div>
         </div>
 
         <div className="flex flex-col gap-2">

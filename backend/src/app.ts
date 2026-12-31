@@ -3,7 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
-import { env } from './config/env';
+import { getAllowedCorsOrigins, isStealthGateEnabled } from './config/env';
 import { checkDatabaseConnection } from './config/database';
 import { AppError, errorHandler } from './shared/errors/AppError';
 import { authRouter } from './modules/auth/auth.routes';
@@ -30,20 +30,23 @@ export const app = express();
 
 app.set('trust proxy', 1);
 
-const allowedOrigins = env.CORS_ORIGIN.split(',')
-  .map((o) => o.trim())
-  .filter(Boolean);
-
 app.use(
   helmet({
     crossOriginResourcePolicy: { policy: 'same-origin' },
     referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   })
 );
+app.use((_req, res, next) => {
+  if (isStealthGateEnabled()) {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  }
+  next();
+});
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes(origin) || env.NODE_ENV !== 'production') {
+      const allowedOrigins = getAllowedCorsOrigins();
+      if (!origin || allowedOrigins.includes(origin)) {
         callback(null, true);
         return;
       }
@@ -56,6 +59,15 @@ app.use(cookieParser());
 app.use('/api/v1/uploads', uploadsRouter);
 app.use('/api/v1/presbiterio/branding/logo', express.json({ limit: UPLOAD_JSON_BODY_LIMIT }));
 app.use(express.json({ limit: '2mb' }));
+
+app.get('/robots.txt', (_req, res) => {
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache');
+  const body = isStealthGateEnabled()
+    ? 'User-agent: *\nDisallow: /\n'
+    : 'User-agent: *\nDisallow: /api/\n';
+  res.status(200).send(body);
+});
 
 app.get('/api/v1/health', async (_req, res) => {
   try {

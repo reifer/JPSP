@@ -9,8 +9,19 @@ import { FormField } from '../../components/ui/FormField';
 import { ModalDialog } from '../../components/ui/ModalDialog';
 import { useAuth } from '../../contexts/AuthContext';
 import { API_BASE_URL, apiFetch } from '../../lib/api-client';
-import { SAO_PAULO_TIMEZONE, todayLocalISO } from '../../lib/formatDate';
+import {
+  ESCOPO_RECURSO_LABELS,
+  formatEnumLabel,
+  formatIgrejaSelectLabel,
+} from '../../lib/enum-labels';
+import { formatDateOnlyPtBr, SAO_PAULO_TIMEZONE, todayLocalISO } from '../../lib/formatDate';
 import { IgrejaResumo } from '../../types/auth';
+import {
+  buildRruleString,
+  createDefaultRruleState,
+  RecorrenciaRruleBuilder,
+  RruleBuilderState,
+} from './RecorrenciaRruleBuilder';
 import {
   CalendarioItem,
   createAgendaCategoria,
@@ -98,7 +109,7 @@ export function CalendarioPage() {
   const [fim, setFim] = useState(() => toLocalDateTimeInput(new Date(Date.now() + 3600_000)));
   const [descricao, setDescricao] = useState('');
   const [repetirEvento, setRepetirEvento] = useState(false);
-  const [rrule, setRrule] = useState('');
+  const [rruleState, setRruleState] = useState<RruleBuilderState>(() => createDefaultRruleState());
   const [escopoAtiv, setEscopoAtiv] = useState<'PRESBITERIO' | 'LOCAL'>('PRESBITERIO');
   const [igrejaAtivId, setIgrejaAtivId] = useState('');
   const [createError, setCreateError] = useState<string | null>(null);
@@ -128,7 +139,7 @@ export function CalendarioPage() {
       return {
         rangeStart: new Date(`${inicioIso}T00:00:00-03:00`).toISOString(),
         rangeEnd: new Date(`${fimIso}T23:59:59.999-03:00`).toISOString(),
-        labelPeriodo: 'Últimos 7 dias e próximos 30 dias',
+        labelPeriodo: `${formatDateOnlyPtBr(inicioIso)} a ${formatDateOnlyPtBr(fimIso)}`,
       };
     }
 
@@ -141,7 +152,7 @@ export function CalendarioPage() {
       return {
         rangeStart: new Date(`${inicioValido}T00:00:00-03:00`).toISOString(),
         rangeEnd: new Date(`${fimValido}T23:59:59.999-03:00`).toISOString(),
-        labelPeriodo: 'Período personalizado',
+        labelPeriodo: `${formatDateOnlyPtBr(inicioValido)} a ${formatDateOnlyPtBr(fimValido)}`,
       };
     }
 
@@ -177,7 +188,7 @@ export function CalendarioPage() {
         inicio_em: new Date(inicio).toISOString(),
         fim_em: new Date(fim).toISOString(),
         descricao: descricao.trim() || null,
-        rrule: repetirEvento && rrule.trim() ? rrule.trim() : null,
+        rrule: repetirEvento ? buildRruleString(rruleState) : null,
         ...(isPresbiterioMode
           ? {
               escopo: escopoAtiv,
@@ -190,7 +201,7 @@ export function CalendarioPage() {
       setTitulo('');
       setDescricao('');
       setRepetirEvento(false);
-      setRrule('');
+      setRruleState(createDefaultRruleState());
       setCreateError(null);
       void qc.invalidateQueries({ queryKey: ['agenda', 'calendario'] });
     },
@@ -246,14 +257,15 @@ export function CalendarioPage() {
     },
   });
 
-  const slug = contextoAtivo?.igreja_slug ?? 'igreja-01';
+  const icsSlug = isPresbiterioMode ? 'presbiterio' : (contextoAtivo?.igreja_slug ?? null);
   const resolvedApiBase =
     API_BASE_URL.startsWith('/') && typeof window !== 'undefined'
       ? `${window.location.origin}${API_BASE_URL}`
       : API_BASE_URL;
-  const icsUrl = `${resolvedApiBase}/public/${slug}/agenda.ics`;
+  const icsUrl = icsSlug ? `${resolvedApiBase}/public/${icsSlug}/agenda.ics` : null;
 
   async function handleCopyIcs() {
+    if (!icsUrl) return;
     setCopied(false);
     setIcsFallbackOpen(false);
     try {
@@ -298,11 +310,17 @@ export function CalendarioPage() {
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
+            disabled={!icsUrl}
             onClick={handleCopyIcs}
-            className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700"
+            title={!icsUrl ? 'Selecione uma igreja para assinar o calendário local' : undefined}
+            className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700 disabled:opacity-50"
           >
             <Copy className="h-4 w-4" />
-            {copied ? 'Link .ics copiado!' : 'Assinar Calendário (.ics)'}
+            {copied
+              ? 'Link .ics copiado!'
+              : isPresbiterioMode
+              ? 'Assinar Agenda do Presbitério (.ics)'
+              : 'Assinar Calendário (.ics)'}
           </button>
 
           <label className="min-h-[44px] inline-flex items-center gap-2 text-xs sm:text-sm text-slate-600 cursor-pointer select-none">
@@ -330,7 +348,7 @@ export function CalendarioPage() {
         )}
       </div>
 
-      {icsFallbackOpen && (
+      {icsFallbackOpen && icsUrl && (
         <div role="status" className="rounded-2xl bg-amber-50 border border-amber-200 p-3 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-amber-900">
@@ -653,7 +671,7 @@ export function CalendarioPage() {
                   <option value="">Selecione a igreja...</option>
                   {(igrejasData?.data ?? []).map((ig) => (
                     <option key={ig.id} value={ig.id}>
-                      {ig.nome_igreja || ig.nome_juventude}
+                      {formatIgrejaSelectLabel(ig)}
                     </option>
                   ))}
                 </select>
@@ -701,14 +719,11 @@ export function CalendarioPage() {
             Repetir atividade (opcional)
           </label>
           {repetirEvento && (
-            <FormField id="ativ-rrule" label="Regra de recorrência (RRULE)" srOnlyLabel>
-              <input
-                value={rrule}
-                onChange={(e) => setRrule(e.target.value)}
-                placeholder="Regra RRULE (ex: FREQ=WEEKLY;BYDAY=SA)"
-                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-              />
-            </FormField>
+            <RecorrenciaRruleBuilder
+              idPrefix="ativ-rrule"
+              state={rruleState}
+              onChange={setRruleState}
+            />
           )}
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="secondary" onClick={() => setModalOpen(false)}>
@@ -729,7 +744,7 @@ export function CalendarioPage() {
         {viewItem && (
           <div className="space-y-2 text-sm">
             <p><strong>Origem:</strong> {formatOrigemLabel(viewItem.origem)}</p>
-            <p><strong>Escopo:</strong> {viewItem.escopo}</p>
+            <p><strong>Escopo:</strong> {formatEnumLabel(ESCOPO_RECURSO_LABELS, viewItem.escopo)}</p>
             <p>
               <strong>Início:</strong>{' '}
               {viewItem.inicio_em

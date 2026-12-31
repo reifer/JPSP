@@ -9,6 +9,8 @@ import { EmptyState, ErrorState, LoadingState } from '../../components/ui/Feedba
 import { Tabs } from '../../components/ui/Tabs';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useAuth } from '../../contexts/AuthContext';
+import { formatEnumLabel, formatPessoaColumnValue, STATUS_PESSOA_LABELS } from '../../lib/enum-labels';
+import { formatTelHref } from '../../lib/phone';
 import { isAdminRole } from '../../lib/rbac';
 import { useDebouncedValue } from '../../lib/useDebouncedValue';
 import { AprovarPendenteModal } from './AprovarPendenteModal';
@@ -321,13 +323,13 @@ export function PessoasListPage() {
                     </div>
                   </div>
                   <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700 shrink-0">
-                    {p.status}
+                    {formatEnumLabel(STATUS_PESSOA_LABELS, p.status)}
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
-                  {p.telefone ? (
+                  {formatTelHref(p.telefone) ? (
                     <a
-                      href={`tel:${p.telefone}`}
+                      href={formatTelHref(p.telefone)!}
                       className="min-h-[44px] inline-flex items-center gap-1.5 text-xs font-medium text-primary"
                     >
                       <Phone className="h-4 w-4" /> {p.telefone}
@@ -407,7 +409,7 @@ export function PessoasListPage() {
                             </Link>
                           </div>
                         ) : (
-                          String((p as unknown as Record<string, unknown>)[col.key] ?? '—')
+                          formatPessoaColumnValue(col.key, (p as unknown as Record<string, unknown>)[col.key])
                         )}
                       </td>
                     ))}

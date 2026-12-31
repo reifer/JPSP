@@ -1,4 +1,5 @@
 import { createContext, ReactNode, useContext, useEffect } from 'react';
+import { syncPwaHeadLinks, syncStealthGateMetaTag } from '../lib/stealth-gate';
 import {
   applyTenantThemeCssVars,
   DEFAULT_PRIMARY_HEX,
@@ -58,10 +59,13 @@ export function TenantThemeProvider({ children }: { children: ReactNode }) {
         ? `${contextoAtivo.nome_juventude}${contextoAtivo.nome_igreja ? ` · ${contextoAtivo.nome_igreja}` : ''}`
         : (contextoAtivo.nome_igreja ?? 'Líder de Grupo');
       headerLogoUrl = contextoAtivo.logo_url ?? null;
-      headerFallbackText = (contextoAtivo.nome_juventude ?? 'CEL').slice(0, 3).toUpperCase();
+      headerFallbackText = (contextoAtivo.nome_juventude ?? 'GRP').slice(0, 3).toUpperCase();
     } else {
-      headerTitle = contextoAtivo.nome_juventude
-        ? `Sistema de Jovens ${contextoAtivo.nome_juventude}`
+      const rawJuventude = contextoAtivo.nome_juventude?.trim();
+      headerTitle = rawJuventude
+        ? /^sistema\s+de\s+jovens\b/i.test(rawJuventude)
+          ? rawJuventude
+          : `Sistema de Jovens ${rawJuventude}`
         : 'Lighthouse Sistema de Gestão Ministerial';
       headerSubtitle = contextoAtivo.nome_igreja ?? 'Igreja Local';
       headerLogoUrl = contextoAtivo.logo_url ?? null;
@@ -79,14 +83,18 @@ export function TenantThemeProvider({ children }: { children: ReactNode }) {
   const corPrimariaAcessivel = colorEval.accessibleTextHex;
   const logoUrl = headerLogoUrl;
 
+  const activeSlug = isPresbiterioMode ? null : (contextoAtivo?.igreja_slug ?? null);
+
   useEffect(() => {
     const info = applyTenantThemeCssVars(corPrimaria);
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
       metaTheme.setAttribute('content', info.hex);
     }
+    syncPwaHeadLinks(activeSlug);
+    syncStealthGateMetaTag();
     document.title = headerTitle;
-  }, [corPrimaria, headerTitle]);
+  }, [corPrimaria, headerTitle, activeSlug]);
 
   return (
     <TenantThemeContext.Provider

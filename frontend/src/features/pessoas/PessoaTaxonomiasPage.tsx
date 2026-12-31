@@ -4,6 +4,7 @@ import { Lock, Pencil, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { useAuth } from '../../contexts/AuthContext';
+import { formatEnumLabel, TIPO_CAMPO_ADICIONAL_LABELS } from '../../lib/enum-labels';
 import {
   createCampoAdicional,
   createCargo,
@@ -389,7 +390,9 @@ export function PessoaTaxonomiasPage() {
                 <>
                   <div>
                     <span>{c.rotulo}</span>
-                    <span className="ml-1.5 text-xs text-slate-400">({c.tipo_campo})</span>
+                    <span className="ml-1.5 text-xs text-slate-400">
+                      ({formatEnumLabel(TIPO_CAMPO_ADICIONAL_LABELS, c.tipo_campo)})
+                    </span>
                   </div>
                   {canMutateItem(c.escopo) ? (
                     <div className="flex gap-1.5">

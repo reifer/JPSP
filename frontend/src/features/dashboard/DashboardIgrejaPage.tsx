@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
 import { useAuth } from '../../contexts/AuthContext';
+import { formatEnumLabel, NIVEL_ALERTA_EVASAO_LABELS } from '../../lib/enum-labels';
+import { formatWhatsAppHref } from '../../lib/phone';
 import { formatBRL } from '../financeiro/formatBRL';
 import { dashboardApi, PeriodoDashboard } from './dashboardApi';
 
@@ -61,7 +63,7 @@ export function DashboardIgrejaPage() {
               </p>
             </div>
             <div className="rounded-2xl bg-white p-4 border border-slate-200">
-              <p className="text-xs text-slate-500">Grupos Ativos / Inativas</p>
+              <p className="text-xs text-slate-500">Grupos Ativos / Inativos</p>
               <p className="text-lg font-bold text-slate-900 mt-1">
                 {d?.kpis.celulas_ativas ?? 0} / {d?.kpis.celulas_inativas ?? 0}
               </p>
@@ -118,17 +120,19 @@ export function DashboardIgrejaPage() {
             <div className="rounded-2xl bg-white p-4 border border-slate-200 space-y-2">
               <h3 className="text-sm font-semibold text-slate-900">Radar de Evasão (&ge; 3 faltas)</h3>
               <div className="divide-y divide-slate-100">
-                {(d?.radar_evasao ?? []).map((r) => (
+                {(d?.radar_evasao ?? []).map((r) => {
+                  const whatsappHref = formatWhatsAppHref(r.telefone);
+                  return (
                   <div key={`${r.celula_id}-${r.pessoa_id}`} className="py-2 flex items-center justify-between gap-2 text-sm">
                     <div>
                       <p className="font-medium text-slate-900">{r.nome_completo}</p>
                       <p className="text-xs text-slate-500">
-                        {r.celula_nome} · {r.faltas_consecutivas} faltas ({r.nivel_alerta})
+                        {r.celula_nome} · {r.faltas_consecutivas} faltas ({formatEnumLabel(NIVEL_ALERTA_EVASAO_LABELS, r.nivel_alerta)})
                       </p>
                     </div>
-                    {r.telefone && (
+                    {whatsappHref && (
                       <a
-                        href={`https://wa.me/${r.telefone.replace(/\D/g, '')}`}
+                        href={whatsappHref}
                         target="_blank"
                         rel="noreferrer"
                         className="min-h-[44px] inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 text-xs font-medium text-white"
@@ -137,7 +141,8 @@ export function DashboardIgrejaPage() {
                       </a>
                     )}
                   </div>
-                ))}
+                  );
+                })}
                 {(d?.radar_evasao ?? []).length === 0 && (
                   <p className="text-xs text-slate-500">Nenhum jovem em alerta de evasão.</p>
                 )}

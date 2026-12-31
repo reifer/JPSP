@@ -6,6 +6,7 @@ import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
 import { FormField } from '../../components/ui/FormField';
 import { ModalDialog } from '../../components/ui/ModalDialog';
+import { formatEnumLabel, STATUS_ACOMPANHAMENTO_LABELS } from '../../lib/enum-labels';
 import { getLedCelulaIds, isAdminRole, useOptionalAuth } from '../../lib/rbac';
 import {
   AcompanhamentoItem,
@@ -154,7 +155,8 @@ export function AcompanhamentosPage() {
               <div>
                 <h3 className="font-semibold text-slate-900">{a.titulo}</h3>
                 <p className="text-xs text-slate-500">
-                  {a.celula_nome ?? 'Geral'} • Progresso: {a.progresso_percentual}% • {a.status}
+                  {a.celula_nome ?? 'Geral'} • Progresso: {a.progresso_percentual}% •{' '}
+                  {formatEnumLabel(STATUS_ACOMPANHAMENTO_LABELS, a.status)}
                 </p>
               </div>
               <div className="flex gap-1.5">
@@ -259,7 +261,7 @@ export function AcompanhamentosPage() {
           <div className="space-y-2 text-sm">
             <p><strong>Grupo:</strong> {viewItem.celula_nome ?? 'Geral'}</p>
             <p><strong>Progresso:</strong> {viewItem.progresso_percentual}%</p>
-            <p><strong>Status:</strong> {viewItem.status}</p>
+            <p><strong>Status:</strong> {formatEnumLabel(STATUS_ACOMPANHAMENTO_LABELS, viewItem.status)}</p>
             <div className="flex justify-end pt-2">
               <Button variant="secondary" onClick={() => setViewItem(null)}>
                 Fechar
@@ -306,9 +308,9 @@ export function AcompanhamentosPage() {
                 }
                 className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
               >
-                <option value="EM_ANDAMENTO">EM_ANDAMENTO</option>
-                <option value="CONCLUIDO">CONCLUIDO</option>
-                <option value="ATRASADO">ATRASADO</option>
+                <option value="EM_ANDAMENTO">Em andamento</option>
+                <option value="CONCLUIDO">Concluído</option>
+                <option value="ATRASADO">Atrasado</option>
               </select>
             </FormField>
             <div className="flex justify-end gap-2">

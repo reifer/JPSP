@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
+import { formatEnumLabel, STATUS_TRANSACAO_LABELS } from '../../lib/enum-labels';
 import { formatDateOnlyPtBr } from '../../lib/formatDate';
 import { financeiroApi } from './financeiroApi';
 import { formatBRL } from './formatBRL';
@@ -52,7 +53,7 @@ export function MeusComprovantesPage() {
               <div className="text-right">
                 <p className="text-sm font-bold text-emerald-700">{formatBRL(item.valor)}</p>
                 <span className="inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
-                  {item.status}
+                  {formatEnumLabel(STATUS_TRANSACAO_LABELS, item.status)}
                 </span>
               </div>
             </div>

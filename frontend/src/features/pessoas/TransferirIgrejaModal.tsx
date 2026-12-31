@@ -4,6 +4,7 @@ import { Button } from '../../components/ui/Button';
 import { FormField } from '../../components/ui/FormField';
 import { ModalDialog } from '../../components/ui/ModalDialog';
 import { apiFetch } from '../../lib/api-client';
+import { formatIgrejaSelectLabel } from '../../lib/enum-labels';
 import { IgrejaResumo } from '../../types/auth';
 import { transferirPessoa } from './pessoasApi';
 
@@ -96,7 +97,7 @@ export function TransferirIgrejaModal({
             </option>
             {igrejasDisponiveis.map((ig) => (
               <option key={ig.id} value={ig.id}>
-                {ig.nome_igreja || ig.nome_juventude}
+                {formatIgrejaSelectLabel(ig)}
               </option>
             ))}
           </select>

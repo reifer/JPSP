@@ -108,9 +108,9 @@ export function EventosHubPage() {
           activeKey={status}
           onChange={(st) => setStatus(st as 'PUBLICADO' | 'RASCUNHO' | 'ARQUIVADO')}
           items={[
-            { key: 'PUBLICADO', label: 'PUBLICADO' },
-            { key: 'RASCUNHO', label: 'RASCUNHO' },
-            { key: 'ARQUIVADO', label: 'ARQUIVADO' },
+            { key: 'PUBLICADO', label: 'Publicados' },
+            { key: 'RASCUNHO', label: 'Rascunhos' },
+            { key: 'ARQUIVADO', label: 'Arquivados' },
           ]}
           className="pb-0"
         />
@@ -260,9 +260,9 @@ export function EventosHubPage() {
                 }
                 className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
               >
-                <option value="PUBLICADO">PUBLICADO</option>
-                <option value="RASCUNHO">RASCUNHO</option>
-                <option value="ARQUIVADO">ARQUIVADO</option>
+                <option value="PUBLICADO">Publicado</option>
+                <option value="RASCUNHO">Rascunho</option>
+                <option value="ARQUIVADO">Arquivado</option>
               </select>
             </FormField>
             <div className="flex justify-end gap-2 pt-2">

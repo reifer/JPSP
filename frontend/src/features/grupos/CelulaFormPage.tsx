@@ -7,6 +7,7 @@ import { ImageCropModal } from '../../components/ui/ImageCropModal';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiFetch, uploadImagem } from '../../lib/api-client';
+import { DIA_SEMANA_LABELS, formatIgrejaSelectLabel } from '../../lib/enum-labels';
 import { listPessoas } from '../pessoas/pessoasApi';
 import { createCelula, getCelulaDetail, listCelulaCategorias, updateCelula } from './celulasApi';
 
@@ -372,7 +373,7 @@ export function CelulaFormPage() {
               <option value="">Selecione uma igreja...</option>
               {(igrejasData?.data ?? []).map((ig) => (
                 <option key={ig.id} value={ig.id}>
-                  {ig.nome_igreja} ({ig.nome_juventude})
+                  {formatIgrejaSelectLabel(ig)}
                 </option>
               ))}
             </select>
@@ -406,8 +407,8 @@ export function CelulaFormPage() {
             }`}
           >
             <option value="">Selecione o dia...</option>
-            {['DOMINGO', 'SEGUNDA', 'TERCA', 'QUARTA', 'QUINTA', 'SEXTA', 'SABADO'].map((d) => (
-              <option key={d} value={d}>{d}</option>
+            {Object.entries(DIA_SEMANA_LABELS).map(([key, label]) => (
+              <option key={key} value={key}>{label}</option>
             ))}
           </select>
         </div>

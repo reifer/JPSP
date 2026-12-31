@@ -10,6 +10,7 @@ import { ErrorState } from '../../components/ui/FeedbackStates';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useAuth } from '../../contexts/AuthContext';
 import { resolveAssetUrl } from '../../lib/api-client';
+import { formatEnumLabel, STATUS_CELULA_LABELS } from '../../lib/enum-labels';
 import { getLedCelulaIds } from '../../lib/rbac';
 import { useDebouncedValue } from '../../lib/useDebouncedValue';
 import { archiveCelula, CelulaItem, listCelulaCategorias, listCelulas } from './celulasApi';
@@ -384,7 +385,7 @@ export function CelulasListPage() {
                               : 'bg-amber-100 text-amber-800'
                           }`}
                         >
-                          {c.status}
+                          {formatEnumLabel(STATUS_CELULA_LABELS, c.status)}
                         </span>
                         {avatarResolved && (
                           <img

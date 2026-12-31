@@ -7,6 +7,11 @@ import { DrawerDialog } from '../../components/ui/DrawerDialog';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
 import { FormField } from '../../components/ui/FormField';
 import { ModalDialog } from '../../components/ui/ModalDialog';
+import {
+  formatEnumLabel,
+  STATUS_TRANSACAO_LABELS,
+  TIPO_TRANSACAO_LABELS,
+} from '../../lib/enum-labels';
 import { formatDateOnlyPtBr, todayLocalISO } from '../../lib/formatDate';
 import { useDebouncedValue } from '../../lib/useDebouncedValue';
 import { financeiroApi, TransacaoFinanceira } from './financeiroApi';
@@ -388,7 +393,7 @@ export function TransacoesPage() {
                           : 'bg-amber-50 text-amber-700'
                       }`}
                     >
-                      {t.status}
+                      {formatEnumLabel(STATUS_TRANSACAO_LABELS, t.status)}
                     </span>
                   </td>
                   <td
@@ -485,7 +490,9 @@ export function TransacoesPage() {
                     >
                       {formatBRL(t.valor)}
                     </p>
-                    <span className="text-[11px] font-medium text-slate-600">{t.status}</span>
+                    <span className="text-[11px] font-medium text-slate-600">
+                      {formatEnumLabel(STATUS_TRANSACAO_LABELS, t.status)}
+                    </span>
                   </div>
                 </div>
                 {expanded && (
@@ -991,10 +998,10 @@ export function TransacoesPage() {
       >
         {viewItem && (
           <div className="space-y-2 text-sm">
-            <p><strong>Tipo:</strong> {viewItem.tipo}</p>
+            <p><strong>Tipo:</strong> {formatEnumLabel(TIPO_TRANSACAO_LABELS, viewItem.tipo)}</p>
             <p><strong>Valor:</strong> {formatBRL(viewItem.valor)}</p>
             <p><strong>Vencimento:</strong> {formatDateOnlyPtBr(viewItem.data_vencimento)}</p>
-            <p><strong>Status:</strong> {viewItem.status}</p>
+            <p><strong>Status:</strong> {formatEnumLabel(STATUS_TRANSACAO_LABELS, viewItem.status)}</p>
             <p><strong>Conta:</strong> {viewItem.conta_nome ?? '—'}</p>
             <p><strong>Categoria:</strong> {viewItem.categoria_nome ?? '—'}</p>
             <div className="flex justify-end pt-2">
@@ -1058,8 +1065,8 @@ export function TransacoesPage() {
               }
               className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
             >
-              <option value="PAGO">PAGO</option>
-              <option value="PENDENTE">PENDENTE</option>
+              <option value="PAGO">Pago</option>
+              <option value="PENDENTE">Pendente</option>
             </select>
             <select
               aria-label="Conta da transação"

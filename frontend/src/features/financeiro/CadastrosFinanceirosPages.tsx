@@ -7,6 +7,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../components/ui/Feedba
 import { FormField } from '../../components/ui/FormField';
 import { ModalDialog } from '../../components/ui/ModalDialog';
 import { financeiroApi } from './financeiroApi';
+import { formatEnumLabel, TIPO_PESSOA_CONTATO_LABELS } from '../../lib/enum-labels';
 import { formatBRL } from './formatBRL';
 
 export function ContasPage() {
@@ -249,7 +250,7 @@ export function CategoriasPage() {
         )}
       </div>
       <div className="rounded-2xl bg-white p-4 border border-slate-200 space-y-3 h-fit">
-        <h3 className="text-sm font-semibold">Nova Categoria ({aba})</h3>
+        <h3 className="text-sm font-semibold">Nova Categoria ({aba === 'RECEITA' ? 'Receita' : 'Despesa'})</h3>
         <FormField id="fin-cat-nova-nome" label="Nome da categoria" srOnlyLabel>
           <input type="text" placeholder="Nome" value={nome} onChange={(e) => setNome(e.target.value)} className="w-full min-h-[44px] rounded-xl border border-slate-200 px-3 text-sm" />
         </FormField>
@@ -410,7 +411,9 @@ export function ContatosPage() {
           <div key={c.id} className="flex items-center justify-between border-b border-slate-100 py-2 text-sm">
             <div>
               <p className="font-medium text-slate-900">{c.nome}</p>
-              <p className="text-xs text-slate-500">{c.tipo_pessoa}</p>
+              <p className="text-xs text-slate-500">
+                {formatEnumLabel(TIPO_PESSOA_CONTATO_LABELS, c.tipo_pessoa)}
+              </p>
             </div>
             <button
               type="button"

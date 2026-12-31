@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, QrCode, RefreshCw, Ticket, UserCheck, XCircle } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
+import { formatEnumLabel, STATUS_INSCRICAO_LABELS } from '../../lib/enum-labels';
 import {
   clearSyncedCheckins,
   enqueueOfflineCheckin,
@@ -282,7 +283,9 @@ export function EventoDetailPage() {
                     : 'bg-primary/10 text-primary'
                 }`}
               >
-                {minhaInscricao.checkin_em ? 'Presente' : minhaInscricao.status_inscricao}
+                {minhaInscricao.checkin_em
+                  ? 'Presente'
+                  : formatEnumLabel(STATUS_INSCRICAO_LABELS, minhaInscricao.status_inscricao)}
               </span>
             ) : (
               <span className="text-xs text-slate-500">
@@ -413,7 +416,9 @@ export function EventoDetailPage() {
                     i.checkin_em ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'
                   }`}
                 >
-                  {i.checkin_em ? 'Presente' : i.status_inscricao}
+                  {i.checkin_em
+                    ? 'Presente'
+                    : formatEnumLabel(STATUS_INSCRICAO_LABELS, i.status_inscricao)}
                 </span>
                 {isAdmin && i.status_inscricao !== 'CANCELADA' && !i.checkin_em && (
                   <button

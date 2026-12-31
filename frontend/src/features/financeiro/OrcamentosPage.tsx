@@ -6,6 +6,7 @@ import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
 import { FormField } from '../../components/ui/FormField';
 import { ModalDialog } from '../../components/ui/ModalDialog';
+import { formatEnumLabel, METODO_CONTABIL_LABELS } from '../../lib/enum-labels';
 import { financeiroApi, Orcamento } from './financeiroApi';
 import { formatBRL } from './formatBRL';
 
@@ -376,7 +377,7 @@ export function OrcamentosPage() {
                   : 'bg-white text-slate-700 border-slate-200'
               }`}
             >
-              {o.nome} · {o.versao_rotulo} ({o.metodo_contabil})
+              {o.nome} · {o.versao_rotulo} ({formatEnumLabel(METODO_CONTABIL_LABELS, o.metodo_contabil)})
             </button>
             {o.status !== 'ENCERRADO' && (
               <>

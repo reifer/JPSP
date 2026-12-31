@@ -5,6 +5,14 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useAuth } from '../../contexts/AuthContext';
+import {
+  ESCOLARIDADE_LABELS,
+  ESTADO_CIVIL_LABELS,
+  formatEnumLabel,
+  GENERO_PESSOA_LABELS,
+  normalizeUf,
+  STATUS_PESSOA_LABELS,
+} from '../../lib/enum-labels';
 import { formatDateOnlyPtBr } from '../../lib/formatDate';
 import { getLedCelulaIds, isAdminRole } from '../../lib/rbac';
 import { AprovarPendenteModal } from './AprovarPendenteModal';
@@ -96,7 +104,7 @@ export function PessoaDetailPage() {
           <div>
             <h2 className="text-lg font-semibold text-slate-900">{p.nome_completo}</h2>
             <p className="text-xs text-slate-500">
-              {p.igreja_nome ?? 'Igreja'} • Status: <span className="font-semibold">{p.status}</span>
+              {p.igreja_nome ?? 'Igreja'} • Status: <span className="font-semibold">{formatEnumLabel(STATUS_PESSOA_LABELS, p.status)}</span>
             </p>
           </div>
         </div>
@@ -182,8 +190,8 @@ export function PessoaDetailPage() {
             <strong>Data de conversão:</strong>{' '}
             {p.data_conversao ? formatDateOnlyPtBr(p.data_conversao) : '—'}
           </p>
-          <p><strong>Gênero:</strong> {p.genero}</p>
-          <p><strong>Estado civil:</strong> {p.estado_civil}</p>
+          <p><strong>Gênero:</strong> {formatEnumLabel(GENERO_PESSOA_LABELS, p.genero)}</p>
+          <p><strong>Estado civil:</strong> {formatEnumLabel(ESTADO_CIVIL_LABELS, p.estado_civil)}</p>
           {p.estado_civil === 'CASADO' && (
             <>
               <p><strong>Cônjuge:</strong> {p.nome_conjuge ?? '—'}</p>
@@ -210,7 +218,7 @@ export function PessoaDetailPage() {
               <p><strong>Local do batismo:</strong> {p.local_batismo ?? '—'}</p>
             </>
           )}
-          <p><strong>Escolaridade:</strong> {p.escolaridade}</p>
+          <p><strong>Escolaridade:</strong> {formatEnumLabel(ESCOLARIDADE_LABELS, p.escolaridade)}</p>
           {(p.categorias ?? []).length > 0 && (
             <div className="pt-1 flex flex-wrap gap-1.5">
               {(p.categorias ?? []).map((cat) => (
@@ -248,7 +256,7 @@ export function PessoaDetailPage() {
               ? `${p.endereco_logradouro}, ${p.endereco_numero ?? 's/n'} - ${p.endereco_bairro ?? ''}`
               : '—'}
           </p>
-          <p><strong>Cidade/UF:</strong> {p.endereco_cidade ?? '—'} / {p.endereco_estado ?? '—'}</p>
+          <p><strong>Cidade/UF:</strong> {p.endereco_cidade ?? '—'} / {normalizeUf(p.endereco_estado) || '—'}</p>
           <p><strong>Anotações:</strong> {p.anotacoes_publicas ?? '—'}</p>
           {(p.campos_adicionais ?? []).length > 0 && (
             <div className="pt-2 border-t border-slate-100 space-y-1">

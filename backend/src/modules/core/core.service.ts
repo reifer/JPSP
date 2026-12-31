@@ -1,8 +1,10 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Request } from 'express';
 import sharp from 'sharp';
 import { withTransaction } from '../../config/database';
+import { isStealthGateEnabled } from '../../config/env';
 import { AppError } from '../../shared/errors/AppError';
 import { recordAuditLog } from '../../shared/middlewares/audit-log.interceptor';
 import { getUploadsRootDir, removeLocalUploadIfUnreferenced } from '../uploads/uploads.routes';
@@ -39,8 +41,16 @@ const PWA_ICON_FALLBACKS: Record<'180' | '192' | '512' | 'maskable-512', string>
   'maskable-512': '/icons/icon-512x512-maskable.png',
 };
 
+const PWA_ICON_CACHE_MAX_ENTRIES = 64;
+const PWA_ICON_CACHE_TTL_MS = 3600_000;
+const pwaIconCache = new Map<string, { buffer: Buffer; etag: string; expiresAt: number }>();
+
+export function clearPwaIconCache(): void {
+  pwaIconCache.clear();
+}
+
 export async function getPwaIconVariant(variante: string, igrejaSlug?: string): Promise<
-  | { kind: 'buffer'; buffer: Buffer }
+  | { kind: 'buffer'; buffer: Buffer; etag: string }
   | { kind: 'redirect'; url: string }
 > {
   if (!['180', '192', '512', 'maskable-512'].includes(variante)) {
@@ -49,7 +59,7 @@ export async function getPwaIconVariant(variante: string, igrejaSlug?: string): 
   const key = variante as '180' | '192' | '512' | 'maskable-512';
 
   const [igreja, presbiterio] = await Promise.all([
-    igrejaSlug ? coreRepo.findIgrejaBySlug(igrejaSlug) : Promise.resolve(null),
+    igrejaSlug ? coreRepo.findPublicIgrejaBySlug(igrejaSlug) : Promise.resolve(null),
     coreRepo.getPresbiterioBranding(null),
   ]);
 
@@ -57,6 +67,26 @@ export async function getPwaIconVariant(variante: string, igrejaSlug?: string): 
   const localPath = resolveLocalLogoPath(effectiveLogoUrl);
   if (!localPath) {
     return { kind: 'redirect', url: PWA_ICON_FALLBACKS[key] };
+  }
+
+  let stat: fs.Stats;
+  try {
+    stat = await fs.promises.stat(localPath);
+  } catch {
+    return { kind: 'redirect', url: PWA_ICON_FALLBACKS[key] };
+  }
+
+  const cacheKey = `${key}::${localPath}::${stat.mtimeMs}::${stat.size}`;
+  const now = Date.now();
+  const cached = pwaIconCache.get(cacheKey);
+  if (cached && cached.expiresAt > now) {
+    // Atualiza ordem LRU
+    pwaIconCache.delete(cacheKey);
+    pwaIconCache.set(cacheKey, cached);
+    return { kind: 'buffer', buffer: cached.buffer, etag: cached.etag };
+  }
+  if (cached) {
+    pwaIconCache.delete(cacheKey);
   }
 
   const size = key === '180' ? 180 : key === '192' ? 192 : 512;
@@ -83,35 +113,50 @@ export async function getPwaIconVariant(variante: string, igrejaSlug?: string): 
     .png()
     .toBuffer();
 
-  return { kind: 'buffer', buffer: composed };
+  const etag = `"${crypto.createHash('sha1').update(composed).digest('hex')}"`;
+  if (pwaIconCache.size >= PWA_ICON_CACHE_MAX_ENTRIES) {
+    const oldestKey = pwaIconCache.keys().next().value;
+    if (oldestKey) {
+      pwaIconCache.delete(oldestKey);
+    }
+  }
+  pwaIconCache.set(cacheKey, {
+    buffer: composed,
+    etag,
+    expiresAt: now + PWA_ICON_CACHE_TTL_MS,
+  });
+
+  return { kind: 'buffer', buffer: composed, etag };
 }
 
 export async function getManifest(igrejaSlug?: string) {
   const [igreja, presbiterio] = await Promise.all([
-    igrejaSlug ? coreRepo.findIgrejaBySlug(igrejaSlug) : Promise.resolve(null),
+    igrejaSlug ? coreRepo.findPublicIgrejaBySlug(igrejaSlug) : Promise.resolve(null),
     coreRepo.getPresbiterioBranding(null),
   ]);
 
-  const effectiveLogoUrl = igreja?.logo_url ?? presbiterio?.logo_url ?? null;
+  const activeIgreja = igreja?.ativo ? igreja : null;
+  const effectiveLogoUrl = activeIgreja?.logo_url ?? presbiterio?.logo_url ?? null;
   const localLogoPath = resolveLocalLogoPath(effectiveLogoUrl);
   const logoVersion = localLogoPath
     ? path.basename(localLogoPath, path.extname(localLogoPath))
     : null;
-  const slugSuffix = igreja ? `&igreja=${encodeURIComponent(igreja.slug)}` : '';
+  const slugSuffix = activeIgreja ? `&igreja=${encodeURIComponent(activeIgreja.slug)}` : '';
 
   return {
-    name: igreja ? igreja.nome_juventude : 'Lighthouse Sistema de Gestão Ministerial',
-    short_name: igreja ? igreja.nome_juventude.slice(0, 18) : 'Lighthouse',
-    description: igreja
-      ? `${igreja.nome_igreja} — Lighthouse Sistema de Gestão Ministerial`
+    name: activeIgreja ? activeIgreja.nome_juventude : 'Lighthouse Sistema de Gestão Ministerial',
+    short_name: activeIgreja ? activeIgreja.nome_juventude.slice(0, 18) : 'Lighthouse',
+    description: activeIgreja
+      ? `${activeIgreja.nome_igreja} — Lighthouse Sistema de Gestão Ministerial`
       : 'Lighthouse Sistema de Gestão Ministerial',
     logo_url: effectiveLogoUrl,
     presbiterio_nome: presbiterio?.nome_ministerio ?? 'Lighthouse Sistema de Gestão Ministerial',
-    theme_color: igreja?.cor_primaria ?? '#1E3A8A',
+    stealth_gate_enabled: isStealthGateEnabled(),
+    theme_color: activeIgreja?.cor_primaria ?? '#1E3A8A',
     background_color: '#F8FAFC',
     display: 'standalone',
     orientation: 'portrait-primary',
-    start_url: igreja ? `/?igreja=${igreja.slug}` : '/',
+    start_url: activeIgreja ? `/?igreja=${activeIgreja.slug}` : '/',
     scope: '/',
     icons: logoVersion
       ? [
@@ -144,6 +189,27 @@ export async function getManifest(igrejaSlug?: string) {
             purpose: 'maskable',
           },
         ],
+  };
+}
+
+export async function getPublicIgrejaBranding(slug: string) {
+  const [igreja, presbiterio] = await Promise.all([
+    coreRepo.findPublicIgrejaBySlug(slug),
+    coreRepo.getPresbiterioBranding(null),
+  ]);
+
+  if (!igreja) {
+    throw new AppError(404, 'Igreja não encontrada.', 'NOT_FOUND');
+  }
+
+  return {
+    slug: igreja.slug,
+    nome_igreja: igreja.nome_igreja,
+    nome_juventude: igreja.nome_juventude,
+    cor_primaria: igreja.cor_primaria ?? '#1E3A8A',
+    logo_url: igreja.logo_url ?? presbiterio?.logo_url ?? null,
+    presbiterio_nome: presbiterio?.nome_ministerio ?? 'Lighthouse Sistema de Gestão Ministerial',
+    stealth_gate_enabled: isStealthGateEnabled(),
   };
 }
 

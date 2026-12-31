@@ -30,6 +30,7 @@ import { GroupCoverImage } from '../../components/ui/GroupCoverImage';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useAuth } from '../../contexts/AuthContext';
 import { resolveAssetUrl } from '../../lib/api-client';
+import { formatEnumLabel, STATUS_CELULA_LABELS } from '../../lib/enum-labels';
 import { getLedCelulaIds } from '../../lib/rbac';
 import { listPessoas } from '../pessoas/pessoasApi';
 import { TransferirCelulaModal } from '../pessoas/TransferirCelulaModal';
@@ -237,7 +238,8 @@ export function CelulaDetailPage() {
           </div>
           <p className="text-xs text-slate-500">
             {DIA_LABELS[celula.dia_semana] ?? celula.dia_semana} •{' '}
-            {PERFIL_LABELS[celula.perfil_genero] ?? celula.perfil_genero} • {celula.status}
+            {PERFIL_LABELS[celula.perfil_genero] ?? celula.perfil_genero} •{' '}
+            {formatEnumLabel(STATUS_CELULA_LABELS, celula.status)}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -602,7 +604,9 @@ export function CelulaDetailPage() {
                 className="min-h-[44px] flex items-center justify-between rounded-xl border border-slate-200 px-3.5 py-2 text-sm hover:border-primary"
               >
                 <span className="font-medium text-slate-900 truncate">{filha.nome}</span>
-                <span className="text-xs text-slate-500 shrink-0">{filha.status}</span>
+                <span className="text-xs text-slate-500 shrink-0">
+                  {formatEnumLabel(STATUS_CELULA_LABELS, filha.status)}
+                </span>
               </Link>
             ))}
           </div>

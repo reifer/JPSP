@@ -329,40 +329,87 @@ function formatIcsDate(dateInput: Date | string): string {
   return new Date(dateInput).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
 }
 
+export function escapeIcsText(value: string | null | undefined): string {
+  if (!value) return '';
+  return String(value)
+    .replace(/\\/g, '\\\\')
+    .replace(/\r\n|\r|\n/g, '\\n')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,');
+}
+
 export async function gerarFeedIcsPorSlug(slug: string, categoriaId?: string): Promise<string> {
-  const igRes = await pool.query<{ id: string; nome_juventude: string }>(
-    `SELECT id, nome_juventude FROM igrejas_locais WHERE slug = $1 AND deleted_at IS NULL LIMIT 1`,
-    [slug]
-  );
-  const igreja = igRes.rows[0];
-  if (!igreja) throw new AppError(404, 'Igreja não encontrada.', 'NOT_FOUND');
+  const inicio = new Date(Date.now() - 30 * 86400_000).toISOString();
+  const fim = new Date(Date.now() + 365 * 86400_000).toISOString();
+  const isPresbiterio = slug.trim().toLowerCase() === 'presbiterio';
+
+  let calName = 'Lighthouse Sistema de Gestão Ministerial';
+  let tenantIgrejaId: string | null = null;
+
+  if (isPresbiterio) {
+    const presbRes = await pool.query<{ nome_ministerio: string | null; nome: string }>(
+      `SELECT nome_ministerio, nome FROM presbiterios LIMIT 1`
+    );
+    calName =
+      presbRes.rows[0]?.nome_ministerio ||
+      presbRes.rows[0]?.nome ||
+      'Lighthouse Sistema de Gestão Ministerial';
+  } else {
+    const igRes = await pool.query<{ id: string; nome_juventude: string }>(
+      `SELECT id, nome_juventude
+       FROM igrejas_locais
+       WHERE slug = $1 AND ativo = TRUE AND deleted_at IS NULL
+       LIMIT 1`,
+      [slug]
+    );
+    const igreja = igRes.rows[0];
+    if (!igreja) throw new AppError(404, 'Igreja não encontrada.', 'NOT_FOUND');
+    tenantIgrejaId = igreja.id;
+    calName = igreja.nome_juventude;
+  }
 
   const [atividades, eventos] = await Promise.all([
-    calRepo.listAtividadesHibridas({ tenantIgrejaId: igreja.id, categoriaId }),
-    calRepo.listEventosPublicadosNoPeriodo({
-      tenantIgrejaId: igreja.id,
-      inicio: new Date(Date.now() - 30 * 86400_000).toISOString(),
-      fim: new Date(Date.now() + 365 * 86400_000).toISOString(),
+    calRepo.listAtividadesPublicasParaIcs({
+      tenantIgrejaId,
+      apenasPresbiterio: isPresbiterio,
+      inicio,
+      fim,
+      categoriaId,
     }),
+    categoriaId
+      ? Promise.resolve([])
+      : calRepo.listEventosPublicadosNoPeriodo({
+          tenantIgrejaId,
+          apenasPresbiterio: isPresbiterio,
+          inicio,
+          fim,
+        }),
   ]);
 
   const lines: string[] = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
     'PRODID:-//Lighthouse Sistema de Gestão Ministerial//Agenda//PT-BR',
-    `X-WR-CALNAME:${igreja.nome_juventude}`,
+    `X-WR-CALNAME:${escapeIcsText(calName)}`,
   ];
 
   for (const a of atividades) {
+    const cleanRrule = a.rrule
+      ? String(a.rrule)
+          .replace(/^RRULE:/i, '')
+          .replace(/[\r\n]+/g, '')
+          .trim()
+      : '';
     lines.push(
       'BEGIN:VEVENT',
-      `UID:ativ-${a.id}@jovenspsp.org.br`,
+      `UID:ativ-${String(a.id).replace(/[\r\n]+/g, '')}@jovenspsp.org.br`,
       `DTSTAMP:${formatIcsDate(new Date())}`,
       `DTSTART:${formatIcsDate(a.inicio_em)}`,
       `DTEND:${formatIcsDate(a.fim_em)}`,
-      `SUMMARY:${a.titulo}`,
-      ...(a.local ? [`LOCATION:${a.local}`] : []),
-      ...(a.rrule ? [`RRULE:${a.rrule}`] : []),
+      `SUMMARY:${escapeIcsText(a.titulo)}`,
+      ...(a.local ? [`LOCATION:${escapeIcsText(a.local)}`] : []),
+      ...(a.descricao ? [`DESCRIPTION:${escapeIcsText(a.descricao)}`] : []),
+      ...(cleanRrule ? [`RRULE:${cleanRrule}`] : []),
       'END:VEVENT'
     );
   }
@@ -370,12 +417,12 @@ export async function gerarFeedIcsPorSlug(slug: string, categoriaId?: string): P
   for (const e of eventos) {
     lines.push(
       'BEGIN:VEVENT',
-      `UID:evento-${e.id}@jovenspsp.org.br`,
+      `UID:evento-${String(e.id).replace(/[\r\n]+/g, '')}@jovenspsp.org.br`,
       `DTSTAMP:${formatIcsDate(new Date())}`,
       `DTSTART:${formatIcsDate(e.inicio_em)}`,
       `DTEND:${formatIcsDate(e.fim_em ?? e.inicio_em)}`,
-      `SUMMARY:${e.titulo}`,
-      ...(e.local_nome ? [`LOCATION:${e.local_nome}`] : []),
+      `SUMMARY:${escapeIcsText(e.titulo)}`,
+      ...(e.local_nome ? [`LOCATION:${escapeIcsText(e.local_nome)}`] : []),
       'END:VEVENT'
     );
   }

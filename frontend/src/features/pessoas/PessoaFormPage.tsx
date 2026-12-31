@@ -7,6 +7,13 @@ import { ImageCropModal } from '../../components/ui/ImageCropModal';
 import { TabPanel, Tabs } from '../../components/ui/Tabs';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiFetch, uploadImagem } from '../../lib/api-client';
+import {
+  BR_UF_LIST,
+  formatEnumLabel,
+  formatIgrejaSelectLabel,
+  normalizeUf,
+  PAPEL_ACESSO_LABELS,
+} from '../../lib/enum-labels';
 import { IgrejaResumo } from '../../types/auth';
 import {
   createPessoa,
@@ -47,7 +54,7 @@ const INITIAL_FORM_STATE = {
   endereco_numero: '',
   endereco_bairro: '',
   endereco_cidade: 'São Paulo',
-  endereco_estado: 'São Paulo',
+  endereco_estado: 'SP',
   anotacoes_publicas: '',
   anotacoes_privadas: '',
   lgpd_consent: true,
@@ -315,7 +322,7 @@ export function PessoaFormPage() {
       endereco_numero: p.endereco_numero ?? '',
       endereco_bairro: p.endereco_bairro ?? '',
       endereco_cidade: p.endereco_cidade ?? 'São Paulo',
-      endereco_estado: p.endereco_estado ?? 'São Paulo',
+      endereco_estado: normalizeUf(p.endereco_estado) || 'SP',
       anotacoes_publicas: p.anotacoes_publicas ?? '',
       anotacoes_privadas: p.anotacoes_privadas ?? '',
       lgpd_consent: true,
@@ -673,7 +680,7 @@ export function PessoaFormPage() {
                   <option value="">Selecione a igreja...</option>
                   {(igrejasData?.data ?? []).map((ig) => (
                     <option key={ig.id} value={ig.id}>
-                      {ig.nome_igreja || ig.nome_juventude}
+                      {formatIgrejaSelectLabel(ig)}
                     </option>
                   ))}
                 </select>
@@ -681,7 +688,7 @@ export function PessoaFormPage() {
                 <input
                   id="pessoa-igreja-fixa"
                   disabled
-                  value={contextoAtivo?.nome_igreja || contextoAtivo?.nome_juventude || 'Igreja Local'}
+                  value={contextoAtivo ? formatIgrejaSelectLabel(contextoAtivo) : 'Igreja Local'}
                   className="w-full min-h-[44px] rounded-xl border border-slate-200 bg-slate-100 px-3 text-sm text-slate-600"
                 />
               )}
@@ -801,7 +808,7 @@ export function PessoaFormPage() {
           )}
         </div>
         <div>
-          <label htmlFor="pessoa-telefone" className="block text-sm font-medium text-slate-700 mb-1">Telefone (E.164)</label>
+          <label htmlFor="pessoa-telefone" className="block text-sm font-medium text-slate-700 mb-1">Telefone / WhatsApp</label>
           <input
             id="pessoa-telefone"
             type="tel"
@@ -1015,13 +1022,18 @@ export function PessoaFormPage() {
           <label htmlFor="pessoa-endereco-uf" className="block text-sm font-medium text-slate-700 mb-1">
             UF / Estado
           </label>
-          <input
+          <select
             id="pessoa-endereco-uf"
-            value={form.endereco_estado}
+            value={normalizeUf(form.endereco_estado) || 'SP'}
             onChange={(e) => setForm({ ...form, endereco_estado: e.target.value })}
-            placeholder="SP"
-            className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
-          />
+            className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-sm"
+          >
+            {BR_UF_LIST.map((uf) => (
+              <option key={uf} value={uf}>
+                {uf}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 
@@ -1227,7 +1239,7 @@ export function PessoaFormPage() {
           {possuiUsuario ? (
             <p className="text-xs text-slate-600">
               Usuário já ativo: <strong>{pessoaData?.data?.usuarioEmail}</strong> (Perfil:{' '}
-              <strong>{pessoaData?.data?.perfilAcesso ?? 'MEMBRO'}</strong>).
+              <strong>{formatEnumLabel(PAPEL_ACESSO_LABELS, pessoaData?.data?.perfilAcesso ?? 'MEMBRO')}</strong>).
             </p>
           ) : (
             <div className="space-y-3">
@@ -1313,7 +1325,7 @@ export function PessoaFormPage() {
             className="space-y-2"
           >
             <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
-              Restrito à liderança (ADMIN_GLOBAL / ADMIN_LOCAL); não visível ao membro.
+              Restrito à liderança pastoral (Administradores); não visível ao membro.
             </p>
             <label htmlFor="pessoa-anotacoes-privadas" className="sr-only">
               Anotações Privadas (Pastoral)
@@ -1324,7 +1336,7 @@ export function PessoaFormPage() {
               value={form.anotacoes_privadas}
               onChange={(e) => setForm({ ...form, anotacoes_privadas: e.target.value })}
               className="w-full rounded-xl border border-slate-300 p-3 text-sm"
-              placeholder="Restrito à liderança (ADMIN_GLOBAL / ADMIN_LOCAL)..."
+              placeholder="Restrito à liderança pastoral (Administradores)..."
             />
           </TabPanel>
         )}

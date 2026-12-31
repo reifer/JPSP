@@ -8,6 +8,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../components/ui/Feedba
 import { FormField } from '../../components/ui/FormField';
 import { ModalDialog } from '../../components/ui/ModalDialog';
 import { useAuth } from '../../contexts/AuthContext';
+import { formatEnumLabel, STATUS_TURMA_LABELS, TURNO_LABELS } from '../../lib/enum-labels';
 import {
   createTurma,
   deleteTurma,
@@ -139,10 +140,12 @@ export function TurmasPage() {
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <h3 className="font-semibold text-slate-900">{t.nome}</h3>
-                  <p className="text-xs text-slate-500">{t.escola_nome} • {t.turno}</p>
+                  <p className="text-xs text-slate-500">
+                    {t.escola_nome} • {formatEnumLabel(TURNO_LABELS, t.turno)}
+                  </p>
                 </div>
                 <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
-                  {t.status}
+                  {formatEnumLabel(STATUS_TURMA_LABELS, t.status)}
                 </span>
               </div>
               <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
@@ -273,10 +276,10 @@ export function TurmasPage() {
                 onChange={(e) => setEditing({ ...editing, status: e.target.value as TurmaItem['status'] })}
                 className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
               >
-                <option value="PREPARANDO">PREPARANDO</option>
-                <option value="EM_ANDAMENTO">EM_ANDAMENTO</option>
-                <option value="PAUSADA">PAUSADA</option>
-                <option value="FINALIZADA">FINALIZADA</option>
+                <option value="PREPARANDO">Em preparação</option>
+                <option value="EM_ANDAMENTO">Em andamento</option>
+                <option value="PAUSADA">Pausada</option>
+                <option value="FINALIZADA">Finalizada</option>
               </select>
             </FormField>
             <div className="flex justify-end gap-2">

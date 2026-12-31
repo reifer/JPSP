@@ -4,6 +4,13 @@ import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { ConfirmDeleteModal } from '../../components/ui/ConfirmDeleteModal';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/FeedbackStates';
+import {
+  formatEnumLabel,
+  PAPEL_TURMA_LABELS,
+  STATUS_MATRICULA_LABELS,
+  STATUS_TURMA_LABELS,
+  TURNO_LABELS,
+} from '../../lib/enum-labels';
 import { isAdminRole, useOptionalAuth } from '../../lib/rbac';
 import { listPessoas } from '../pessoas/pessoasApi';
 import {
@@ -105,7 +112,10 @@ export function TurmaDetailPage() {
       <div className="rounded-2xl bg-white p-5 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold text-slate-900">{turma.nome}</h2>
-          <p className="text-xs text-slate-500">{turma.escola_nome} • {turma.turno} • {turma.status}</p>
+          <p className="text-xs text-slate-500">
+            {turma.escola_nome} • {formatEnumLabel(TURNO_LABELS, turma.turno)} •{' '}
+            {formatEnumLabel(STATUS_TURMA_LABELS, turma.status)}
+          </p>
         </div>
         <Link
           to="/ensino/turmas"
@@ -134,8 +144,8 @@ export function TurmaDetailPage() {
             onChange={(e) => setPapel(e.target.value as 'ALUNO' | 'PROFESSOR')}
             className="min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
           >
-            <option value="ALUNO">ALUNO</option>
-            <option value="PROFESSOR">PROFESSOR</option>
+            <option value="ALUNO">Aluno(a)</option>
+            <option value="PROFESSOR">Professor(a)</option>
           </select>
           <button
             type="button"
@@ -171,7 +181,9 @@ export function TurmaDetailPage() {
           <div key={m.pessoa_id} className="p-4 flex flex-wrap items-center justify-between gap-2 text-sm">
             <div>
               <p className="font-medium text-slate-900">{m.nome_completo}</p>
-              <p className="text-xs text-slate-500">{m.igreja_nome} • {m.papel}</p>
+              <p className="text-xs text-slate-500">
+                {m.igreja_nome} • {formatEnumLabel(PAPEL_TURMA_LABELS, m.papel)}
+              </p>
             </div>
             <div className="flex items-center gap-2">
               {canManageMatriculas ? (
@@ -184,9 +196,9 @@ export function TurmaDetailPage() {
                     }
                     className="min-h-[44px] rounded-xl border border-slate-300 px-2.5 text-xs"
                   >
-                    <option value="ATIVO">ATIVO</option>
-                    <option value="CONCLUIDO">CONCLUIDO</option>
-                    <option value="EVADIDO">EVADIDO</option>
+                    <option value="ATIVO">Ativo</option>
+                    <option value="CONCLUIDO">Concluído</option>
+                    <option value="EVADIDO">Evadido</option>
                   </select>
                   <button
                     type="button"
@@ -199,7 +211,7 @@ export function TurmaDetailPage() {
                 </>
               ) : (
                 <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
-                  {m.status_matricula}
+                  {formatEnumLabel(STATUS_MATRICULA_LABELS, m.status_matricula)}
                 </span>
               )}
             </div>

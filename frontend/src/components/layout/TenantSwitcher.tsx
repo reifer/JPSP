@@ -2,21 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { Building2 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiFetch } from '../../lib/api-client';
+import { formatEnumLabel, formatIgrejaSelectLabel, PAPEL_ACESSO_LABELS } from '../../lib/enum-labels';
 import { IgrejaResumo } from '../../types/auth';
 
 function formatPapelLabel(papel: string): string {
-  switch (papel) {
-    case 'LIDER_CELULA':
-      return 'LÍDER';
-    case 'ADMIN_GLOBAL':
-      return 'ADMIN GLOBAL';
-    case 'ADMIN_LOCAL':
-      return 'ADMIN LOCAL';
-    case 'MEMBRO':
-      return 'MEMBRO';
-    default:
-      return papel;
-  }
+  return formatEnumLabel(PAPEL_ACESSO_LABELS, papel, papel);
 }
 
 export function TenantSwitcher() {
@@ -54,7 +44,7 @@ export function TenantSwitcher() {
           <option value="PRESBITERIO">Visão Presbitério</option>
           {igrejas.map((ig) => (
             <option key={ig.id} value={ig.id}>
-              {ig.nome_juventude}
+              {formatIgrejaSelectLabel(ig)}
             </option>
           ))}
         </select>
@@ -91,7 +81,7 @@ export function TenantSwitcher() {
             key={`${ctx.igreja_id ?? 'presb'}-${ctx.papel_codigo}-${ctx.celula_id ?? 'all'}`}
             value={buildLocalContextValue(ctx)}
           >
-            {ctx.nome_juventude ?? 'Presbitério'}
+            {ctx.igreja_id ? formatIgrejaSelectLabel(ctx) : 'Presbitério'}
             {ctx.celula_nome ? ` — ${ctx.celula_nome}` : ''} ({formatPapelLabel(ctx.papel_codigo)})
           </option>
         ))}

@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Fingerprint, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiFetch, resolveAssetUrl } from '../../lib/api-client';
+import { syncStealthGateMetaTag } from '../../lib/stealth-gate';
 import {
   formatWebAuthnError,
   getBiometriaLocal,
@@ -28,11 +29,18 @@ export function LoginPage() {
       apiFetch<{
         logo_url?: string | null;
         name?: string;
+        stealth_gate_enabled?: boolean;
       }>('/public/manifest'),
     retry: false,
     staleTime: 0,
     refetchOnMount: 'always',
   });
+
+  useEffect(() => {
+    if (manifest?.stealth_gate_enabled !== undefined) {
+      syncStealthGateMetaTag(manifest.stealth_gate_enabled);
+    }
+  }, [manifest?.stealth_gate_enabled]);
 
   const resolvedLogoUrl = resolveAssetUrl(manifest?.logo_url ?? null);
 

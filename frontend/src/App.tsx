@@ -183,6 +183,21 @@ function ProtectedRoute({ children }: { children: JSX.Element }) {
   return children;
 }
 
+export function PublicOnlyRoute({ children }: { children: JSX.Element }) {
+  const { isAuthenticated, isLoading, mustChangePassword } = useAuth();
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center text-sm text-slate-600">
+        Carregando sessão...
+      </div>
+    );
+  }
+  if (isAuthenticated) {
+    return <Navigate to={mustChangePassword ? '/alterar-senha-obrigatoria' : '/'} replace />;
+  }
+  return children;
+}
+
 export interface RoleRouteProps {
   allowedRoles: PapelCodigo[];
   allowedDesignacoes?: DesignacaoTipo[];
@@ -252,10 +267,38 @@ export default function App() {
       <TenantThemeProvider>
         <Suspense fallback={<RouteFallback />}>
           <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/esqueci-minha-senha" element={<ForgotPasswordPage />} />
-          <Route path="/primeiro-acesso" element={<PrimeiroAcessoPage />} />
-          <Route path="/redefinir-senha" element={<ResetPasswordPage />} />
+          <Route
+            path="/login"
+            element={
+              <PublicOnlyRoute>
+                <LoginPage />
+              </PublicOnlyRoute>
+            }
+          />
+          <Route
+            path="/esqueci-minha-senha"
+            element={
+              <PublicOnlyRoute>
+                <ForgotPasswordPage />
+              </PublicOnlyRoute>
+            }
+          />
+          <Route
+            path="/primeiro-acesso"
+            element={
+              <PublicOnlyRoute>
+                <PrimeiroAcessoPage />
+              </PublicOnlyRoute>
+            }
+          />
+          <Route
+            path="/redefinir-senha"
+            element={
+              <PublicOnlyRoute>
+                <ResetPasswordPage />
+              </PublicOnlyRoute>
+            }
+          />
           <Route
             path="/alterar-senha-obrigatoria"
             element={

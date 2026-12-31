@@ -46,6 +46,13 @@ export function FinanceiroOverviewPage() {
     enabled: isGlobalPresbiterio && abaPresbiterio === 'consolidado',
   });
 
+  const consolidadoIgrejasCount = consolidadoQuery.data?.data.igrejas.length ?? 0;
+  const consolidadoLabel =
+    consolidadoIgrejasCount > 0
+      ? `Consolidado (${consolidadoIgrejasCount} ${consolidadoIgrejasCount === 1 ? 'Igreja' : 'Igrejas'})`
+      : 'Consolidado das Igrejas';
+  const janelaLabel = JANELAS.find((j) => j.id === janela)?.label ?? 'Período';
+
   const visao = visaoQuery.data?.data;
 
   const chartData = MESES.map((nome, idx) => {
@@ -76,7 +83,7 @@ export function FinanceiroOverviewPage() {
             onChange={(key) => setAbaPresbiterio(key as 'caixa' | 'consolidado')}
             items={[
               { key: 'caixa', label: 'Caixa do Presbitério' },
-              { key: 'consolidado', label: 'Consolidado (13 Igrejas)' },
+              { key: 'consolidado', label: consolidadoLabel },
             ]}
             className="pb-0"
           />
@@ -152,9 +159,19 @@ export function FinanceiroOverviewPage() {
             />
           ) : (
             <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            <KpiCard label="Recebido hoje" value={formatBRL(visao?.kpis.recebido_hoje)} tone="emerald" />
-            <KpiCard label="Pago hoje" value={formatBRL(visao?.kpis.pago_hoje)} tone="rose" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <KpiCard
+              label={`Receitas previstas (${janelaLabel})`}
+              value={formatBRL(visao?.kpis.janela_receitas)}
+              tone="emerald"
+            />
+            <KpiCard
+              label={`Despesas previstas (${janelaLabel})`}
+              value={formatBRL(visao?.kpis.janela_despesas)}
+              tone="rose"
+            />
+            <KpiCard label="Recebido hoje (no dia)" value={formatBRL(visao?.kpis.recebido_hoje)} tone="emerald" />
+            <KpiCard label="Pago hoje (no dia)" value={formatBRL(visao?.kpis.pago_hoje)} tone="rose" />
             <KpiCard label="A receber hoje" value={formatBRL(visao?.kpis.a_receber_hoje)} tone="slate" />
             <KpiCard label="A pagar hoje" value={formatBRL(visao?.kpis.a_pagar_hoje)} tone="slate" />
             <KpiCard

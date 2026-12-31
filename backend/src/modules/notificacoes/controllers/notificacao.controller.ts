@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { env } from '../../../config/env';
 import { AppError } from '../../../shared/errors/AppError';
+import { recordAuditLog } from '../../../shared/middlewares/audit-log.interceptor';
 import * as repo from '../repositories/notificacao.repository';
 import {
   ListarNotificacoesQuery,
@@ -23,6 +24,18 @@ export async function pushSubscribeController(req: Request, res: Response): Prom
     userAgent: req.header('user-agent')?.slice(0, 255) ?? null,
     dispositivoNome: input.dispositivo_nome ?? null,
   });
+  await recordAuditLog({
+    usuario_id: req.user!.id,
+    presbiterio_id: req.presbiterioId ?? null,
+    igreja_id: req.tenantIgrejaId ?? null,
+    entidade: 'push_subscriptions',
+    entidade_id: sub.id ?? req.user!.id,
+    acao: 'PUSH_SUBSCRIBE',
+    dados_novos: {
+      dispositivo_nome: input.dispositivo_nome ?? null,
+    },
+    ip_address: req.ip ?? null,
+  });
   res.status(201).json({ data: sub });
 }
 
@@ -32,6 +45,16 @@ export async function pushUnsubscribeController(req: Request, res: Response): Pr
     req.user!.id,
     input.endpoint
   );
+  await recordAuditLog({
+    usuario_id: req.user!.id,
+    presbiterio_id: req.presbiterioId ?? null,
+    igreja_id: req.tenantIgrejaId ?? null,
+    entidade: 'push_subscriptions',
+    entidade_id: req.user!.id,
+    acao: 'PUSH_UNSUBSCRIBE',
+    dados_novos: { deactivated },
+    ip_address: req.ip ?? null,
+  });
   res.status(200).json({ deactivated });
 }
 

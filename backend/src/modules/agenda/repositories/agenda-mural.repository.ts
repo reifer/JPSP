@@ -1,3 +1,4 @@
+import { PoolClient } from 'pg';
 import { pool } from '../../../config/database';
 import { CreateMuralInput, UpdateMuralInput } from '../schemas/agenda.schemas';
 
@@ -29,13 +30,17 @@ export async function findMuralById(id: string) {
   return res.rows[0] ?? null;
 }
 
-export async function createMural(params: {
-  escopo: 'PRESBITERIO' | 'LOCAL';
-  presbiterioId: string | null;
-  igrejaId: string | null;
-  input: CreateMuralInput;
-}) {
-  const res = await pool.query(
+export async function createMural(
+  params: {
+    escopo: 'PRESBITERIO' | 'LOCAL';
+    presbiterioId: string | null;
+    igrejaId: string | null;
+    input: CreateMuralInput;
+  },
+  client?: PoolClient
+) {
+  const db = client ?? pool;
+  const res = await db.query(
     `INSERT INTO agenda_murais (
        escopo, presbiterio_id, igreja_id, tipo_item, titulo,
        conteudo_texto, imagem_url, ordem_exibicao, expira_em
@@ -56,13 +61,14 @@ export async function createMural(params: {
   return res.rows[0]!;
 }
 
-export async function updateMural(id: string, input: UpdateMuralInput) {
+export async function updateMural(id: string, input: UpdateMuralInput, client?: PoolClient) {
+  const db = client ?? pool;
   const hasTitulo = input.titulo !== undefined;
   const hasConteudo = input.conteudo_texto !== undefined;
   const hasImagem = input.imagem_url !== undefined;
   const hasExpira = input.expira_em !== undefined;
 
-  const res = await pool.query(
+  const res = await db.query(
     `UPDATE agenda_murais
      SET titulo = CASE WHEN $2::boolean THEN $3 ELSE titulo END,
          conteudo_texto = CASE WHEN $4::boolean THEN $5 ELSE conteudo_texto END,
@@ -88,8 +94,9 @@ export async function updateMural(id: string, input: UpdateMuralInput) {
   return res.rows[0] ?? null;
 }
 
-export async function softDeleteMural(id: string) {
-  const res = await pool.query(
+export async function softDeleteMural(id: string, client?: PoolClient) {
+  const db = client ?? pool;
+  const res = await db.query(
     `UPDATE agenda_murais SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL RETURNING id`,
     [id]
   );

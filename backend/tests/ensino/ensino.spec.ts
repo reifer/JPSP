@@ -326,7 +326,6 @@ describe('Módulo Ensino (Escopo Híbrido, Matrículas, Transferência, Acompanh
     } finally {
       await pool.query(`DELETE FROM ensino_turmas WHERE id = $1`, [turmaPresb2Id]);
       await pool.query(`DELETE FROM ensino_escolas WHERE id = $1`, [escolaLocalBId]);
-      await pool.query(`DELETE FROM audit_logs WHERE usuario_id = $1`, [liderUserId]);
       await pool.query(`DELETE FROM usuario_papeis WHERE usuario_id = $1`, [liderUserId]);
       await pool.query(`DELETE FROM usuarios WHERE id = $1`, [liderUserId]);
       await pool.query(`DELETE FROM pessoas WHERE id = $1`, [liderPessoaId]);

@@ -132,9 +132,6 @@ describe('PR-03 (P0) — Migrations/Seed, Transferência RBAC e Ciclo Completo d
       await pool.query(`DELETE FROM push_subscriptions WHERE usuario_id = ANY($1::uuid[])`, [
         createdUserIds,
       ]);
-      await pool.query(`DELETE FROM audit_logs WHERE usuario_id = ANY($1::uuid[])`, [
-        createdUserIds,
-      ]);
     }
     if (createdPessoaIds.length > 0) {
       await pool.query(`DELETE FROM igreja_designacoes WHERE pessoa_id = ANY($1::uuid[])`, [

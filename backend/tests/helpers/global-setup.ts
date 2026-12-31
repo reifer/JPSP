@@ -86,7 +86,6 @@ export async function setup() {
 
 export async function teardown() {
   if (createdUsuarioId) {
-    await pool.query(`DELETE FROM audit_logs WHERE usuario_id = $1`, [createdUsuarioId]);
     await pool.query(`DELETE FROM usuario_papeis WHERE usuario_id = $1`, [createdUsuarioId]);
     await pool.query(`DELETE FROM usuarios WHERE id = $1`, [createdUsuarioId]);
   }

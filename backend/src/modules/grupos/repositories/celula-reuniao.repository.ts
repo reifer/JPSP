@@ -122,8 +122,10 @@ export async function createReuniaoWithPresencas(
     estudoId: params.input.estudo_id ?? null,
   });
 
-  const qtdVisitantesConsolidada =
-    visitantesList.length > 0 ? visitantesList.length : (params.input.qtd_visitantes ?? 0);
+  const qtdVisitantesConsolidada = Math.max(
+    visitantesList.length,
+    params.input.qtd_visitantes ?? 0
+  );
   const valorTotal = params.input.valor_total ?? 0;
 
   const reuniaoRes = await client.query<{
@@ -253,9 +255,7 @@ export async function updateReuniaoWithPresencas(
 
   const hasVisitantesArray = input.visitantes !== undefined;
   const qtdVisitantesParam = hasVisitantesArray
-    ? input.visitantes!.length > 0
-      ? input.visitantes!.length
-      : (input.qtd_visitantes ?? 0)
+    ? Math.max(input.visitantes!.length, input.qtd_visitantes ?? 0)
     : (input.qtd_visitantes ?? null);
 
   const hasTema = input.tema !== undefined;
@@ -263,7 +263,14 @@ export async function updateReuniaoWithPresencas(
     `UPDATE celula_reunioes
      SET tema = CASE WHEN $23::boolean THEN $3 ELSE tema END,
          valor_total = COALESCE($4, valor_total),
-         qtd_visitantes = COALESCE($5, qtd_visitantes),
+         qtd_visitantes = CASE
+           WHEN $24::boolean THEN $5::integer
+           WHEN $5::integer IS NOT NULL THEN GREATEST(
+             $5::integer,
+             (SELECT COUNT(*)::int FROM celula_reuniao_visitantes WHERE reuniao_id = $1)
+           )
+           ELSE qtd_visitantes
+         END,
          data_reuniao = COALESCE($6::date, data_reuniao),
          estudo_id = CASE WHEN $7::boolean THEN $8::uuid ELSE estudo_id END,
          recepcao_descricao = COALESCE($9, recepcao_descricao),
@@ -311,6 +318,7 @@ export async function updateReuniaoWithPresencas(
       input.nota_geral ?? null,
       input.observacoes ?? null,
       hasTema,
+      hasVisitantesArray,
     ]
   );
 

@@ -130,9 +130,6 @@ describe('PR-08 (P1) — Integridade Transacional, TOCTOU, Unicidade email_login
       await pool.query(`DELETE FROM celulas WHERE id = ANY($1::uuid[])`, [createdCelulaIds]);
     }
     if (createdUserIds.length > 0) {
-      await pool.query(`DELETE FROM audit_logs WHERE usuario_id = ANY($1::uuid[])`, [
-        createdUserIds,
-      ]);
       await pool.query(`DELETE FROM push_subscriptions WHERE usuario_id = ANY($1::uuid[])`, [
         createdUserIds,
       ]);
@@ -157,9 +154,6 @@ describe('PR-08 (P1) — Integridade Transacional, TOCTOU, Unicidade email_login
       await pool.query(`DELETE FROM pessoas WHERE id = ANY($1::uuid[])`, [createdPessoaIds]);
     }
     if (createdIgrejaIds.length > 0) {
-      await pool.query(`DELETE FROM audit_logs WHERE igreja_id = ANY($1::uuid[])`, [
-        createdIgrejaIds,
-      ]);
       await pool.query(`DELETE FROM igreja_designacoes WHERE igreja_id = ANY($1::uuid[])`, [
         createdIgrejaIds,
       ]);

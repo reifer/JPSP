@@ -93,7 +93,6 @@ describe('Módulo Agenda & Eventos (Híbrido, RRULE, Vagas, Clonagem, Check-in S
     const allUsers = [adminAUserId, adminBUserId, membroUserId];
     const allPessoas = [adminAPessoaId, adminBPessoaId, membroPessoaId];
     const allAtividades = [atividadeGlobalId, ...createdAtividadeIds].filter(Boolean);
-    await pool.query(`DELETE FROM audit_logs WHERE usuario_id = ANY($1::uuid[])`, [allUsers]);
     await pool.query(`DELETE FROM notificacoes WHERE destinatario_usuario_id = ANY($1::uuid[])`, [allUsers]);
     if (eventoGlobalId || eventoClonadoId) {
       await pool.query(`DELETE FROM agenda_eventos WHERE id = ANY($1::uuid[])`, [
@@ -559,7 +558,6 @@ describe('Módulo Agenda & Eventos (Híbrido, RRULE, Vagas, Clonagem, Check-in S
       await pool.query(`DELETE FROM agenda_eventos WHERE id = ANY($1::uuid[])`, [
         [evRascunhoAId, evLocalBId],
       ]);
-      await pool.query(`DELETE FROM audit_logs WHERE usuario_id = $1`, [liderUserId]);
       await pool.query(`DELETE FROM usuario_papeis WHERE usuario_id = $1`, [liderUserId]);
       await pool.query(`DELETE FROM usuarios WHERE id = $1`, [liderUserId]);
       await pool.query(`DELETE FROM pessoas WHERE id = $1`, [liderPessoaId]);

@@ -6,6 +6,7 @@ import sharp from 'sharp';
 import { z } from 'zod';
 import { pool } from '../../config/database';
 import { AppError } from '../../shared/errors/AppError';
+import { recordAuditLog } from '../../shared/middlewares/audit-log.interceptor';
 import { authMiddleware } from '../../shared/middlewares/auth.middleware';
 import { roleGuard } from '../../shared/middlewares/role-guard.middleware';
 import { tenantGuard } from '../../shared/middlewares/tenant-guard.middleware';
@@ -334,6 +335,21 @@ uploadsRouter.post(
       }
 
       const saved = await saveBase64Image(dataUrl, categoria);
+      await recordAuditLog({
+        usuario_id: req.user!.id,
+        presbiterio_id: req.presbiterioId ?? null,
+        igreja_id: req.tenantIgrejaId ?? null,
+        entidade: 'uploads',
+        entidade_id: req.user!.id,
+        acao: 'UPLOAD_IMAGE',
+        dados_novos: {
+          url: saved.url,
+          categoria,
+          mimeType: saved.mimeType,
+          size: saved.size,
+        },
+        ip_address: req.ip ?? null,
+      });
       res.status(201).json({ data: saved });
     } catch (err) {
       next(err);

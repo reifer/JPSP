@@ -184,8 +184,10 @@ export async function getPresbiterioBranding(
 
 export async function updatePresbiterioBranding(
   presbiterioId: string,
-  input: UpdatePresbiterioBrandingInput
+  input: UpdatePresbiterioBrandingInput,
+  client?: PoolClient
 ): Promise<PresbiterioBrandingRow | null> {
+  const db = client ?? pool;
   const fields: string[] = [];
   const values: unknown[] = [];
   let idx = 1;
@@ -206,7 +208,7 @@ export async function updatePresbiterioBranding(
   fields.push(`updated_at = NOW()`);
   values.push(presbiterioId);
 
-  const res = await pool.query<PresbiterioBrandingRow>(
+  const res = await db.query<PresbiterioBrandingRow>(
     `UPDATE presbiterios
      SET ${fields.join(', ')}
      WHERE id = $${idx}
@@ -218,9 +220,11 @@ export async function updatePresbiterioBranding(
 
 export async function createIgreja(
   presbiterioId: string,
-  input: CreateIgrejaInput
+  input: CreateIgrejaInput,
+  client?: PoolClient
 ): Promise<IgrejaRow> {
-  const res = await pool.query<IgrejaRow>(
+  const db = client ?? pool;
+  const res = await db.query<IgrejaRow>(
     `INSERT INTO igrejas_locais (presbiterio_id, nome_igreja, nome_juventude, slug, logo_url, cor_primaria, cidade, bairro)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
      RETURNING id, presbiterio_id, nome_igreja, nome_juventude, slug, logo_url, cor_primaria, cidade, bairro, ativo, created_at, updated_at`,
@@ -240,8 +244,10 @@ export async function createIgreja(
 
 export async function updateIgreja(
   id: string,
-  input: UpdateIgrejaInput
+  input: UpdateIgrejaInput,
+  client?: PoolClient
 ): Promise<IgrejaRow | null> {
+  const db = client ?? pool;
   const fields: string[] = [];
   const values: unknown[] = [];
   let idx = 1;
@@ -271,7 +277,7 @@ export async function updateIgreja(
   fields.push(`updated_at = NOW()`);
   values.push(id);
 
-  const res = await pool.query<IgrejaRow>(
+  const res = await db.query<IgrejaRow>(
     `UPDATE igrejas_locais
      SET ${fields.join(', ')}
      WHERE id = $${idx} AND deleted_at IS NULL
@@ -357,9 +363,11 @@ export async function findActiveUsuarioPapel(params: {
 export async function atribuirPapel(
   igrejaId: string,
   atribuidoPorUsuarioId: string,
-  input: AtribuirPapelInput
+  input: AtribuirPapelInput,
+  client?: PoolClient
 ) {
-  const papelRes = await pool.query<{ id: string }>(
+  const db = client ?? pool;
+  const papelRes = await db.query<{ id: string }>(
     `SELECT id FROM papeis WHERE codigo = $1 LIMIT 1`,
     [input.papel_codigo]
   );
@@ -368,7 +376,7 @@ export async function atribuirPapel(
     return null;
   }
 
-  const res = await pool.query(
+  const res = await db.query(
     `INSERT INTO usuario_papeis (usuario_id, papel_id, presbiterio_id, igreja_id, celula_id, ativo, atribuido_por_usuario_id)
      VALUES ($1, $2, NULL, $3, $4, TRUE, $5)
      ON CONFLICT DO NOTHING
@@ -488,9 +496,11 @@ export async function findPessoaAtivaNaIgreja(pessoaId: string, igrejaId: string
 export async function atribuirDesignacao(
   igrejaId: string,
   atribuidoPorUsuarioId: string,
-  input: AtribuirDesignacaoInput
+  input: AtribuirDesignacaoInput,
+  client?: PoolClient
 ) {
-  const res = await pool.query(
+  const db = client ?? pool;
+  const res = await db.query(
     `INSERT INTO igreja_designacoes (igreja_id, pessoa_id, tipo_designacao, ativo, atribuido_por_usuario_id)
      VALUES ($1, $2, $3, TRUE, $4)
      ON CONFLICT (igreja_id, pessoa_id, tipo_designacao) WHERE ativo = TRUE
@@ -501,8 +511,13 @@ export async function atribuirDesignacao(
   return res.rows[0] ?? null;
 }
 
-export async function revogarDesignacao(igrejaId: string, designacaoId: string) {
-  const res = await pool.query(
+export async function revogarDesignacao(
+  igrejaId: string,
+  designacaoId: string,
+  client?: PoolClient
+) {
+  const db = client ?? pool;
+  const res = await db.query(
     `UPDATE igreja_designacoes
      SET ativo = FALSE, revogado_em = NOW()
      WHERE id = $1 AND igreja_id = $2 AND ativo = TRUE

@@ -1,4 +1,5 @@
 import { Request } from 'express';
+import { withTransaction } from '../../../config/database';
 import { AppError } from '../../../shared/errors/AppError';
 import { recordAuditLog } from '../../../shared/middlewares/audit-log.interceptor';
 import * as eventoRepo from '../repositories/agenda-evento.repository';
@@ -74,10 +75,31 @@ export async function fazerCheckinOnline(
     );
   }
 
-  const updated = await eventoRepo.marcarCheckin({
-    inscricaoId: inscricao.id,
-    checkinEm: new Date().toISOString(),
-    usuarioId: req.user!.id,
+  const updated = await withTransaction(async (client) => {
+    const row = await eventoRepo.marcarCheckin(
+      {
+        inscricaoId: inscricao.id,
+        checkinEm: new Date().toISOString(),
+        usuarioId: req.user!.id,
+      },
+      client
+    );
+    if (!row) return null;
+
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        igreja_id: inscricao.igreja_id,
+        entidade: 'agenda_evento_inscricoes',
+        entidade_id: inscricao.id,
+        acao: 'CHECKIN',
+        dados_novos: { codigo_checkin: codigoCheckin },
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+
+    return row;
   });
 
   if (!updated) {
@@ -92,16 +114,6 @@ export async function fazerCheckinOnline(
       { checkin_em: latest.checkin_em }
     );
   }
-
-  await recordAuditLog({
-    usuario_id: req.user!.id,
-    igreja_id: inscricao.igreja_id,
-    entidade: 'agenda_evento_inscricoes',
-    entidade_id: inscricao.id,
-    acao: 'CHECKIN',
-    dados_novos: { codigo_checkin: codigoCheckin },
-    ip_address: req.ip ?? null,
-  });
 
   return updated;
 }
@@ -135,24 +147,35 @@ export async function sincronizarCheckinsOffline(
       continue;
     }
 
-    const updated = await eventoRepo.marcarCheckin({
-      inscricaoId: inscricao.id,
-      checkinEm: reg.checkin_em,
-      usuarioId: req.user!.id,
+    const synced = await withTransaction(async (client) => {
+      const updated = await eventoRepo.marcarCheckin(
+        {
+          inscricaoId: inscricao.id,
+          checkinEm: reg.checkin_em,
+          usuarioId: req.user!.id,
+        },
+        client
+      );
+      if (!updated) return false;
+
+      await recordAuditLog(
+        {
+          usuario_id: req.user!.id,
+          igreja_id: inscricao.igreja_id,
+          entidade: 'agenda_evento_inscricoes',
+          entidade_id: inscricao.id,
+          acao: 'CHECKIN_SYNC',
+          dados_novos: { codigo_checkin: reg.codigo_checkin, checkin_em: reg.checkin_em },
+          ip_address: req.ip ?? null,
+        },
+        client
+      );
+      return true;
     });
-    if (!updated) {
+    if (!synced) {
       ja_realizados++;
       continue;
     }
-    await recordAuditLog({
-      usuario_id: req.user!.id,
-      igreja_id: inscricao.igreja_id,
-      entidade: 'agenda_evento_inscricoes',
-      entidade_id: inscricao.id,
-      acao: 'CHECKIN_SYNC',
-      dados_novos: { codigo_checkin: reg.codigo_checkin, checkin_em: reg.checkin_em },
-      ip_address: req.ip ?? null,
-    });
     processados++;
   }
 

@@ -39,11 +39,30 @@ export async function createCategoria(req: Request, input: CreateEstudoCategoria
     const pRes = await pool.query<{ id: string }>(`SELECT id FROM presbiterios LIMIT 1`);
     presbiterioId = pRes.rows[0]?.id ?? null;
   }
-  return estudoRepo.createCategoria({
-    escopo,
-    presbiterioId,
-    igrejaId: req.tenantIgrejaId ?? null,
-    input,
+  return withTransaction(async (client) => {
+    const created = await estudoRepo.createCategoria(
+      {
+        escopo,
+        presbiterioId,
+        igrejaId: req.tenantIgrejaId ?? null,
+        input,
+      },
+      client
+    );
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: presbiterioId,
+        igreja_id: escopo === 'LOCAL' ? (req.tenantIgrejaId ?? null) : null,
+        entidade: 'ensino_estudo_categorias',
+        entidade_id: created.id,
+        acao: 'CREATE',
+        dados_novos: created,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+    return created;
   });
 }
 
@@ -54,7 +73,22 @@ export async function deleteCategoria(req: Request, id: string) {
   if (cat.escopo === 'LOCAL' && !req.activeRoles?.includes('ADMIN_GLOBAL') && cat.igreja_id !== req.tenantIgrejaId) {
     throw new AppError(403, 'Acesso negado a categoria de outra igreja.', 'FORBIDDEN_TENANT');
   }
-  await estudoRepo.softDeleteCategoria(id);
+  await withTransaction(async (client) => {
+    await estudoRepo.softDeleteCategoria(id, client);
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: cat.presbiterio_id ?? req.presbiterioId ?? null,
+        igreja_id: cat.escopo === 'LOCAL' ? (cat.igreja_id ?? null) : null,
+        entidade: 'ensino_estudo_categorias',
+        entidade_id: id,
+        acao: 'DELETE',
+        dados_anteriores: cat,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+  });
   return { deleted: true };
 }
 
@@ -287,12 +321,43 @@ export async function deleteEstudo(req: Request, id: string) {
   if (before.escopo === 'LOCAL' && !req.activeRoles?.includes('ADMIN_GLOBAL') && before.igreja_id !== req.tenantIgrejaId) {
     throw new AppError(403, 'Acesso negado a estudo de outra igreja.', 'FORBIDDEN_TENANT');
   }
-  await estudoRepo.softDeleteEstudo(id);
+  await withTransaction(async (client) => {
+    await estudoRepo.softDeleteEstudo(id, client);
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: before.presbiterio_id ?? req.presbiterioId ?? null,
+        igreja_id: before.escopo === 'LOCAL' ? (before.igreja_id ?? null) : null,
+        entidade: 'ensino_estudos',
+        entidade_id: id,
+        acao: 'DELETE',
+        dados_anteriores: before,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+  });
   return { deleted: true };
 }
 
 export async function marcarEstudoComoLido(req: Request, id: string) {
-  await getEstudoById(req, id);
-  const res = await estudoRepo.marcarEstudoComoLido(id, req.user!.id);
+  const estudo = await getEstudoById(req, id);
+  const res = await withTransaction(async (client) => {
+    const row = await estudoRepo.marcarEstudoComoLido(id, req.user!.id, client);
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: estudo.presbiterio_id ?? req.presbiterioId ?? null,
+        igreja_id: estudo.escopo === 'LOCAL' ? (estudo.igreja_id ?? null) : (req.tenantIgrejaId ?? null),
+        entidade: 'ensino_estudo_leituras',
+        entidade_id: id,
+        acao: 'MARK_READ',
+        dados_novos: { estudo_id: id, lido_em: row.lido_em },
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+    return row;
+  });
   return { estudo_id: id, lido_pelo_usuario: true, lido_em: res.lido_em };
 }

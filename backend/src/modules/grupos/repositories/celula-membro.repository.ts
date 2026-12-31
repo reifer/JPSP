@@ -32,6 +32,35 @@ export async function isPessoaActiveInCelula(celulaId: string, pessoaId: string)
   return (res.rowCount ?? 0) > 0;
 }
 
+export async function syncPessoaSemCelula(
+  client: PoolClient,
+  pessoaId: string
+): Promise<void> {
+  await client.query(
+    `UPDATE pessoas p
+     SET sem_celula = NOT EXISTS (
+       SELECT 1
+       FROM celula_membros cm
+       INNER JOIN celulas c ON c.id = cm.celula_id
+       WHERE cm.pessoa_id = p.id
+         AND cm.ativo = TRUE
+         AND c.deleted_at IS NULL
+     ),
+     updated_at = NOW()
+     WHERE p.id = $1
+       AND p.deleted_at IS NULL
+       AND p.sem_celula IS DISTINCT FROM NOT EXISTS (
+         SELECT 1
+         FROM celula_membros cm
+         INNER JOIN celulas c ON c.id = cm.celula_id
+         WHERE cm.pessoa_id = p.id
+           AND cm.ativo = TRUE
+           AND c.deleted_at IS NULL
+       )`,
+    [pessoaId]
+  );
+}
+
 export async function addMembro(
   client: PoolClient,
   igrejaId: string,
@@ -43,6 +72,12 @@ export async function addMembro(
      VALUES ($1, $2, $3, $4::funcao_celula_enum, COALESCE($5::date, CURRENT_DATE), TRUE)
      RETURNING *`,
     [igrejaId, celulaId, input.pessoa_id, input.funcao, input.data_entrada ?? null]
+  );
+  await client.query(
+    `UPDATE pessoas
+     SET sem_celula = FALSE, updated_at = NOW()
+     WHERE id = $1 AND sem_celula = TRUE`,
+    [input.pessoa_id]
   );
   return res.rows[0]!;
 }
@@ -80,5 +115,9 @@ export async function updateMembro(
     `UPDATE celula_membros SET ${fields.join(', ')} WHERE id = $${idx++} AND celula_id = $${idx} RETURNING *`,
     values
   );
-  return res.rows[0] ?? null;
+  const updated = res.rows[0] ?? null;
+  if (updated?.pessoa_id) {
+    await syncPessoaSemCelula(client, updated.pessoa_id as string);
+  }
+  return updated;
 }

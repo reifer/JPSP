@@ -450,6 +450,19 @@ export async function createInscricoes(
         statusInscricao,
         codigoCheckin,
       });
+      await recordAuditLog(
+        {
+          usuario_id: req.user!.id,
+          presbiterio_id: req.presbiterioId ?? null,
+          igreja_id: igrejaId,
+          entidade: 'agenda_evento_inscricoes',
+          entidade_id: inscricao.id,
+          acao: 'CREATE',
+          dados_novos: inscricao,
+          ip_address: req.ip ?? null,
+        },
+        client
+      );
       createdList.push(inscricao);
     }
 

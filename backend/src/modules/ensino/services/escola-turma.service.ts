@@ -1,4 +1,5 @@
 import { Request } from 'express';
+import { withTransaction } from '../../../config/database';
 import { AppError } from '../../../shared/errors/AppError';
 import { recordAuditLog } from '../../../shared/middlewares/audit-log.interceptor';
 import { assertCanMutateScope } from '../../../shared/middlewares/role-guard.middleware';
@@ -29,10 +30,29 @@ export async function createEscola(req: Request, input: CreateEscolaInput) {
   if (escopo === 'LOCAL' && !req.tenantIgrejaId) {
     throw new AppError(400, 'Selecione uma igreja local para criar escola LOCAL.', 'TENANT_REQUIRED');
   }
-  return repo.createEscola({
-    presbiterioId: req.presbiterioId ?? null,
-    igrejaId: req.tenantIgrejaId ?? null,
-    input: { ...input, escopo },
+  return withTransaction(async (client) => {
+    const created = await repo.createEscola(
+      {
+        presbiterioId: req.presbiterioId ?? null,
+        igrejaId: req.tenantIgrejaId ?? null,
+        input: { ...input, escopo },
+      },
+      client
+    );
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: req.presbiterioId ?? null,
+        igreja_id: escopo === 'LOCAL' ? (req.tenantIgrejaId ?? null) : null,
+        entidade: 'ensino_escolas',
+        entidade_id: created.id,
+        acao: 'CREATE',
+        dados_novos: created,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+    return created;
   });
 }
 
@@ -43,7 +63,24 @@ export async function updateEscola(req: Request, id: string, input: UpdateEscola
   if (escola.escopo === 'LOCAL' && !req.activeRoles?.includes('ADMIN_GLOBAL') && escola.igreja_id !== req.tenantIgrejaId) {
     throw new AppError(403, 'Acesso negado a escola de outra igreja.', 'FORBIDDEN_TENANT');
   }
-  return repo.updateEscola(id, input);
+  return withTransaction(async (client) => {
+    const updated = await repo.updateEscola(id, input, client);
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: escola.presbiterio_id ?? req.presbiterioId ?? null,
+        igreja_id: escola.escopo === 'LOCAL' ? (escola.igreja_id ?? null) : null,
+        entidade: 'ensino_escolas',
+        entidade_id: id,
+        acao: 'UPDATE',
+        dados_anteriores: escola,
+        dados_novos: updated,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+    return updated;
+  });
 }
 
 export async function deleteEscola(req: Request, id: string) {
@@ -63,7 +100,22 @@ export async function deleteEscola(req: Request, id: string) {
     );
   }
 
-  await repo.softDeleteEscola(id);
+  await withTransaction(async (client) => {
+    await repo.softDeleteEscola(id, client);
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: escola.presbiterio_id ?? req.presbiterioId ?? null,
+        igreja_id: escola.escopo === 'LOCAL' ? (escola.igreja_id ?? null) : null,
+        entidade: 'ensino_escolas',
+        entidade_id: id,
+        acao: 'DELETE',
+        dados_anteriores: escola,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+  });
   return { deleted: true };
 }
 
@@ -118,10 +170,29 @@ export async function createTurma(req: Request, input: CreateTurmaInput) {
     throw new AppError(400, 'Selecione uma igreja local para criar turma LOCAL.', 'TENANT_REQUIRED');
   }
 
-  return repo.createTurma({
-    presbiterioId: req.presbiterioId ?? null,
-    igrejaId: targetIgrejaId,
-    input: { ...input, escopo },
+  return withTransaction(async (client) => {
+    const created = await repo.createTurma(
+      {
+        presbiterioId: req.presbiterioId ?? null,
+        igrejaId: targetIgrejaId,
+        input: { ...input, escopo },
+      },
+      client
+    );
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: req.presbiterioId ?? null,
+        igreja_id: targetIgrejaId,
+        entidade: 'ensino_turmas',
+        entidade_id: created.id,
+        acao: 'CREATE',
+        dados_novos: created,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+    return created;
   });
 }
 
@@ -131,7 +202,24 @@ export async function updateTurma(req: Request, id: string, input: UpdateTurmaIn
   if (turma.escopo === 'LOCAL' && !req.activeRoles?.includes('ADMIN_GLOBAL') && turma.igreja_id !== req.tenantIgrejaId) {
     throw new AppError(403, 'Acesso negado a turma de outra igreja.', 'FORBIDDEN_TENANT');
   }
-  return repo.updateTurma(id, input);
+  return withTransaction(async (client) => {
+    const updated = await repo.updateTurma(id, input, client);
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: turma.presbiterio_id ?? req.presbiterioId ?? null,
+        igreja_id: turma.escopo === 'LOCAL' ? (turma.igreja_id ?? null) : null,
+        entidade: 'ensino_turmas',
+        entidade_id: id,
+        acao: 'UPDATE',
+        dados_anteriores: turma,
+        dados_novos: updated,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+    return updated;
+  });
 }
 
 export async function deleteTurma(req: Request, id: string) {
@@ -140,7 +228,22 @@ export async function deleteTurma(req: Request, id: string) {
   if (turma.escopo === 'LOCAL' && !req.activeRoles?.includes('ADMIN_GLOBAL') && turma.igreja_id !== req.tenantIgrejaId) {
     throw new AppError(403, 'Acesso negado a turma de outra igreja.', 'FORBIDDEN_TENANT');
   }
-  await repo.softDeleteTurma(id);
+  await withTransaction(async (client) => {
+    await repo.softDeleteTurma(id, client);
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: turma.presbiterio_id ?? req.presbiterioId ?? null,
+        igreja_id: turma.escopo === 'LOCAL' ? (turma.igreja_id ?? null) : null,
+        entidade: 'ensino_turmas',
+        entidade_id: id,
+        acao: 'DELETE',
+        dados_anteriores: turma,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+  });
   return { deleted: true };
 }
 
@@ -195,19 +298,23 @@ export async function createMatricula(
   if (!targetIgrejaId) {
     throw new AppError(400, 'Pessoa sem igreja local vinculada para matrícula.', 'VALIDATION_ERROR');
   }
-  const created = await repo.createMatricula(turmaId, targetIgrejaId, input);
-  await recordAuditLog({
-    usuario_id: req.user!.id,
-    presbiterio_id: req.presbiterioId ?? null,
-    igreja_id: pessoa.igreja_id,
-    entidade: 'ensino_turma_matriculas',
-    entidade_id: turmaId,
-    acao: 'CREATE',
-    dados_novos: created,
-    ip_address: req.ip ?? null,
+  return withTransaction(async (client) => {
+    const created = await repo.createMatricula(turmaId, targetIgrejaId, input, client);
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: req.presbiterioId ?? null,
+        igreja_id: pessoa.igreja_id,
+        entidade: 'ensino_turma_matriculas',
+        entidade_id: turmaId,
+        acao: 'CREATE',
+        dados_novos: created,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+    return created;
   });
-
-  return created;
 }
 
 export async function updateMatricula(
@@ -225,27 +332,33 @@ export async function updateMatricula(
     throw new AppError(403, 'Acesso negado a matrícula de outra igreja.', 'FORBIDDEN_TENANT');
   }
 
-  const updated = await repo.updateMatricula(
-    turmaId,
-    pessoaId,
-    input,
-    isGlobal ? null : (req.tenantIgrejaId ?? null)
-  );
-  if (!updated) throw new AppError(404, 'Matrícula não encontrada.', 'NOT_FOUND');
+  return withTransaction(async (client) => {
+    const updated = await repo.updateMatricula(
+      turmaId,
+      pessoaId,
+      input,
+      isGlobal ? null : (req.tenantIgrejaId ?? null),
+      client
+    );
+    if (!updated) throw new AppError(404, 'Matrícula não encontrada.', 'NOT_FOUND');
 
-  await recordAuditLog({
-    usuario_id: req.user!.id,
-    presbiterio_id: req.presbiterioId ?? null,
-    igreja_id: existing.igreja_id,
-    entidade: 'ensino_turma_matriculas',
-    entidade_id: turmaId,
-    acao: 'UPDATE',
-    dados_anteriores: existing,
-    dados_novos: updated,
-    ip_address: req.ip ?? null,
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: req.presbiterioId ?? null,
+        igreja_id: existing.igreja_id,
+        entidade: 'ensino_turma_matriculas',
+        entidade_id: turmaId,
+        acao: 'UPDATE',
+        dados_anteriores: existing,
+        dados_novos: updated,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+
+    return updated;
   });
-
-  return updated;
 }
 
 export async function deleteMatricula(req: Request, turmaId: string, pessoaId: string) {
@@ -258,22 +371,28 @@ export async function deleteMatricula(req: Request, turmaId: string, pessoaId: s
     throw new AppError(403, 'Acesso negado a matrícula de outra igreja.', 'FORBIDDEN_TENANT');
   }
 
-  const deleted = await repo.deleteMatricula(
-    turmaId,
-    pessoaId,
-    isGlobal ? null : (req.tenantIgrejaId ?? null)
-  );
-  if (!deleted) throw new AppError(404, 'Matrícula não encontrada.', 'NOT_FOUND');
+  await withTransaction(async (client) => {
+    const deleted = await repo.deleteMatricula(
+      turmaId,
+      pessoaId,
+      isGlobal ? null : (req.tenantIgrejaId ?? null),
+      client
+    );
+    if (!deleted) throw new AppError(404, 'Matrícula não encontrada.', 'NOT_FOUND');
 
-  await recordAuditLog({
-    usuario_id: req.user!.id,
-    presbiterio_id: req.presbiterioId ?? null,
-    igreja_id: existing.igreja_id,
-    entidade: 'ensino_turma_matriculas',
-    entidade_id: turmaId,
-    acao: 'DELETE',
-    dados_anteriores: existing,
-    ip_address: req.ip ?? null,
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: req.presbiterioId ?? null,
+        igreja_id: existing.igreja_id,
+        entidade: 'ensino_turma_matriculas',
+        entidade_id: turmaId,
+        acao: 'DELETE',
+        dados_anteriores: existing,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
   });
 
   return { deleted: true };

@@ -123,8 +123,6 @@ describe('Auditoria de Persistência e Hidratação (Pessoas, Papéis, Grupos e 
   afterAll(async () => {
     resetEmailServiceForTests();
     const allPessoas = [...createdPessoaIds, adminPessoaId];
-    await pool.query(`DELETE FROM audit_logs WHERE pessoa_id = ANY($1::uuid[]) OR entidade_id = ANY($1::uuid[]) OR usuario_id = $2`, [allPessoas, adminUserId]).catch(() => undefined);
-    await pool.query(`DELETE FROM audit_logs WHERE entidade_id = ANY($1::uuid[]) OR usuario_id = $2`, [allPessoas, adminUserId]);
     await pool.query(`DELETE FROM pessoa_categoria_vinculos WHERE pessoa_id = ANY($1::uuid[])`, [allPessoas]);
     await pool.query(`DELETE FROM celula_membros WHERE pessoa_id = ANY($1::uuid[])`, [allPessoas]);
     await pool.query(`DELETE FROM usuario_papeis WHERE usuario_id = ANY($1::uuid[])`, [[adminUserId, targetUserId, legacyLiderUserId]]);

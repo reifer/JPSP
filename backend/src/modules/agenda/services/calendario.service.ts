@@ -21,11 +21,30 @@ export async function createCategoria(req: Request, input: CreateAgendaCategoria
   const escopo = input.escopo ?? (req.contextModo === 'PRESBITERIO' ? 'PRESBITERIO' : 'LOCAL');
   assertCanMutateScope(escopo, req);
 
-  return calRepo.createCategoria({
-    escopo,
-    presbiterioId: req.presbiterioId ?? null,
-    igrejaId: req.tenantIgrejaId ?? null,
-    input,
+  return withTransaction(async (client) => {
+    const created = await calRepo.createCategoria(
+      {
+        escopo,
+        presbiterioId: req.presbiterioId ?? null,
+        igrejaId: req.tenantIgrejaId ?? null,
+        input,
+      },
+      client
+    );
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: created.presbiterio_id ?? req.presbiterioId ?? null,
+        igreja_id: created.escopo === 'LOCAL' ? (created.igreja_id ?? null) : null,
+        entidade: 'agenda_categorias',
+        entidade_id: created.id,
+        acao: 'CREATE',
+        dados_novos: created,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+    return created;
   });
 }
 
@@ -40,7 +59,24 @@ export async function updateCategoria(
   if (cat.escopo === 'LOCAL' && !req.activeRoles?.includes('ADMIN_GLOBAL') && cat.igreja_id !== req.tenantIgrejaId) {
     throw new AppError(403, 'Acesso negado a categoria de outra igreja.', 'FORBIDDEN_TENANT');
   }
-  return calRepo.updateCategoria(id, input);
+  return withTransaction(async (client) => {
+    const updated = await calRepo.updateCategoria(id, input, client);
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: cat.presbiterio_id ?? req.presbiterioId ?? null,
+        igreja_id: cat.escopo === 'LOCAL' ? (cat.igreja_id ?? null) : null,
+        entidade: 'agenda_categorias',
+        entidade_id: id,
+        acao: 'UPDATE',
+        dados_anteriores: cat,
+        dados_novos: updated,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+    return updated;
+  });
 }
 
 export async function deleteCategoria(req: Request, id: string) {
@@ -50,7 +86,22 @@ export async function deleteCategoria(req: Request, id: string) {
   if (cat.escopo === 'LOCAL' && !req.activeRoles?.includes('ADMIN_GLOBAL') && cat.igreja_id !== req.tenantIgrejaId) {
     throw new AppError(403, 'Acesso negado a categoria de outra igreja.', 'FORBIDDEN_TENANT');
   }
-  await calRepo.softDeleteCategoria(id);
+  await withTransaction(async (client) => {
+    await calRepo.softDeleteCategoria(id, client);
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: cat.presbiterio_id ?? req.presbiterioId ?? null,
+        igreja_id: cat.escopo === 'LOCAL' ? (cat.igreja_id ?? null) : null,
+        entidade: 'agenda_categorias',
+        entidade_id: id,
+        acao: 'DELETE',
+        dados_anteriores: cat,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+  });
   return { deleted: true };
 }
 
@@ -189,14 +240,33 @@ export async function createAtividade(req: Request, input: CreateAtividadeInput)
     );
   }
 
-  return calRepo.createAtividade({
-    escopo,
-    presbiterioId: req.presbiterioId ?? null,
-    igrejaId: targetIgrejaId,
-    input: {
-      ...input,
-      rrule: normalizedRrule,
-    },
+  return withTransaction(async (client) => {
+    const created = await calRepo.createAtividade(
+      {
+        escopo,
+        presbiterioId: req.presbiterioId ?? null,
+        igrejaId: targetIgrejaId,
+        input: {
+          ...input,
+          rrule: normalizedRrule,
+        },
+      },
+      client
+    );
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: created.presbiterio_id ?? req.presbiterioId ?? null,
+        igreja_id: created.igreja_id ?? null,
+        entidade: 'agenda_atividades',
+        entidade_id: created.id,
+        acao: 'CREATE',
+        dados_novos: created,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+    return created;
   });
 }
 
@@ -246,13 +316,32 @@ export async function updateAtividade(
       );
     }
 
-    return calRepo.upsertExcecaoAtividade({
-      atividadeId: id,
-      dataOriginal: normalizedInput.excecao_data_original,
-      cancelada: cancelar,
-      novoInicioEm: normalizedInput.inicio_em ?? null,
-      novoFimEm: normalizedInput.fim_em ?? null,
-      novoLocal: normalizedInput.local ?? null,
+    return withTransaction(async (client) => {
+      const ex = await calRepo.upsertExcecaoAtividade(
+        {
+          atividadeId: id,
+          dataOriginal: normalizedInput.excecao_data_original!,
+          cancelada: cancelar,
+          novoInicioEm: normalizedInput.inicio_em ?? null,
+          novoFimEm: normalizedInput.fim_em ?? null,
+          novoLocal: normalizedInput.local ?? null,
+        },
+        client
+      );
+      await recordAuditLog(
+        {
+          usuario_id: req.user!.id,
+          presbiterio_id: ativ.presbiterio_id ?? req.presbiterioId ?? null,
+          igreja_id: ativ.igreja_id ?? null,
+          entidade: 'agenda_atividade_excecoes',
+          entidade_id: ex.id,
+          acao: cancelar ? 'CANCEL_OCCURRENCE' : 'RESCHEDULE_OCCURRENCE',
+          dados_novos: ex,
+          ip_address: req.ip ?? null,
+        },
+        client
+      );
+      return ex;
     });
   }
 
@@ -321,7 +410,22 @@ export async function deleteAtividade(req: Request, id: string) {
   if (ativ.escopo === 'LOCAL' && !req.activeRoles?.includes('ADMIN_GLOBAL') && ativ.igreja_id !== req.tenantIgrejaId) {
     throw new AppError(403, 'Acesso negado a atividade de outra igreja.', 'FORBIDDEN_TENANT');
   }
-  await calRepo.softDeleteAtividade(id);
+  await withTransaction(async (client) => {
+    await calRepo.softDeleteAtividade(id, client);
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: ativ.presbiterio_id ?? req.presbiterioId ?? null,
+        igreja_id: ativ.igreja_id ?? null,
+        entidade: 'agenda_atividades',
+        entidade_id: id,
+        acao: 'DELETE',
+        dados_anteriores: ativ,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+  });
   return { deleted: true };
 }
 

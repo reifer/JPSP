@@ -1,6 +1,7 @@
 import { Request } from 'express';
 import { pool, withTransaction } from '../../../config/database';
 import { AppError } from '../../../shared/errors/AppError';
+import { recordAuditLog } from '../../../shared/middlewares/audit-log.interceptor';
 import * as repo from '../repositories/acompanhamento.repository';
 import {
   CreateAcompanhamentoInput,
@@ -132,9 +133,28 @@ export async function createAcompanhamento(req: Request, input: CreateAcompanham
 
   const initialStatus = input.progresso_percentual >= 100 ? 'CONCLUIDO' : 'EM_ANDAMENTO';
 
-  return withTransaction((client) =>
-    repo.createAcompanhamento(client, req.tenantIgrejaId!, input, initialStatus)
-  );
+  return withTransaction(async (client) => {
+    const created = await repo.createAcompanhamento(
+      client,
+      req.tenantIgrejaId!,
+      input,
+      initialStatus
+    );
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: req.presbiterioId ?? null,
+        igreja_id: req.tenantIgrejaId!,
+        entidade: 'ensino_acompanhamentos',
+        entidade_id: created.id,
+        acao: 'CREATE',
+        dados_novos: created,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+    return created;
+  });
 }
 
 export async function updateAcompanhamento(
@@ -186,9 +206,26 @@ export async function updateAcompanhamento(
       ? 'CONCLUIDO'
       : input.status;
 
-  return withTransaction((client) =>
-    repo.updateAcompanhamento(client, id, { ...input, status: nextStatus })
-  );
+  return withTransaction(async (client) => {
+    const updated = await repo.updateAcompanhamento(client, id, { ...input, status: nextStatus });
+    if (updated) {
+      await recordAuditLog(
+        {
+          usuario_id: req.user!.id,
+          presbiterio_id: req.presbiterioId ?? null,
+          igreja_id: before.igreja_id,
+          entidade: 'ensino_acompanhamentos',
+          entidade_id: id,
+          acao: 'UPDATE',
+          dados_anteriores: before,
+          dados_novos: updated,
+          ip_address: req.ip ?? null,
+        },
+        client
+      );
+    }
+    return updated;
+  });
 }
 
 export async function deleteAcompanhamento(req: Request, id: string) {
@@ -210,6 +247,21 @@ export async function deleteAcompanhamento(req: Request, id: string) {
     );
   }
 
-  await repo.softDeleteAcompanhamento(id);
+  await withTransaction(async (client) => {
+    await repo.softDeleteAcompanhamento(id, client);
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: req.presbiterioId ?? null,
+        igreja_id: before.igreja_id,
+        entidade: 'ensino_acompanhamentos',
+        entidade_id: id,
+        acao: 'DELETE',
+        dados_anteriores: before,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+  });
   return { deleted: true };
 }

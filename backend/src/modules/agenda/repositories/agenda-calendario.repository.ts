@@ -27,13 +27,17 @@ export async function findCategoriaById(id: string) {
   return res.rows[0] ?? null;
 }
 
-export async function createCategoria(params: {
-  escopo: 'PRESBITERIO' | 'LOCAL';
-  presbiterioId: string | null;
-  igrejaId: string | null;
-  input: CreateAgendaCategoriaInput;
-}) {
-  const res = await pool.query(
+export async function createCategoria(
+  params: {
+    escopo: 'PRESBITERIO' | 'LOCAL';
+    presbiterioId: string | null;
+    igrejaId: string | null;
+    input: CreateAgendaCategoriaInput;
+  },
+  client?: PoolClient
+) {
+  const db = client ?? pool;
+  const res = await db.query(
     `INSERT INTO agenda_categorias (escopo, presbiterio_id, igreja_id, nome, cor_hex)
      VALUES ($1::escopo_recurso_enum, $2, $3, $4, $5)
      RETURNING *`,
@@ -48,9 +52,14 @@ export async function createCategoria(params: {
   return res.rows[0]!;
 }
 
-export async function updateCategoria(id: string, input: UpdateAgendaCategoriaInput) {
+export async function updateCategoria(
+  id: string,
+  input: UpdateAgendaCategoriaInput,
+  client?: PoolClient
+) {
+  const db = client ?? pool;
   const hasCorHex = input.cor_hex !== undefined;
-  const res = await pool.query(
+  const res = await db.query(
     `UPDATE agenda_categorias
      SET nome = COALESCE($2, nome),
          cor_hex = CASE WHEN $3::boolean THEN $4 ELSE cor_hex END
@@ -61,8 +70,9 @@ export async function updateCategoria(id: string, input: UpdateAgendaCategoriaIn
   return res.rows[0] ?? null;
 }
 
-export async function softDeleteCategoria(id: string) {
-  const res = await pool.query(
+export async function softDeleteCategoria(id: string, client?: PoolClient) {
+  const db = client ?? pool;
+  const res = await db.query(
     `UPDATE agenda_categorias SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL RETURNING id`,
     [id]
   );
@@ -107,13 +117,17 @@ export async function findAtividadeById(id: string) {
   return res.rows[0] ?? null;
 }
 
-export async function createAtividade(params: {
-  escopo: 'PRESBITERIO' | 'LOCAL';
-  presbiterioId: string | null;
-  igrejaId: string | null;
-  input: CreateAtividadeInput;
-}) {
-  const res = await pool.query(
+export async function createAtividade(
+  params: {
+    escopo: 'PRESBITERIO' | 'LOCAL';
+    presbiterioId: string | null;
+    igrejaId: string | null;
+    input: CreateAtividadeInput;
+  },
+  client?: PoolClient
+) {
+  const db = client ?? pool;
+  const res = await db.query(
     `INSERT INTO agenda_atividades (
        escopo, presbiterio_id, igreja_id, celula_id, categoria_id,
        titulo, inicio_em, fim_em, dia_inteiro, rrule, local, descricao
@@ -186,15 +200,19 @@ export async function updateAtividade(
   return res.rows[0] ?? null;
 }
 
-export async function upsertExcecaoAtividade(params: {
-  atividadeId: string;
-  dataOriginal: string;
-  cancelada: boolean;
-  novoInicioEm?: string | null;
-  novoFimEm?: string | null;
-  novoLocal?: string | null;
-}) {
-  const res = await pool.query(
+export async function upsertExcecaoAtividade(
+  params: {
+    atividadeId: string;
+    dataOriginal: string;
+    cancelada: boolean;
+    novoInicioEm?: string | null;
+    novoFimEm?: string | null;
+    novoLocal?: string | null;
+  },
+  client?: PoolClient
+) {
+  const db = client ?? pool;
+  const res = await db.query(
     `INSERT INTO agenda_atividade_excecoes (
        atividade_id, data_ocorrencia_original, cancelada, novo_inicio_em, novo_fim_em, novo_local
      ) VALUES ($1, $2::timestamptz, $3, $4::timestamptz, $5::timestamptz, $6)
@@ -216,8 +234,9 @@ export async function upsertExcecaoAtividade(params: {
   return res.rows[0]!;
 }
 
-export async function softDeleteAtividade(id: string) {
-  const res = await pool.query(
+export async function softDeleteAtividade(id: string, client?: PoolClient) {
+  const db = client ?? pool;
+  const res = await db.query(
     `UPDATE agenda_atividades SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL RETURNING id`,
     [id]
   );

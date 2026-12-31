@@ -1,4 +1,5 @@
 import { Request } from 'express';
+import { withTransaction } from '../../../config/database';
 import { AppError } from '../../../shared/errors/AppError';
 import { recordAuditLog } from '../../../shared/middlewares/audit-log.interceptor';
 import { assertSameFinanceiroScope, resolveFinanceiroScope } from '../financeiro-scope';
@@ -29,18 +30,23 @@ export async function getOrcamentoDetalhado(req: Request, id: string) {
 
 export async function createOrcamento(req: Request, input: CreateOrcamentoInput) {
   const scope = resolveFinanceiroScope(req);
-  const created = await orcamentoRepo.createOrcamento(scope, input);
-  await recordAuditLog({
-    usuario_id: req.user?.id,
-    presbiterio_id: scope.presbiterioId,
-    igreja_id: scope.igrejaId,
-    entidade: 'financeiro_orcamentos',
-    entidade_id: created.id,
-    acao: 'CREATE',
-    dados_novos: created,
-    ip_address: req.ip ?? null,
+  return withTransaction(async (client) => {
+    const created = await orcamentoRepo.createOrcamento(scope, input, client);
+    await recordAuditLog(
+      {
+        usuario_id: req.user?.id,
+        presbiterio_id: scope.presbiterioId,
+        igreja_id: scope.igrejaId,
+        entidade: 'financeiro_orcamentos',
+        entidade_id: created.id,
+        acao: 'CREATE',
+        dados_novos: created,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+    return created;
   });
-  return created;
 }
 
 export async function updateOrcamento(req: Request, id: string, input: UpdateOrcamentoInput) {
@@ -57,19 +63,24 @@ export async function updateOrcamento(req: Request, id: string, input: UpdateOrc
     );
   }
 
-  const updated = await orcamentoRepo.updateOrcamento(id, input);
-  await recordAuditLog({
-    usuario_id: req.user?.id,
-    presbiterio_id: scope.presbiterioId,
-    igreja_id: scope.igrejaId,
-    entidade: 'financeiro_orcamentos',
-    entidade_id: id,
-    acao: 'UPDATE',
-    dados_anteriores: existing,
-    dados_novos: updated,
-    ip_address: req.ip ?? null,
+  return withTransaction(async (client) => {
+    const updated = await orcamentoRepo.updateOrcamento(id, input, client);
+    await recordAuditLog(
+      {
+        usuario_id: req.user?.id,
+        presbiterio_id: scope.presbiterioId,
+        igreja_id: scope.igrejaId,
+        entidade: 'financeiro_orcamentos',
+        entidade_id: id,
+        acao: 'UPDATE',
+        dados_anteriores: existing,
+        dados_novos: updated,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+    return updated;
   });
-  return updated;
 }
 
 export async function upsertOrcamentoLinhas(
@@ -116,16 +127,21 @@ export async function upsertOrcamentoLinhas(
     assertSameFinanceiroScope(cc, scope);
   }
 
-  await orcamentoRepo.replaceOrcamentoLinhas(id, input.linhas);
-  await recordAuditLog({
-    usuario_id: req.user?.id,
-    presbiterio_id: scope.presbiterioId,
-    igreja_id: scope.igrejaId,
-    entidade: 'financeiro_orcamento_linhas',
-    entidade_id: id,
-    acao: 'UPSERT_LINHAS',
-    dados_novos: { count: input.linhas.length },
-    ip_address: req.ip ?? null,
+  await withTransaction(async (client) => {
+    await orcamentoRepo.replaceOrcamentoLinhas(id, input.linhas, client);
+    await recordAuditLog(
+      {
+        usuario_id: req.user?.id,
+        presbiterio_id: scope.presbiterioId,
+        igreja_id: scope.igrejaId,
+        entidade: 'financeiro_orcamento_linhas',
+        entidade_id: id,
+        acao: 'UPSERT_LINHAS',
+        dados_novos: { count: input.linhas.length },
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
   });
 
   return orcamentoRepo.getOrcamentoDetalhado(scope, id);
@@ -145,15 +161,20 @@ export async function deleteOrcamento(req: Request, id: string) {
     );
   }
 
-  await orcamentoRepo.softDeleteOrcamento(id);
-  await recordAuditLog({
-    usuario_id: req.user?.id,
-    presbiterio_id: scope.presbiterioId,
-    igreja_id: scope.igrejaId,
-    entidade: 'financeiro_orcamentos',
-    entidade_id: id,
-    acao: 'DELETE',
-    dados_anteriores: existing,
-    ip_address: req.ip ?? null,
+  await withTransaction(async (client) => {
+    await orcamentoRepo.softDeleteOrcamento(id, client);
+    await recordAuditLog(
+      {
+        usuario_id: req.user?.id,
+        presbiterio_id: scope.presbiterioId,
+        igreja_id: scope.igrejaId,
+        entidade: 'financeiro_orcamentos',
+        entidade_id: id,
+        acao: 'DELETE',
+        dados_anteriores: existing,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
   });
 }

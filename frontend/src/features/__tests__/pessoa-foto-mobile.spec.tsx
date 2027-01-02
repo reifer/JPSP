@@ -78,7 +78,7 @@ function renderPage(initialEntry: string) {
         <MemoryRouter initialEntries={[initialEntry]}>
           <Routes>
             <Route path="/pessoas/:id/editar" element={<PessoaFormPage />} />
-            <Route path="/pessoas/nova" element={<PessoaFormPage />} />
+            <Route path="/pessoas/novo" element={<PessoaFormPage />} />
             <Route path="/pessoas" element={<div>Lista Pessoas</div>} />
           </Routes>
         </MemoryRouter>
@@ -152,7 +152,7 @@ describe('PessoaFormPage - foto mobile e persistência imediata', () => {
   });
 
   it('na criação (!isEdit) apenas carrega no estado local sem chamar updatePessoa', async () => {
-    renderPage('/pessoas/nova');
+    renderPage('/pessoas/novo');
 
     const input = document.querySelector('input[type="file"][accept="image/*"]') as HTMLInputElement;
     const file = new File(['fake'], 'avatar.webp', { type: 'image/webp' });

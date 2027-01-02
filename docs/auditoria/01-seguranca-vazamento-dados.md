@@ -6,6 +6,7 @@
 | Branch / commit analisado | `main` @ `a9806fd` (commit de 2026-12-19) |
 | Modo | Somente leitura (nenhum código, teste, migration, seed, `.env`, `.gitignore` ou CI alterado) |
 | Modelos | Claude Opus 5.5 Medium (planejamento/revisão) e Claude Sonnet 5.5 Medium (execução das buscas e redação) |
+| Status pós-execução | **Concluído (`PR-01`–`PR-15`)** — 100% dos achados endereçados e validados na `main` (rastreabilidade completa em `00-consolidado-plano-acao.md`) |
 | Escopo inspecionado | `backend/src/app.ts`, `config/env.ts`, `shared/middlewares/*` (auth, tenant-guard, role-guard, audit-log), `shared/errors/AppError.ts`, `modules/auth/*` (service, repository, controller, routes, biometria, rate-limits), `modules/core/*`, `modules/pessoas/*` (rotas, `pessoa.service.ts`, `deduplicacao.service.ts`, repositório), `modules/grupos/services/celula.service.ts`, `modules/financeiro/*` (rotas, scope, `transacao.service.ts`), `modules/ensino/ensino.routes.ts`, `modules/notificacoes/*`, `modules/agenda/*` (feed ICS), `modules/uploads/uploads.routes.ts`, `frontend/src/sw.ts`, `contexts/AuthContext.tsx`, `lib/webauthn.ts`, `lib/api-client.ts`, `lib/offline-*.ts`, `frontend/nginx.conf`, `frontend/index.html`, `docker-compose.prod.yml` (apenas nomes de variáveis), `.gitignore`, `.github/workflows/deploy-hom.yml` (comentário). |
 
 > Nenhum valor de segredo, token, senha ou chave `.env` foi lido ou reproduzido neste relatório; apenas nomes de variáveis.

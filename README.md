@@ -27,12 +27,15 @@ Aplicação **Monorepo** (`Node.js + TypeScript + PostgreSQL` no backend; `React
 ```bash
 npm run typecheck
 npm run test:backend
+NODE_ENV=test npm --workspace=frontend test -- --run
 npm run build:backend
 npm run build:frontend
 ```
 
-## Deploy em Produção (Docker Compose)
-1. Configure as variáveis obrigatórias (`DB_PASSWORD`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `CORS_ORIGIN`, `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGEM`, `MODO_BIOMETRIA_DEV=false`).
+## Deploy em Homologação & Produção
+- **Homologação (`HOM`):** automatizada via `.github/workflows/deploy-hom.yml` na VM `lighthouse-v1` (`/var/www/jpsp`, compilação no runner CI, preservação inviolável de `/var/www/jpsp/.env` e gate contra `docs/`/`*.md` em runtime).
+- **Produção (`Docker Compose`):**
+1. Configure as variáveis obrigatórias (`DB_PASSWORD`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `CORS_ORIGIN`, `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGEM`, `MODO_BIOMETRIA_DEV=false`, `STEALTH_GATE_ENABLED=false`, `VITE_STEALTH_GATE_ENABLED=false`).
 2. Suba a stack completa:
    ```bash
    docker compose -f docker-compose.prod.yml up -d --build

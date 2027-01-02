@@ -1,5 +1,8 @@
 # Especificação e Plano de Execução — Stealth Gate (Tela Temporária de Privacidade em DEV/HOM)
 
+> [!NOTE] Alinhamento Pós-Auditoria (`PR-13` — `SEC-10` / `FE-12`)
+> No `PR-13`, o Stealth Gate passou a atuar também em **runtime no backend** (`STEALTH_GATE_ENABLED=true` emitindo `X-Robots-Tag: noindex, nofollow` e `/robots.txt` com `Disallow: /`), em conjunto com `VITE_STEALTH_GATE_ENABLED=true` no build do CI (injetando `<meta name="robots" content="noindex, nofollow">` em `index.html`).
+
 ## 1. Visão Geral e Objetivo
 
 Este documento especifica a implementação de uma **tela temporária de bloqueio / pré-login (`Stealth Gate`)** destinada exclusivamente aos ambientes de **Desenvolvimento (`DEV`)** e **Homologação (`HOM`)**, com desativação imediata por *Feature Flag* e remoção limpa para **Produção (`PRD`)**.

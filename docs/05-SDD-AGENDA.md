@@ -1,13 +1,13 @@
 # SDD-05: Módulo de Agenda, Eventos e Mural de Avisos (Escopo Híbrido, Recorrência RFC 5545 e Check-in Offline-First)
 
-- **Projeto:** Sistema Integrado de Gestão da Juventude do Presbitério (`Sistema Jovens PSP`)
+- **Projeto:** Lighthouse Sistema de Gestão Ministerial *(especificação fundacional originalmente redigida como `Sistema Jovens PSP`)*
 - **Módulo:** `05 - Agenda, Eventos e Mural de Avisos`
 - **Stack Alvo:** Node.js + TypeScript + PostgreSQL + React
 - **Dependências Obrigatórias:** `sdd-core-arquitetura.md` (`SDD-00`), `00-DB-SCHEMA-GLOBAL.md`, `01-SDD-PESSOAS.md`, `02-SDD-GRUPOS.md`, `04-SDD-FINANCEIRO.md` e `06-UI-UX-FLUXOS.md`
 - **Status:** Aprovado para Implementação
 
-> [!NOTE] Alinhamento Vigente em `dev`
-> Conforme `docs/Estruturacao_RBAC.md`, os papéis extintos (`DIRETORIA_PRESBITERIO`, `PROFESSOR_ENSINO`, `TESOUREIRO_LOCAL`) deixam de existir no RBAC de Agenda, e inscrições próprias em eventos ficam liberadas para todos os membros autenticados (`LIDER_CELULA` e `MEMBRO`).
+> [!NOTE] Alinhamento Vigente na `main` (Migrations `001`–`025` / Pós-`PR-15`)
+> Conforme `docs/Estruturacao_RBAC.md` (marca **Lighthouse Sistema de Gestão Ministerial**), os papéis extintos (`DIRETORIA_PRESBITERIO`, `PROFESSOR_ENSINO`, `TESOUREIRO_LOCAL`) deixam de existir no RBAC de Agenda; inscrições próprias em eventos `PUBLICADO` ficam liberadas para todos os membros autenticados (`LIDER_CELULA` e `MEMBRO`, com autoria e tenant validados); `LIDER_CELULA` possui leitura operacional de inscritos na portaria de eventos para check-in; `PATCH /agenda/atividades/:id` persiste alterações reais no PostgreSQL; o feed `.ics` público aplica escape RFC 5545 anti-CRLF; e o check-in offline utiliza `offline-db.ts` (`jpsp_offline_db` `DB_VERSION = 2`) com lock atômico `AND checkin_em IS NULL`.
 
 ---
 

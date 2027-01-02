@@ -1,5 +1,8 @@
 # 06-UI-UX-FLUXOS: Arquitetura de Navegação, Fluxos Críticos e Padrões Mobile-First
 
+> [!NOTE] Alinhamento Vigente na `main` (Migrations `001`–`025` / Pós-`PR-15`)
+> Este documento preserva a especificação fundacional dos fluxos (originalmente redigida com 5 papéis e 13 igrejas). Na `main` consolidada (**Lighthouse Sistema de Gestão Ministerial**, `docs/00-DB-SCHEMA-GLOBAL.md` com **52 tabelas** e `docs/Estruturacao_RBAC.md`), vigoram **4 papéis RBAC** (`ADMIN_GLOBAL`, `ADMIN_LOCAL`, `LIDER_CELULA`, `MEMBRO`) + **2 designações locais** (`FINANCEIRO`, `ESTUDOS`), igrejas locais dinâmicas, `ADMIN_GLOBAL` bloqueado no Financeiro (exceto `/meus-comprovantes`, aberto aos 4 papéis), primitivas acessíveis WCAG 2.1 A/AA (`ModalDialog`, `DrawerDialog`, `ConfirmDeleteModal`, `Tabs`, `FormField`, `Button`, `Badge`), tema `--color-primary-rgb` com contraste >= 4.5:1 e validação contínua via `vitest-axe` + matriz RBAC nos 6 perfis.
+
 A experiência de usuário do Sistema Integrado de Gestão da Juventude do Presbitério organiza os cinco módulos operacionais — **Pessoas**, **Grupos**, **Ensino**, **Financeiro** e **Agenda** — sobre uma arquitetura hierárquica multi-tenant que atende simultaneamente o nível global do presbitério, as 13 igrejas locais, as células e o portal individual do jovem. Este documento consolida o mapa de navegação por perfil, os fluxos transacionais críticos entre camadas e os padrões de interface mobile-first necessários para eliminar gargalos de usabilidade herdados e garantir operação fluida em campo.
 
 ---

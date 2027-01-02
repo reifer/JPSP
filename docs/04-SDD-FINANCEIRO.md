@@ -1,13 +1,13 @@
 # SDD-04: Módulo Financeiro (Tesouraria, Orçamento Anual, Caixa Híbrido e Auditoria)
 
-- **Projeto:** Sistema Integrado de Gestão da Juventude do Presbitério (`Sistema Jovens PSP`)
+- **Projeto:** Lighthouse Sistema de Gestão Ministerial *(especificação fundacional originalmente redigida como `Sistema Jovens PSP`)*
 - **Módulo:** Financeiro (`/financeiro` — Tesouraria, Fluxo de Caixa, Plano de Contas, Orçamentos e Auditoria)
 - **Stack Alvo:** Node.js + TypeScript + PostgreSQL + React + Zod
 - **Dependências Core:** `sdd-core-arquitetura.md`, `00-DB-SCHEMA-GLOBAL.md` (`presbiterios`, `igrejas_locais`, `celulas`, `pessoas`, `usuarios`, `usuario_papeis`, `audit_logs`) e `06-UI-UX-FLUXOS.md`
 - **Status:** Pronto para Implementação em IDE
 
-> [!NOTE] Alinhamento Vigente em `dev`
-> Conforme regra vigente (`Ajustes.md` Fase A10 e `docs/Estruturacao_RBAC.md`, marca **Lighthouse Sistema de Gestão Ministerial**), todas as rotas `/api/v1/financeiro/*` são restritas exclusivamente ao **`ADMIN_LOCAL`** e aos membros com designação local **`FINANCEIRO`** na própria `igreja_id` (extinguindo `TESOUREIRO_LOCAL` como papel RBAC isolado). O **`ADMIN_GLOBAL`** visualiza quem é o designado financeiro de cada igreja, mas recebe **`403 Forbidden`** nas operações financeiras.
+> [!NOTE] Alinhamento Vigente na `main` (Migrations `001`–`025` / Pós-`PR-15`)
+> Conforme regra vigente (`docs/Estruturacao_RBAC.md`, marca **Lighthouse Sistema de Gestão Ministerial**, até Migration `025`), todas as rotas `/api/v1/financeiro/*` são restritas exclusivamente a **`ADMIN_LOCAL`** e designados locais **`FINANCEIRO`** na própria `igreja_id` (extinguindo `TESOUREIRO_LOCAL`), **com exceção** de `GET /api/v1/financeiro/transacoes/meus-comprovantes`, liberado aos 4 papéis estritamente para os próprios lançamentos (`pessoa_id = req.user.pessoa_id`). O **`ADMIN_GLOBAL`** recebe **`403 Forbidden`** nas rotas financeiras (endpoint `/consolidado-presbiterio` removido). Inclui `import_hash` único para idempotência de importações CSV/OFX, índice único em `financeiro_orcamento_linhas`, download autenticado via `Blob` e exportação PDF multipágina WinAnsi (`PR-05`, `PR-08`).
 
 ---
 

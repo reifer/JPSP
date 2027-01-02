@@ -1,14 +1,14 @@
 # SDD-02: Módulo de Grupos e Células (Multiplicação, Frequência e Cuidado Pastoral)
 
-- **Projeto:** Sistema Integrado de Gestão da Juventude do Presbitério
+- **Projeto:** Lighthouse Sistema de Gestão Ministerial *(especificação fundacional originalmente redigida como `Sistema Jovens PSP`)*
 - **Módulo:** Grupos / Células (`/grupos`)
 - **Stack Alvo:** Node.js + TypeScript + React + PostgreSQL
 - **Dependências Obrigatórias:** `sdd-core-arquitetura.md`, `00-DB-SCHEMA-GLOBAL.md`, `01-SDD-PESSOAS.md`, `06-UI-UX-FLUXOS.md`
 - **Status:** Aprovado para Implementação
 - **Versão:** 1.0.0
 
-> [!NOTE] Alinhamento Vigente em `dev`
-> Em `dev`, prevalecem as evoluções de `Ajustes.md`, `plano-ajustes-sistema-fases.md` (Fases 2–4) e `docs/Estruturacao_RBAC.md` (remoção de `DIRETORIA_PRESBITERIO` do RBAC): `LIDER_CELULA` pode criar células na própria igreja, múltiplos líderes filtrados por igreja, `codigo BIGSERIAL`, `avatar_url`, `descricao`, cards com imagem/fallback + filtros combinados, índice único parcial em `celula_membros` (migration `013`), `valor_total`, `celula_reuniao_visitantes`, painel `Presentes nas últimas reuniões` (migration `014`) e vínculo opcional `estudo_id` (migration `015`).
+> [!NOTE] Alinhamento Vigente na `main` (Migrations `001`–`025` / Pós-`PR-15`)
+> Na `main` consolidada (até a Migration `025`), prevalecem: marca **Lighthouse Sistema de Gestão Ministerial**, RBAC de **4 papéis** (`DIRETORIA_PRESBITERIO` extinto), criação/exclusão de grupos restrita a `ADMIN_GLOBAL` e `ADMIN_LOCAL` (com `LIDER_CELULA` restrito aos grupos de `allowedCelulaIds`), múltiplos líderes filtrados por igreja, `codigo BIGSERIAL`, `avatar_url`, `descricao`, índice único parcial em `celula_membros` (migration `013`), `valor_total`, `celula_reuniao_visitantes`, painel de assiduidade (migration `014`), vínculo opcional `estudo_id` (migration `015`), sincronização offline idempotente (`ON CONFLICT (offline_local_id) DO NOTHING`) via `offline-db.ts` (`DB_VERSION = 2`) e sincronia automática de `pessoas.sem_celula`.
 
 ---
 

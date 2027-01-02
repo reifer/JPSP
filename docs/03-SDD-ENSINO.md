@@ -1,13 +1,13 @@
 # SDD-03: Módulo de Ensino (Estudos, Escolas/Turmas e Acompanhamento Pessoal Híbrido)
 
-- **Projeto:** Sistema Integrado de Gestão da Juventude do Presbitério (Sistema Jovens PSP)
+- **Projeto:** Lighthouse Sistema de Gestão Ministerial *(especificação fundacional originalmente redigida como `Sistema Jovens PSP`)*
 - **Módulo:** Ensino (`/ensino`)
 - **Stack Alvo:** Node.js + TypeScript + React + PostgreSQL
 - **Dependências Obrigatórias:** `SDD-00` (`sdd-core-arquitetura.md`, `SDD.md`), `00-DB-SCHEMA-GLOBAL.md`, `01-SDD-PESSOAS.md` e `02-SDD-GRUPOS.md`
 - **Status:** Pronto para Implementação na IDE
 
-> [!NOTE] Alinhamento Vigente em `dev`
-> Em `dev`, prevalecem as evoluções da Fase 4 (`plano-ajustes-sistema-fases.md`, migrations `015` e `017`) e `docs/Estruturacao_RBAC.md` (marca **Lighthouse Sistema de Gestão Ministerial**): `PROFESSOR_ENSINO` e `DIRETORIA_PRESBITERIO` são extintos do RBAC; o `ADMIN_LOCAL` publica estudos diretamente e pode atribuir a designação local `ESTUDOS` a membros da própria igreja.
+> [!NOTE] Alinhamento Vigente na `main` (Migrations `001`–`025` / Pós-`PR-15`)
+> Na `main` consolidada (até a Migration `025`), prevalecem: marca **Lighthouse Sistema de Gestão Ministerial**, `PROFESSOR_ENSINO` e `DIRETORIA_PRESBITERIO` extintos do RBAC; `ADMIN_LOCAL` e designados locais `ESTUDOS` gerenciam estudos `LOCAL`; matrículas de turmas validadas por `igreja_id`; acompanhamentos protegidos por papel/escopo `allowedCelulaIds`; e criação/edição de estudos encapsulada em transação SQL com disparo de push pós-`COMMIT`.
 
 ---
 

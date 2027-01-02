@@ -64,13 +64,17 @@ export async function findCategoriaById(id: string) {
   return res.rows[0] ?? null;
 }
 
-export async function createCategoria(params: {
-  presbiterioId: string | null;
-  igrejaId: string | null;
-  nome: string;
-  descricao?: string | null;
-}) {
-  const res = await pool.query(
+export async function createCategoria(
+  params: {
+    presbiterioId: string | null;
+    igrejaId: string | null;
+    nome: string;
+    descricao?: string | null;
+  },
+  client?: PoolClient
+) {
+  const db = client ?? pool;
+  const res = await db.query(
     `INSERT INTO celula_categorias (presbiterio_id, igreja_id, nome, descricao, is_sistema)
      VALUES ($1, $2, $3, $4, FALSE)
      RETURNING *`,
@@ -79,9 +83,15 @@ export async function createCategoria(params: {
   return res.rows[0]!;
 }
 
-export async function updateCategoria(id: string, nome?: string, descricao?: string | null) {
+export async function updateCategoria(
+  id: string,
+  nome?: string,
+  descricao?: string | null,
+  client?: PoolClient
+) {
+  const db = client ?? pool;
   const hasDescricao = descricao !== undefined;
-  const res = await pool.query(
+  const res = await db.query(
     `UPDATE celula_categorias
      SET nome = COALESCE($2, nome),
          descricao = CASE WHEN $3::boolean THEN $4 ELSE descricao END

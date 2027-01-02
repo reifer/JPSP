@@ -258,19 +258,23 @@ export async function createIgreja(req: Request, input: CreateIgrejaInput) {
     throw new AppError(400, 'Presbitério raiz não encontrado.', 'NOT_FOUND');
   }
 
-  const created = await coreRepo.createIgreja(presbiterioId, input);
-  await recordAuditLog({
-    usuario_id: req.user!.id,
-    presbiterio_id: presbiterioId,
-    igreja_id: created.id,
-    entidade: 'igrejas_locais',
-    entidade_id: created.id,
-    acao: 'CREATE',
-    dados_novos: created,
-    ip_address: req.ip ?? null,
+  return withTransaction(async (client) => {
+    const created = await coreRepo.createIgreja(presbiterioId, input, client);
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: presbiterioId,
+        igreja_id: created.id,
+        entidade: 'igrejas_locais',
+        entidade_id: created.id,
+        acao: 'CREATE',
+        dados_novos: created,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+    return created;
   });
-
-  return created;
 }
 
 export async function updateIgreja(req: Request, id: string, input: UpdateIgrejaInput) {
@@ -284,17 +288,23 @@ export async function updateIgreja(req: Request, id: string, input: UpdateIgreja
     throw new AppError(404, 'Igreja local não encontrada.', 'NOT_FOUND');
   }
 
-  const updated = await coreRepo.updateIgreja(id, input);
-  await recordAuditLog({
-    usuario_id: req.user!.id,
-    presbiterio_id: before.presbiterio_id,
-    igreja_id: id,
-    entidade: 'igrejas_locais',
-    entidade_id: id,
-    acao: 'UPDATE',
-    dados_anteriores: before,
-    dados_novos: updated,
-    ip_address: req.ip ?? null,
+  const updated = await withTransaction(async (client) => {
+    const row = await coreRepo.updateIgreja(id, input, client);
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: before.presbiterio_id,
+        igreja_id: id,
+        entidade: 'igrejas_locais',
+        entidade_id: id,
+        acao: 'UPDATE',
+        dados_anteriores: before,
+        dados_novos: row,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+    return row;
   });
 
   if (before.logo_url && before.logo_url !== updated?.logo_url) {
@@ -357,19 +367,23 @@ export async function atribuirDesignacao(
     );
   }
 
-  const created = await coreRepo.atribuirDesignacao(igrejaId, req.user!.id, input);
-  await recordAuditLog({
-    usuario_id: req.user!.id,
-    presbiterio_id: req.presbiterioId ?? null,
-    igreja_id: igrejaId,
-    entidade: 'igreja_designacoes',
-    entidade_id: created.id as string,
-    acao: 'CREATE',
-    dados_novos: created,
-    ip_address: req.ip ?? null,
+  return withTransaction(async (client) => {
+    const created = await coreRepo.atribuirDesignacao(igrejaId, req.user!.id, input, client);
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: req.presbiterioId ?? null,
+        igreja_id: igrejaId,
+        entidade: 'igreja_designacoes',
+        entidade_id: created.id as string,
+        acao: 'CREATE',
+        dados_novos: created,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+    return created;
   });
-
-  return created;
 }
 
 export async function revogarDesignacao(
@@ -381,23 +395,28 @@ export async function revogarDesignacao(
     throw new AppError(403, 'Acesso negado para revogar designação em outra igreja.', 'FORBIDDEN_TENANT');
   }
 
-  const revoked = await coreRepo.revogarDesignacao(igrejaId, designacaoId);
-  if (!revoked) {
-    throw new AppError(404, 'Designação ativa não encontrada.', 'NOT_FOUND');
-  }
+  return withTransaction(async (client) => {
+    const revoked = await coreRepo.revogarDesignacao(igrejaId, designacaoId, client);
+    if (!revoked) {
+      throw new AppError(404, 'Designação ativa não encontrada.', 'NOT_FOUND');
+    }
 
-  await recordAuditLog({
-    usuario_id: req.user!.id,
-    presbiterio_id: req.presbiterioId ?? null,
-    igreja_id: igrejaId,
-    entidade: 'igreja_designacoes',
-    entidade_id: designacaoId,
-    acao: 'REVOKE',
-    dados_anteriores: revoked,
-    ip_address: req.ip ?? null,
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: req.presbiterioId ?? null,
+        igreja_id: igrejaId,
+        entidade: 'igreja_designacoes',
+        entidade_id: designacaoId,
+        acao: 'REVOKE',
+        dados_anteriores: revoked,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+
+    return revoked;
   });
-
-  return revoked;
 }
 
 export async function listPapeisByIgreja(req: Request, igrejaId: string) {
@@ -460,27 +479,32 @@ export async function atribuirPapel(
     );
   }
 
-  const created = await coreRepo.atribuirPapel(igrejaId, req.user!.id, input);
-  if (!created) {
-    throw new AppError(
-      409,
-      'Este usuário já possui este papel ativo neste escopo ou o papel é inválido.',
-      'ROLE_ALREADY_ASSIGNED'
+  return withTransaction(async (client) => {
+    const created = await coreRepo.atribuirPapel(igrejaId, req.user!.id, input, client);
+    if (!created) {
+      throw new AppError(
+        409,
+        'Este usuário já possui este papel ativo neste escopo ou o papel é inválido.',
+        'ROLE_ALREADY_ASSIGNED'
+      );
+    }
+
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: req.presbiterioId ?? null,
+        igreja_id: igrejaId,
+        entidade: 'usuario_papeis',
+        entidade_id: created.id as string,
+        acao: 'CREATE',
+        dados_novos: created,
+        ip_address: req.ip ?? null,
+      },
+      client
     );
-  }
 
-  await recordAuditLog({
-    usuario_id: req.user!.id,
-    presbiterio_id: req.presbiterioId ?? null,
-    igreja_id: igrejaId,
-    entidade: 'usuario_papeis',
-    entidade_id: created.id as string,
-    acao: 'CREATE',
-    dados_novos: created,
-    ip_address: req.ip ?? null,
+    return created;
   });
-
-  return created;
 }
 
 export async function revogarPapel(
@@ -591,21 +615,28 @@ export async function updatePresbiterioBranding(
   }
 
   const before = await coreRepo.getPresbiterioBranding(presbiterioId);
-  const updated = await coreRepo.updatePresbiterioBranding(presbiterioId, input);
-  if (!updated) {
-    throw new AppError(404, 'Presbitério não encontrado.', 'NOT_FOUND');
-  }
+  const updated = await withTransaction(async (client) => {
+    const row = await coreRepo.updatePresbiterioBranding(presbiterioId, input, client);
+    if (!row) {
+      throw new AppError(404, 'Presbitério não encontrado.', 'NOT_FOUND');
+    }
 
-  await recordAuditLog({
-    usuario_id: req.user!.id,
-    presbiterio_id: presbiterioId,
-    igreja_id: null,
-    entidade: 'presbiterios',
-    entidade_id: presbiterioId,
-    acao: 'UPDATE',
-    dados_anteriores: before,
-    dados_novos: updated,
-    ip_address: req.ip ?? null,
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: presbiterioId,
+        igreja_id: null,
+        entidade: 'presbiterios',
+        entidade_id: presbiterioId,
+        acao: 'UPDATE',
+        dados_anteriores: before,
+        dados_novos: row,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+
+    return row;
   });
 
   if (before?.logo_url && before.logo_url !== updated.logo_url) {

@@ -65,7 +65,7 @@ const PAPEIS_PADRAO = [
 
 async function ensurePresbiterio(client: PoolClient): Promise<string> {
   const existing = await client.query<{ id: string }>(
-    `SELECT id FROM presbiterios WHERE sigla = 'PSP' LIMIT 1`
+    `SELECT id FROM presbiterios WHERE LOWER(TRIM(sigla)) = 'psp' LIMIT 1`
   );
   if (existing.rows[0]) {
     await client.query(
@@ -230,13 +230,14 @@ export async function seedCore(): Promise<void> {
     ];
     for (const nome of celulaCategoriasNativas) {
       const exists = await client.query(
-        `SELECT 1 FROM celula_categorias WHERE nome = $1 AND is_sistema = TRUE AND deleted_at IS NULL LIMIT 1`,
+        `SELECT 1 FROM celula_categorias WHERE LOWER(TRIM(nome)) = LOWER(TRIM($1)) AND is_sistema = TRUE AND deleted_at IS NULL LIMIT 1`,
         [nome]
       );
       if (exists.rowCount === 0) {
         await client.query(
           `INSERT INTO celula_categorias (presbiterio_id, igreja_id, nome, is_sistema)
-           VALUES (NULL, NULL, $1, TRUE)`,
+           VALUES (NULL, NULL, $1, TRUE)
+           ON CONFLICT (LOWER(TRIM(nome))) WHERE is_sistema = TRUE AND deleted_at IS NULL DO NOTHING`,
           [nome]
         );
       }
@@ -246,14 +247,15 @@ export async function seedCore(): Promise<void> {
     for (const nome of ['Pastor', 'Líder', 'Membro', 'Tesoureiro']) {
       const exists = await client.query(
         `SELECT 1 FROM pessoa_categorias
-         WHERE escopo = 'PRESBITERIO' AND presbiterio_id = $1 AND nome = $2 AND deleted_at IS NULL
+         WHERE escopo = 'PRESBITERIO' AND presbiterio_id = $1 AND LOWER(TRIM(nome)) = LOWER(TRIM($2)) AND deleted_at IS NULL
          LIMIT 1`,
         [presbiterioId, nome]
       );
       if (exists.rowCount === 0) {
         await client.query(
           `INSERT INTO pessoa_categorias (escopo, presbiterio_id, igreja_id, nome)
-           VALUES ('PRESBITERIO', $1, NULL, $2)`,
+           VALUES ('PRESBITERIO', $1, NULL, $2)
+           ON CONFLICT (presbiterio_id, LOWER(TRIM(nome))) WHERE escopo = 'PRESBITERIO' AND deleted_at IS NULL DO NOTHING`,
           [presbiterioId, nome]
         );
       }
@@ -262,14 +264,15 @@ export async function seedCore(): Promise<void> {
     for (const nome of ['Pastor', 'Líder de Juventude', 'Líder de Célula', 'Tesoureiro', 'Professor']) {
       const exists = await client.query(
         `SELECT 1 FROM pessoa_cargos
-         WHERE escopo = 'PRESBITERIO' AND presbiterio_id = $1 AND nome = $2 AND deleted_at IS NULL
+         WHERE escopo = 'PRESBITERIO' AND presbiterio_id = $1 AND LOWER(TRIM(nome)) = LOWER(TRIM($2)) AND deleted_at IS NULL
          LIMIT 1`,
         [presbiterioId, nome]
       );
       if (exists.rowCount === 0) {
         await client.query(
           `INSERT INTO pessoa_cargos (escopo, presbiterio_id, igreja_id, nome)
-           VALUES ('PRESBITERIO', $1, NULL, $2)`,
+           VALUES ('PRESBITERIO', $1, NULL, $2)
+           ON CONFLICT (presbiterio_id, LOWER(TRIM(nome))) WHERE escopo = 'PRESBITERIO' AND deleted_at IS NULL DO NOTHING`,
           [presbiterioId, nome]
         );
       }
@@ -286,7 +289,7 @@ export async function seedCore(): Promise<void> {
       await client.query(
         `INSERT INTO agenda_categorias (escopo, presbiterio_id, igreja_id, nome, cor_hex)
          VALUES ('PRESBITERIO', $1, NULL, $2, $3)
-         ON CONFLICT (presbiterio_id, nome) WHERE escopo = 'PRESBITERIO' AND deleted_at IS NULL DO NOTHING`,
+         ON CONFLICT (presbiterio_id, LOWER(TRIM(nome))) WHERE escopo = 'PRESBITERIO' AND deleted_at IS NULL DO NOTHING`,
         [presbiterioId, cat.nome, cat.cor_hex]
       );
     }
@@ -296,7 +299,7 @@ export async function seedCore(): Promise<void> {
       await client.query(
         `INSERT INTO ensino_estudo_categorias (escopo, presbiterio_id, igreja_id, nome)
          VALUES ('PRESBITERIO', $1, NULL, $2)
-         ON CONFLICT (presbiterio_id, nome) WHERE escopo = 'PRESBITERIO' AND deleted_at IS NULL DO NOTHING`,
+         ON CONFLICT (presbiterio_id, LOWER(TRIM(nome))) WHERE escopo = 'PRESBITERIO' AND deleted_at IS NULL DO NOTHING`,
         [presbiterioId, nome]
       );
     }
@@ -316,7 +319,7 @@ export async function seedCore(): Promise<void> {
       await client.query(
         `INSERT INTO financeiro_categorias (escopo, presbiterio_id, igreja_id, nome, tipo)
          VALUES ('PRESBITERIO', $1, NULL, $2, 'RECEITA')
-         ON CONFLICT (presbiterio_id, tipo, nome) WHERE escopo = 'PRESBITERIO' AND deleted_at IS NULL DO NOTHING`,
+         ON CONFLICT (presbiterio_id, tipo, LOWER(TRIM(nome))) WHERE escopo = 'PRESBITERIO' AND deleted_at IS NULL DO NOTHING`,
         [presbiterioId, nome]
       );
     }
@@ -324,7 +327,7 @@ export async function seedCore(): Promise<void> {
       await client.query(
         `INSERT INTO financeiro_categorias (escopo, presbiterio_id, igreja_id, nome, tipo)
          VALUES ('PRESBITERIO', $1, NULL, $2, 'DESPESA')
-         ON CONFLICT (presbiterio_id, tipo, nome) WHERE escopo = 'PRESBITERIO' AND deleted_at IS NULL DO NOTHING`,
+         ON CONFLICT (presbiterio_id, tipo, LOWER(TRIM(nome))) WHERE escopo = 'PRESBITERIO' AND deleted_at IS NULL DO NOTHING`,
         [presbiterioId, nome]
       );
     }
@@ -332,18 +335,19 @@ export async function seedCore(): Promise<void> {
       await client.query(
         `INSERT INTO financeiro_centros_custos (escopo, presbiterio_id, igreja_id, nome)
          VALUES ('PRESBITERIO', $1, NULL, $2)
-         ON CONFLICT (presbiterio_id, nome) WHERE escopo = 'PRESBITERIO' AND deleted_at IS NULL DO NOTHING`,
+         ON CONFLICT (presbiterio_id, LOWER(TRIM(nome))) WHERE escopo = 'PRESBITERIO' AND deleted_at IS NULL DO NOTHING`,
         [presbiterioId, nome]
       );
     }
     const presbContaExists = await client.query(
-      `SELECT 1 FROM financeiro_contas WHERE escopo = 'PRESBITERIO' AND presbiterio_id = $1 AND deleted_at IS NULL LIMIT 1`,
+      `SELECT 1 FROM financeiro_contas WHERE escopo = 'PRESBITERIO' AND presbiterio_id = $1 AND LOWER(TRIM(nome)) = LOWER(TRIM('Caixa Principal')) AND deleted_at IS NULL LIMIT 1`,
       [presbiterioId]
     );
     if (presbContaExists.rowCount === 0) {
       await client.query(
         `INSERT INTO financeiro_contas (escopo, presbiterio_id, igreja_id, nome, descricao, saldo_inicial)
-         VALUES ('PRESBITERIO', $1, NULL, 'Caixa Principal', 'Caixa principal do Presbitério', 0.00)`,
+         VALUES ('PRESBITERIO', $1, NULL, 'Caixa Principal', 'Caixa principal do Presbitério', 0.00)
+         ON CONFLICT (presbiterio_id, LOWER(TRIM(nome))) WHERE escopo = 'PRESBITERIO' AND deleted_at IS NULL DO NOTHING`,
         [presbiterioId]
       );
     }

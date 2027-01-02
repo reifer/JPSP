@@ -27,13 +27,17 @@ export async function findCategoriaById(id: string, client?: PoolClient) {
   return res.rows[0] ?? null;
 }
 
-export async function createCategoria(params: {
-  escopo: 'PRESBITERIO' | 'LOCAL';
-  presbiterioId: string | null;
-  igrejaId: string | null;
-  input: CreateEstudoCategoriaInput;
-}) {
-  const res = await pool.query(
+export async function createCategoria(
+  params: {
+    escopo: 'PRESBITERIO' | 'LOCAL';
+    presbiterioId: string | null;
+    igrejaId: string | null;
+    input: CreateEstudoCategoriaInput;
+  },
+  client?: PoolClient
+) {
+  const db = client ?? pool;
+  const res = await db.query(
     `INSERT INTO ensino_estudo_categorias (escopo, presbiterio_id, igreja_id, nome, descricao)
      VALUES ($1::escopo_recurso_enum, $2, $3, $4, $5)
      RETURNING *`,
@@ -48,8 +52,9 @@ export async function createCategoria(params: {
   return res.rows[0]!;
 }
 
-export async function softDeleteCategoria(id: string) {
-  const res = await pool.query(
+export async function softDeleteCategoria(id: string, client?: PoolClient) {
+  const db = client ?? pool;
+  const res = await db.query(
     `UPDATE ensino_estudo_categorias SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL RETURNING id`,
     [id]
   );
@@ -175,8 +180,13 @@ export async function findEstudoById(id: string, usuarioId?: string, client?: Po
   return res.rows[0] ?? null;
 }
 
-export async function marcarEstudoComoLido(estudoId: string, usuarioId: string) {
-  const res = await pool.query<{ lido_em: string }>(
+export async function marcarEstudoComoLido(
+  estudoId: string,
+  usuarioId: string,
+  client?: PoolClient
+) {
+  const db = client ?? pool;
+  const res = await db.query<{ lido_em: string }>(
     `INSERT INTO ensino_estudo_leituras (estudo_id, usuario_id, lido_em)
      VALUES ($1, $2, NOW())
      ON CONFLICT (estudo_id, usuario_id) DO UPDATE SET
@@ -330,8 +340,9 @@ export async function prepararReunioesParaEstudo(
   return withTransaction(execute);
 }
 
-export async function softDeleteEstudo(id: string) {
-  const res = await pool.query(
+export async function softDeleteEstudo(id: string, client?: PoolClient) {
+  const db = client ?? pool;
+  const res = await db.query(
     `UPDATE ensino_estudos SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL RETURNING id`,
     [id]
   );

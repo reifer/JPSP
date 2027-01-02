@@ -74,7 +74,6 @@ describe('Primeiro Acesso (gerador, fluxo /first-access, conclusão, manifest e 
     resetFirstAccessRateLimit();
     resetForgotPasswordRateLimit();
     resetEmailServiceForTests();
-    await pool.query(`DELETE FROM audit_logs WHERE usuario_id = $1 OR entidade_id = $1`, [usuarioId]);
     await pool.query(`DELETE FROM celula_membros WHERE pessoa_id = $1`, [pessoaId]);
     await pool.query(`DELETE FROM usuario_papeis WHERE usuario_id = $1`, [usuarioId]);
     await pool.query(`DELETE FROM usuarios WHERE id = $1`, [usuarioId]);

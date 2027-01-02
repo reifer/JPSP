@@ -1,6 +1,9 @@
 # Plano de Implementação — Fluxo de Primeiro Acesso (`Lighthouse Sistema de Gestão Ministerial`)
 
-> **Status geral:** Concluído em `dev` (Fases 1 a 5 validadas — pronto para promoção `main` → `hom` com migration `022`).  
+> [!NOTE] Alinhamento Pós-Auditoria (`PR-07` — Migration `023` e `FE-12`)
+> No hardening de segurança (`PR-07`), `POST /api/v1/auth/first-access` e `POST /api/v1/auth/forgot-password` passaram a gerar **tokens de uso único com expiração** na tabela `usuario_tokens_acesso` com envio Resend **fora** da transação SQL (sem sobrescrever senha ativa antes da confirmação do titular), `has_pending_first_access` foi removido do manifesto público (`SEC-22`) e o link `/primeiro-acesso` é exibido de forma estática na `LoginPage` sem depender de `localStorage` compartilhado (`FE-12`).
+
+> **Status geral:** Concluído na `main` (Fases 1 a 5 + Hardening `PR-07`).
 > **Regra de acompanhamento:** a cada tarefa ou fase concluída e validada, atualizar `- [ ]` para `- [x]` neste documento.
 
 ---

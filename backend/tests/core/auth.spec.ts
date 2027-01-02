@@ -92,7 +92,6 @@ describe('Auth — Recuperação via Resend, Rate Limit e Troca Obrigatória (Fa
 
   afterAll(async () => {
     if (usuarioId) {
-      await pool.query(`DELETE FROM audit_logs WHERE usuario_id = $1`, [usuarioId]);
       await pool.query(`DELETE FROM usuario_papeis WHERE usuario_id = $1`, [usuarioId]);
       await pool.query(`DELETE FROM usuarios WHERE id = $1`, [usuarioId]);
     }

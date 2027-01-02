@@ -1,4 +1,5 @@
-import { pool } from '../../../config/database';
+import { PoolClient } from 'pg';
+import { pool, withTransaction } from '../../../config/database';
 import { FinanceiroScope } from '../financeiro-scope';
 import {
   CreateOrcamentoInput,
@@ -72,8 +73,13 @@ export async function findOrcamentoByIdRaw(id: string) {
   return res.rows[0] ?? null;
 }
 
-export async function createOrcamento(scope: FinanceiroScope, input: CreateOrcamentoInput) {
-  const res = await pool.query(
+export async function createOrcamento(
+  scope: FinanceiroScope,
+  input: CreateOrcamentoInput,
+  client?: PoolClient
+) {
+  const db = client ?? pool;
+  const res = await db.query(
     `INSERT INTO financeiro_orcamentos (
        escopo, presbiterio_id, igreja_id, ano_fiscal, nome,
        metodo_contabil, versao_rotulo, observacoes
@@ -93,8 +99,13 @@ export async function createOrcamento(scope: FinanceiroScope, input: CreateOrcam
   return res.rows[0];
 }
 
-export async function updateOrcamento(id: string, input: UpdateOrcamentoInput) {
-  const res = await pool.query(
+export async function updateOrcamento(
+  id: string,
+  input: UpdateOrcamentoInput,
+  client?: PoolClient
+) {
+  const db = client ?? pool;
+  const res = await db.query(
     `UPDATE financeiro_orcamentos
      SET nome = COALESCE($2, nome),
          metodo_contabil = COALESCE($3, metodo_contabil),
@@ -117,8 +128,9 @@ export async function updateOrcamento(id: string, input: UpdateOrcamentoInput) {
   return res.rows[0] ?? null;
 }
 
-export async function softDeleteOrcamento(id: string) {
-  const res = await pool.query(
+export async function softDeleteOrcamento(id: string, client?: PoolClient) {
+  const db = client ?? pool;
+  const res = await db.query(
     `UPDATE financeiro_orcamentos
      SET deleted_at = NOW(), updated_at = NOW()
      WHERE id = $1 AND deleted_at IS NULL
@@ -130,7 +142,8 @@ export async function softDeleteOrcamento(id: string) {
 
 export async function replaceOrcamentoLinhas(
   orcamentoId: string,
-  linhas: UpsertOrcamentoLinhasInput['linhas']
+  linhas: UpsertOrcamentoLinhasInput['linhas'],
+  client?: PoolClient
 ) {
   const dedupedMap = new Map<string, UpsertOrcamentoLinhasInput['linhas'][number]>();
   for (const l of linhas) {
@@ -139,11 +152,9 @@ export async function replaceOrcamentoLinhas(
   }
   const deduped = Array.from(dedupedMap.values());
 
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
+  const execute = async (db: PoolClient) => {
     for (const l of deduped) {
-      await client.query(
+      await db.query(
         `INSERT INTO financeiro_orcamento_linhas (
            orcamento_id, categoria_id, centro_custo_id, mes, valor_planejado
          ) VALUES ($1, $2, $3, $4, $5)
@@ -157,13 +168,14 @@ export async function replaceOrcamentoLinhas(
         [orcamentoId, l.categoria_id ?? null, l.centro_custo_id ?? null, l.mes, l.valor_planejado]
       );
     }
-    await client.query('COMMIT');
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
+  };
+
+  if (client) {
+    await execute(client);
+    return;
   }
+
+  await withTransaction(execute);
 }
 
 export async function getOrcamentoDetalhado(scope: FinanceiroScope, orcamentoId: string) {

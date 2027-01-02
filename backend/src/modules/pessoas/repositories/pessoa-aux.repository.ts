@@ -75,14 +75,18 @@ export async function listCategoriasByPessoa(pessoaId: string) {
   return res.rows;
 }
 
-export async function createCategoria(params: {
-  escopo: 'PRESBITERIO' | 'LOCAL';
-  presbiterioId: string | null;
-  igrejaId: string | null;
-  nome: string;
-  descricao?: string | null;
-}) {
-  const res = await pool.query(
+export async function createCategoria(
+  params: {
+    escopo: 'PRESBITERIO' | 'LOCAL';
+    presbiterioId: string | null;
+    igrejaId: string | null;
+    nome: string;
+    descricao?: string | null;
+  },
+  client?: PoolClient
+) {
+  const db = client ?? pool;
+  const res = await db.query(
     `INSERT INTO pessoa_categorias (escopo, presbiterio_id, igreja_id, nome, descricao)
      VALUES ($1::escopo_recurso_enum, $2, $3, $4, $5)
      RETURNING *`,
@@ -108,9 +112,11 @@ export async function findCategoriaById(id: string, client?: PoolClient) {
 
 export async function updateCategoria(
   id: string,
-  input: { nome?: string; descricao?: string | null }
+  input: { nome?: string; descricao?: string | null },
+  client?: PoolClient
 ) {
-  const res = await pool.query(
+  const db = client ?? pool;
+  const res = await db.query(
     `UPDATE pessoa_categorias
      SET nome = COALESCE($2, nome),
          descricao = CASE WHEN $3::boolean THEN $4 ELSE descricao END
@@ -142,13 +148,17 @@ export async function listCargos(tenantIgrejaId: string | null) {
   return res.rows;
 }
 
-export async function createCargo(params: {
-  escopo: 'PRESBITERIO' | 'LOCAL';
-  presbiterioId: string | null;
-  igrejaId: string | null;
-  nome: string;
-}) {
-  const res = await pool.query(
+export async function createCargo(
+  params: {
+    escopo: 'PRESBITERIO' | 'LOCAL';
+    presbiterioId: string | null;
+    igrejaId: string | null;
+    nome: string;
+  },
+  client?: PoolClient
+) {
+  const db = client ?? pool;
+  const res = await db.query(
     `INSERT INTO pessoa_cargos (escopo, presbiterio_id, igreja_id, nome)
      VALUES ($1::escopo_recurso_enum, $2, $3, $4)
      RETURNING *`,
@@ -171,8 +181,13 @@ export async function findCargoById(id: string, client?: PoolClient) {
   return res.rows[0] ?? null;
 }
 
-export async function updateCargo(id: string, input: { nome?: string }) {
-  const res = await pool.query(
+export async function updateCargo(
+  id: string,
+  input: { nome?: string },
+  client?: PoolClient
+) {
+  const db = client ?? pool;
+  const res = await db.query(
     `UPDATE pessoa_cargos
      SET nome = COALESCE($2, nome)
      WHERE id = $1 AND deleted_at IS NULL
@@ -182,8 +197,9 @@ export async function updateCargo(id: string, input: { nome?: string }) {
   return res.rows[0] ?? null;
 }
 
-export async function softDeleteCargo(id: string) {
-  const res = await pool.query(
+export async function softDeleteCargo(id: string, client?: PoolClient) {
+  const db = client ?? pool;
+  const res = await db.query(
     `UPDATE pessoa_cargos SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL RETURNING id`,
     [id]
   );
@@ -202,15 +218,19 @@ export async function listCamposAdicionais(tenantIgrejaId: string | null) {
   return res.rows;
 }
 
-export async function createCampoAdicional(params: {
-  escopo: 'PRESBITERIO' | 'LOCAL';
-  presbiterioId: string | null;
-  igrejaId: string | null;
-  rotulo: string;
-  tipoCampo: string;
-  opcoesJson?: string[] | null;
-}) {
-  const res = await pool.query(
+export async function createCampoAdicional(
+  params: {
+    escopo: 'PRESBITERIO' | 'LOCAL';
+    presbiterioId: string | null;
+    igrejaId: string | null;
+    rotulo: string;
+    tipoCampo: string;
+    opcoesJson?: string[] | null;
+  },
+  client?: PoolClient
+) {
+  const db = client ?? pool;
+  const res = await db.query(
     `INSERT INTO pessoa_campos_adicionais (escopo, presbiterio_id, igreja_id, rotulo, tipo_campo, opcoes_json)
      VALUES ($1::escopo_recurso_enum, $2, $3, $4, $5::tipo_campo_adicional_enum, $6::jsonb)
      RETURNING *`,
@@ -236,9 +256,11 @@ export async function findCampoAdicionalById(id: string) {
 
 export async function updateCampoAdicional(
   id: string,
-  input: { rotulo?: string; tipo_campo?: string; opcoes_json?: string[] | null }
+  input: { rotulo?: string; tipo_campo?: string; opcoes_json?: string[] | null },
+  client?: PoolClient
 ) {
-  const res = await pool.query(
+  const db = client ?? pool;
+  const res = await db.query(
     `UPDATE pessoa_campos_adicionais
      SET rotulo = COALESCE($2, rotulo),
          tipo_campo = COALESCE($3::tipo_campo_adicional_enum, tipo_campo),
@@ -256,8 +278,9 @@ export async function updateCampoAdicional(
   return res.rows[0] ?? null;
 }
 
-export async function softDeleteCampoAdicional(id: string) {
-  const res = await pool.query(
+export async function softDeleteCampoAdicional(id: string, client?: PoolClient) {
+  const db = client ?? pool;
+  const res = await db.query(
     `UPDATE pessoa_campos_adicionais SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL RETURNING id`,
     [id]
   );
@@ -410,13 +433,17 @@ export async function listVinculosFamiliares(pessoaId: string) {
   return res.rows;
 }
 
-export async function createVinculoFamiliar(params: {
-  igrejaId: string;
-  pessoaId: string;
-  pessoaRelacionadaId: string;
-  tipoVinculo: string;
-}) {
-  const res = await pool.query(
+export async function createVinculoFamiliar(
+  params: {
+    igrejaId: string;
+    pessoaId: string;
+    pessoaRelacionadaId: string;
+    tipoVinculo: string;
+  },
+  client?: PoolClient
+) {
+  const db = client ?? pool;
+  const res = await db.query(
     `INSERT INTO pessoa_vinculos_familiares (igreja_id, pessoa_id, pessoa_relacionada_id, tipo_vinculo)
      VALUES ($1, $2, $3, $4::tipo_vinculo_familiar_enum)
      RETURNING *`,
@@ -443,15 +470,63 @@ export async function findVinculoFamiliarById(pessoaId: string, vinculoId: strin
 export async function deleteVinculoFamiliar(
   pessoaId: string,
   vinculoId: string,
-  tenantIgrejaId: string | null = null
+  tenantIgrejaId: string | null = null,
+  client?: PoolClient
 ) {
-  const res = await pool.query(
+  const db = client ?? pool;
+  const res = await db.query(
     `DELETE FROM pessoa_vinculos_familiares
      WHERE id = $1 AND pessoa_id = $2 AND ($3::uuid IS NULL OR igreja_id = $3)
      RETURNING id`,
     [vinculoId, pessoaId, tenantIgrejaId]
   );
   return (res.rowCount ?? 0) > 0;
+}
+
+export async function syncConjugeVinculoFamiliar(
+  client: PoolClient,
+  params: {
+    igrejaId: string | null;
+    pessoaId: string;
+    conjugePessoaId: string | null;
+  }
+): Promise<void> {
+  await client.query(
+    `DELETE FROM pessoa_vinculos_familiares
+     WHERE tipo_vinculo = 'SPOUSE'
+       AND (
+         (pessoa_id = $1 AND ($2::uuid IS NULL OR pessoa_relacionada_id <> $2))
+         OR (pessoa_relacionada_id = $1 AND ($2::uuid IS NULL OR pessoa_id <> $2))
+       )`,
+    [params.pessoaId, params.conjugePessoaId]
+  );
+
+  if (!params.conjugePessoaId || !params.igrejaId || params.conjugePessoaId === params.pessoaId) {
+    return;
+  }
+
+  await client.query(
+    `INSERT INTO pessoa_vinculos_familiares (igreja_id, pessoa_id, pessoa_relacionada_id, tipo_vinculo)
+     VALUES ($1, $2, $3, 'SPOUSE'::tipo_vinculo_familiar_enum)
+     ON CONFLICT (pessoa_id, pessoa_relacionada_id, tipo_vinculo) DO NOTHING`,
+    [params.igrejaId, params.pessoaId, params.conjugePessoaId]
+  );
+  await client.query(
+    `INSERT INTO pessoa_vinculos_familiares (igreja_id, pessoa_id, pessoa_relacionada_id, tipo_vinculo)
+     VALUES ($1, $3, $2, 'SPOUSE'::tipo_vinculo_familiar_enum)
+     ON CONFLICT (pessoa_id, pessoa_relacionada_id, tipo_vinculo) DO NOTHING`,
+    [params.igrejaId, params.pessoaId, params.conjugePessoaId]
+  );
+  await client.query(
+    `UPDATE pessoas
+     SET conjuge_pessoa_id = $2,
+         estado_civil = 'CASADO'::estado_civil_enum,
+         updated_at = NOW()
+     WHERE id = $1
+       AND deleted_at IS NULL
+       AND (conjuge_pessoa_id IS NULL OR conjuge_pessoa_id = $2)`,
+    [params.conjugePessoaId, params.pessoaId]
+  );
 }
 
 export async function listTransferenciasByPessoa(pessoaId: string) {

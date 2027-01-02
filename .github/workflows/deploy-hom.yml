@@ -90,6 +90,11 @@ jobs:
       - name: Instalar dependências no runner CI
         run: npm ci --include=dev --no-audit --no-fund
 
+      - name: Auditoria não-destrutiva de dependências (npm audit)
+        continue-on-error: true
+        run: |
+          npm audit --audit-level=high || echo "::warning::npm audit identificou advisories high/critical na árvore de dependências (upgrades major rastreados fora do deploy automático para não mutar package-lock.json)."
+
       - name: Typecheck (Backend e Frontend)
         run: npm run typecheck
 

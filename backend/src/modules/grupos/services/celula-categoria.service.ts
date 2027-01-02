@@ -51,25 +51,33 @@ export async function createCategoria(req: Request, input: CreateCategoriaCelula
     );
   }
 
-  const created = await auxRepo.createCategoria({
-    presbiterioId,
-    igrejaId,
-    nome: input.nome,
-    descricao: input.descricao ?? null,
-  });
+  return withTransaction(async (client) => {
+    const created = await auxRepo.createCategoria(
+      {
+        presbiterioId,
+        igrejaId,
+        nome: input.nome,
+        descricao: input.descricao ?? null,
+      },
+      client
+    );
 
-  await recordAuditLog({
-    usuario_id: req.user!.id,
-    presbiterio_id: created.presbiterio_id,
-    igreja_id: created.igreja_id,
-    entidade: 'celula_categorias',
-    entidade_id: created.id,
-    acao: 'CREATE',
-    dados_novos: created,
-    ip_address: req.ip ?? null,
-  });
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: created.presbiterio_id,
+        igreja_id: created.igreja_id,
+        entidade: 'celula_categorias',
+        entidade_id: created.id,
+        acao: 'CREATE',
+        dados_novos: created,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
 
-  return created;
+    return created;
+  });
 }
 
 export async function updateCategoria(
@@ -105,7 +113,24 @@ export async function updateCategoria(
     }
   }
 
-  return auxRepo.updateCategoria(id, input.nome, input.descricao);
+  return withTransaction(async (client) => {
+    const updated = await auxRepo.updateCategoria(id, input.nome, input.descricao, client);
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: cat.presbiterio_id,
+        igreja_id: cat.igreja_id,
+        entidade: 'celula_categorias',
+        entidade_id: id,
+        acao: 'UPDATE',
+        dados_anteriores: cat,
+        dados_novos: updated,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+    return updated;
+  });
 }
 
 export async function deleteCategoria(req: Request, id: string) {

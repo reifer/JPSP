@@ -6,6 +6,7 @@ import { pool, withTransaction } from '../../../config/database';
 import { AppError } from '../../../shared/errors/AppError';
 import { recordAuditLog } from '../../../shared/middlewares/audit-log.interceptor';
 import { removeLocalUploadIfUnreferenced } from '../../uploads/uploads.routes';
+import { syncPessoaSemCelula } from '../../grupos/repositories/celula-membro.repository';
 import * as pessoaRepo from '../repositories/pessoa.repository';
 import * as auxRepo from '../repositories/pessoa-aux.repository';
 import {
@@ -572,10 +573,21 @@ export async function createPessoa(req: Request, input: CreatePessoaInput) {
       conjuge_pessoa_id: isCasado ? (input.conjuge_pessoa_id ?? null) : null,
       data_batismo: isBatizado ? (input.data_batismo ?? null) : null,
       local_batismo: isBatizado ? (input.local_batismo ?? null) : null,
-      sem_celula: input.celula_id ? false : Boolean(input.sem_celula),
+      sem_celula:
+        input.celula_id || requestedCelulasLideradasIds.length > 0
+          ? false
+          : Boolean(input.sem_celula),
       status: liderOnly && !input.criar_usuario ? 'VISITANTE' : input.status,
       anotacoes_privadas: canViewPrivateNotes(req) ? input.anotacoes_privadas : null,
     });
+
+    if (isCasado && input.conjuge_pessoa_id && targetIgrejaId) {
+      await auxRepo.syncConjugeVinculoFamiliar(client, {
+        igrejaId: targetIgrejaId,
+        pessoaId: pessoa.id,
+        conjugePessoaId: input.conjuge_pessoa_id,
+      });
+    }
 
     // Vincular categoriaPessoa obrigatória em pessoa_categoria_vinculos
     const catNome = CATEGORIA_PADRAO_NOME[input.categoriaPessoa];
@@ -1014,6 +1026,14 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
     if (input.campos_adicionais !== undefined) {
       await auxRepo.syncPessoaCamposAdicionais(client, id, input.campos_adicionais);
     }
+    if (input.estado_civil !== undefined || input.conjuge_pessoa_id !== undefined) {
+      await auxRepo.syncConjugeVinculoFamiliar(client, {
+        igrejaId: p?.igreja_id ?? before.igreja_id,
+        pessoaId: id,
+        conjugePessoaId:
+          effectiveEstadoCivil === 'CASADO' ? (p?.conjuge_pessoa_id ?? null) : null,
+      });
+    }
 
     let rbacUsuarioId: string | null = null;
     let rbacChanged = false;
@@ -1380,6 +1400,10 @@ export async function updatePessoa(req: Request, id: string, input: UpdatePessoa
       }
     }
 
+    if (targetCelulaIds !== null || payload.sem_celula !== undefined) {
+      await syncPessoaSemCelula(client, id);
+    }
+
     if (rbacChanged && rbacUsuarioId) {
       await client.query(
         `UPDATE usuarios
@@ -1711,6 +1735,25 @@ export async function batchPessoas(req: Request, input: BatchPessoasInput) {
       }
       processados++;
     }
+
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: req.presbiterioId ?? null,
+        igreja_id: req.tenantIgrejaId ?? null,
+        entidade: 'pessoas',
+        entidade_id: input.pessoa_ids[0]!,
+        acao: `BATCH_${input.acao}`,
+        dados_novos: {
+          acao: input.acao,
+          referencia_id: input.referencia_id ?? null,
+          pessoa_ids: input.pessoa_ids,
+          processados,
+        },
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
   });
   return { processados };
 }

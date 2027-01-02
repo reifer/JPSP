@@ -70,9 +70,6 @@ describe('Fase A7 — Categorias de Célula (chk_celula_cat_sistema), Resend e V
       ]);
     }
     if (createdUserIds.length > 0) {
-      await pool.query(`DELETE FROM audit_logs WHERE usuario_id = ANY($1::uuid[])`, [
-        createdUserIds,
-      ]);
       await pool.query(`DELETE FROM usuario_papeis WHERE usuario_id = ANY($1::uuid[])`, [
         createdUserIds,
       ]);

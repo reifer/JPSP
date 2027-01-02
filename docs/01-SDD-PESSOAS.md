@@ -1,13 +1,13 @@
 # SDD-01: Módulo de Pessoas (MDM Global, Multi-Tenancy e Governança LGPD)
 
-- **Projeto:** Sistema Integrado de Gestão da Juventude do Presbitério
+- **Projeto:** Lighthouse Sistema de Gestão Ministerial *(especificação fundacional originalmente redigida como `Sistema Jovens PSP`)*
 - **Módulo:** `01 — Pessoas` (Master Data Management — MDM)
 - **Stack Alvo:** Node.js + TypeScript + React + PostgreSQL
 - **Dependência Obrigatória:** `SDD-00` (`sdd-core-arquitetura.md`, `SDD.md` e `00-DB-SCHEMA-GLOBAL.md`)
 - **Status:** Especificação Técnica para Implementação
 
-> [!NOTE] Alinhamento Vigente em `dev`
-> Em `dev`, prevalecem as evoluções da Fase A11 (`Ajustes.md`), Fase 1 (`plano-ajustes-sistema-fases.md`) e `docs/Estruturacao_RBAC.md`: `id UUID PRIMARY KEY` + `codigo BIGSERIAL NOT NULL UNIQUE`, `cpf` opcional **sem** constraint `UNIQUE` obrigatória (migration `010`), campos condicionais de cônjuge e batismo, categorias N:N, separação entre desativar e excluir definitivamente, transferência entre células da mesma igreja e autoedição universal do próprio cadastro (exceto alteração do próprio grupo).
+> [!NOTE] Alinhamento Vigente na `main` (Migrations `001`–`025` / Pós-`PR-15`)
+> Na `main` consolidada (até a Migration `025` em `docs/00-DB-SCHEMA-GLOBAL.md`), prevalecem: marca **Lighthouse Sistema de Gestão Ministerial**, RBAC de **4 papéis** + designações `FINANCEIRO`/`ESTUDOS` (`docs/Estruturacao_RBAC.md`), `id UUID PRIMARY KEY` + `codigo BIGSERIAL NOT NULL UNIQUE`, `cpf` opcional sem constraint `UNIQUE`, igrejas locais dinâmicas, `LIDER_CELULA` impedido de alterar `email`/`cpf`/`cargo_ids` de terceiros ou editar papéis `>= ADMIN_LOCAL`, autoedição universal do próprio cadastro (exceto o próprio grupo), remoção de PII/duplicatas do autocadastro público (duplicatas exclusivas de `GET /pessoas/pendentes`), `hardDeletePessoa` bloqueado quando há histórico operacional e limpeza automática de `usuario_papeis`/`igreja_designacoes` na transferência entre igrejas.
 
 Este documento especifica a arquitetura funcional, a modelagem relacional PostgreSQL, os contratos REST com validação Zod, os requisitos de interface React responsiva e o plano de execução atômica do módulo de **Pessoas**. O módulo atua como núcleo cadastral único para as 13 igrejas locais do presbitério e provê identidades para os módulos de **Grupos (Células)**, **Ensino**, **Financeiro** e **Agenda**.
 

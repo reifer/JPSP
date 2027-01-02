@@ -141,8 +141,9 @@ export async function updateAcompanhamento(
   return acomp;
 }
 
-export async function softDeleteAcompanhamento(id: string) {
-  const res = await pool.query(
+export async function softDeleteAcompanhamento(id: string, client?: PoolClient) {
+  const db = client ?? pool;
+  const res = await db.query(
     `UPDATE ensino_acompanhamentos SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL RETURNING id`,
     [id]
   );

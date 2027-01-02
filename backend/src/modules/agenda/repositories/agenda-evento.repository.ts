@@ -277,12 +277,16 @@ export async function findInscricaoByCodigo(eventoId: string, codigoCheckin: str
   return res.rows[0] ?? null;
 }
 
-export async function marcarCheckin(params: {
-  inscricaoId: string;
-  checkinEm: string;
-  usuarioId: string;
-}) {
-  const res = await pool.query(
+export async function marcarCheckin(
+  params: {
+    inscricaoId: string;
+    checkinEm: string;
+    usuarioId: string;
+  },
+  client?: PoolClient
+) {
+  const db = client ?? pool;
+  const res = await db.query(
     `UPDATE agenda_evento_inscricoes
      SET checkin_em = $2::timestamptz,
          checkin_por_usuario_id = $3,

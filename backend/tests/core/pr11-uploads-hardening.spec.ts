@@ -129,7 +129,6 @@ describe('PR-11 [P2] — Hardening de Uploads, RBAC, SVG seguro/rasterizado, lim
       await pool.query(`DELETE FROM celulas WHERE id = ANY($1::uuid[])`, [createdCelulaIds]);
     }
     if (createdUserIds.length > 0) {
-      await pool.query(`DELETE FROM audit_logs WHERE usuario_id = ANY($1::uuid[])`, [createdUserIds]);
       await pool.query(`DELETE FROM usuario_papeis WHERE usuario_id = ANY($1::uuid[])`, [createdUserIds]);
       await pool.query(`DELETE FROM usuarios WHERE id = ANY($1::uuid[])`, [createdUserIds]);
     }

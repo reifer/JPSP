@@ -1,13 +1,13 @@
 # SDD-06: Dashboards Analíticos, Regras de Assiduidade e Arquitetura WebApp PWA
 
-- **Projeto:** Sistema Integrado de Gestão da Juventude do Presbitério (`Sistema Jovens PSP`)
+- **Projeto:** Lighthouse Sistema de Gestão Ministerial *(especificação fundacional originalmente redigida como `Sistema Jovens PSP`)*
 - **Módulo:** `06 - Dashboards Analíticos & WebApp PWA`
 - **Stack Alvo:** Node.js + TypeScript + PostgreSQL + React (Vite + `vite-plugin-pwa` + Tailwind CSS + IndexedDB)
 - **Dependências Obrigatórias:** `sdd-core-arquitetura.md` (`SDD-00`), `00-DB-SCHEMA-GLOBAL.md`, `01-SDD-PESSOAS.md`, `02-SDD-GRUPOS.md`, `03-SDD-ENSINO.md`, `04-SDD-FINANCEIRO.md`, `05-SDD-AGENDA.md` e `06-UI-UX-FLUXOS.md`
 - **Status:** Aprovado para Implementação
 
-> [!NOTE] Alinhamento Vigente em `dev`
-> Em `dev`, o PWA utiliza `vite-plugin-pwa` com `strategies: 'injectManifest'` (`frontend/src/sw.ts`) com regra `NetworkOnly` explícita para `/api/v1/auth/*`, `/api/v1/financeiro/*`, `/api/v1/pessoas/*`, `/api/v1/presbiterio/*`, `/api/v1/uploads/*` e `/api/v1/audit-logs/*`. O manifesto dinâmico (`/api/v1/public/manifest.webmanifest`) e os ícones PWA dinâmicos (`/api/v1/public/icone-pwa/:variante` em `180`, `192`, `512` e `maskable-512` via `sharp`, com política Zero SSRF) atendem Android Chrome e iOS Safari (`frontend/index.html`).
+> [!NOTE] Alinhamento Vigente na `main` (Migrations `001`–`025` / Pós-`PR-15`)
+> Na `main` consolidada (marca **Lighthouse Sistema de Gestão Ministerial**, até a Migration `025`), o PWA utiliza `vite-plugin-pwa` com `strategies: 'injectManifest'` (`frontend/src/sw.ts`) e `manifest: false`, aplicando **`NetworkOnly` explícito para todas as rotas autenticadas `/api/v1/*`** (eliminando cache de JSONs autenticados no `CacheStorage` e garantindo limpeza de `caches`, IndexedDB e `PushSubscription` no `logout`). O armazenamento offline unificado reside em `frontend/src/lib/offline-db.ts` (`jpsp_offline_db` `DB_VERSION = 2` com `celula_chamadas_pendentes` e `agenda_checkins_pendentes`). O manifesto dinâmico (`/api/v1/public/manifest.webmanifest?igreja=<slug>`) e os ícones PWA dinâmicos (`/api/v1/public/icone-pwa/:variante` em `180`, `192`, `512`, `maskable-512` via `sharp` com cache, rate-limit e política Zero SSRF) atendem Android Chrome e iOS Safari.
 
 ---
 

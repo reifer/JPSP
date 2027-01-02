@@ -69,7 +69,6 @@ describe('Fase 1 (nova_funcao.md) — WebAuthn Biometria + Ícones PWA Dinâmico
 
   afterAll(async () => {
     await pool.query(`UPDATE presbiterios SET logo_url = $1`, [originalLogoUrl]);
-    await pool.query(`DELETE FROM audit_logs WHERE usuario_id = $1`, [usuarioId]);
     await pool.query(`DELETE FROM usuario_papeis WHERE usuario_id = $1`, [usuarioId]);
     await pool.query(`DELETE FROM usuarios WHERE id = $1`, [usuarioId]);
     await pool.query(`DELETE FROM pessoas WHERE id = $1`, [pessoaId]);

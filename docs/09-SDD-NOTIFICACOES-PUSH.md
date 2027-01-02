@@ -1,10 +1,13 @@
 # SDD-09: Sistema de Notificações (In-App + Web Push PWA)
 
-- **Projeto:** Sistema Integrado de Gestão da Juventude do Presbitério (`Sistema Jovens PSP`)
+- **Projeto:** Lighthouse Sistema de Gestão Ministerial *(especificação fundacional originalmente redigida como `Sistema Jovens PSP`)*
 - **Módulo:** `09 - Notificações Centralizadas (Sino In-App + Web Push VAPID)`
 - **Stack Alvo:** Node.js + TypeScript + PostgreSQL + `web-push` + React + Vite PWA (`injectManifest`)
 - **Dependências Obrigatórias:** `00-DB-SCHEMA-GLOBAL.md`, `00-SDD-CORE-ARQUITETURA.md`, `07-SDD-DASHBOARDS-PWA.md`
-- **Status:** Aprovado para Implementação na Etapa 0.4
+- **Status:** Implementado e Hardened (`PR-09` / Migration `020`+)
+
+> [!NOTE] Alinhamento Vigente na `main` (Migrations `001`–`025` / Pós-`PR-15`)
+> Na `main` consolidada (**Lighthouse Sistema de Gestão Ministerial**), `tipo_notificacao_enum` possui **9 valores** (`NOVO_ESTUDO`, `ANIVERSARIANTE_DIA`, `RELATORIO_CELULA`, `NOVO_EVENTO_GLOBAL`, `SISTEMA`, `RELATORIO_PENDENTE`, `LEMBRETE_EVENTO`, `ALERTA_EVASAO`, `GRUPO_SEM_REUNIAO`) e o backend executa **7 cron jobs ativos** em `America/Sao_Paulo` protegidos por `withCronAdvisoryLock` (`pg_try_advisory_lock`) e encerramento via `.stop()` no shutdown gracioso (`server.ts`): `aniversariantes.cron.ts`, `celula-health.cron.ts`, `reunioes-pendentes.cron.ts`, `acompanhamento-atraso.cron.ts`, `estudos-nao-lidos.cron.ts`, `agenda-lembretes.cron.ts` e `orphan-uploads.cron.ts`. O registro de `push_subscriptions.endpoint` aplica allowlist HTTPS anti-SSRF, concorrência limitada e auto-desativação em falhas repetidas.
 
 ---
 

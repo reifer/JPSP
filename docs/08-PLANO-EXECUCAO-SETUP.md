@@ -1,5 +1,8 @@
 # 07-PLANO-EXECUCAO-SETUP: Plano de Execução, Monorepo e Setup do Sistema Jovens PSP
 
+> [!NOTE] Alinhamento Vigente na `main` (Migrations `001`–`025` / Pós-`PR-15`)
+> Documento histórico de setup inicial (originalmente redigido como `Sistema Jovens PSP`, 7 papéis e 41 tabelas). Na `main` consolidada (**Lighthouse Sistema de Gestão Ministerial**), o banco conta com **52 tabelas** e **25 migrations (`001`–`025`)** descritas em `docs/00-DB-SCHEMA-GLOBAL.md`, além de **4 papéis RBAC** + **2 designações locais** (`docs/Estruturacao_RBAC.md`) e pipeline `deploy-hom.yml` com compilação exclusiva no runner CI para a VM `lighthouse-v1` (`/var/www/jpsp`).
+
 Este documento consolida o plano mestre de implementação do **Sistema Integrado de Gestão da Juventude do Presbitério (Sistema Jovens PSP)** para execução assistida por agente de IA na IDE. Ele integra a arquitetura multi-tenant (`sdd-core-arquitetura.md` e `SDD.md`), o modelo relacional unificado (`00-DB-SCHEMA-GLOBAL.md`), as especificações modulares (`01-SDD-PESSOAS.md` a `05-SDD-AGENDA.md`), os fluxos de interface (`06-UI-UX-FLUXOS.md`) e as três skills operacionais do projeto (`presbiterio-arquitetura-tenant`, `presbiterio-regras-modulos` e `presbiterio-workflow-sdd`).
 
 ---

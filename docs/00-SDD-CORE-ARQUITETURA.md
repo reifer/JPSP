@@ -1,14 +1,14 @@
 # SDD-00: Arquitetura Core, Multi-Tenancy, Autenticação e RBAC
 
-- **Projeto:** Sistema Integrado de Gestão da Juventude do Presbitério (`Sistema Jovens PSP`)
+- **Projeto:** Lighthouse Sistema de Gestão Ministerial *(especificação fundacional originalmente redigida como `Sistema Jovens PSP`)*
 - **Módulo:** `00 - Core, Multi-Tenancy, Auth & RBAC`
 - **Stack Alvo:** Node.js + TypeScript + PostgreSQL + React
 - **Dependências Obrigatórias:** `sdd-core-arquitetura.md`, `SDD.md` e `00-DB-SCHEMA-GLOBAL.md`
 - **Status:** Aprovado para Implementação
 - **Versão:** 1.0.0
 
-> [!NOTE] Alinhamento Vigente em `dev`
-> Este SDD preserva a especificação fundacional do projeto. Em `dev`, prevalecem as evoluções consolidadas em `Ajustes.md` (Fases A1–A13), `plano-ajustes-sistema-fases.md` (Fases 1–4), o novo desenho RBAC + marca **Lighthouse Sistema de Gestão Ministerial** especificado em `docs/Estruturacao_RBAC.md` (4 papéis mantidos: `ADMIN_GLOBAL`, `ADMIN_LOCAL`, `LIDER_CELULA`, `MEMBRO`; designações locais `FINANCEIRO` e `ESTUDOS` em `igreja_designacoes`, mantendo bloqueio financeiro do `ADMIN_GLOBAL`), e a autenticação biométrica **WebAuthn/Passkeys** (`/api/v1/auth/biometria/*`) com `versao_token` no JWT (migration `019`) e auditoria em `audit_logs` (`docs/nova_funcao.md`).
+> [!NOTE] Alinhamento Vigente na `main` (Migrations `001`–`025` / Pós-`PR-15`)
+> Este SDD preserva a especificação fundacional do projeto. Na `main` consolidada (até a Migration `025` em `docs/00-DB-SCHEMA-GLOBAL.md`, **52 tabelas**), prevalecem: marca oficial **Lighthouse Sistema de Gestão Ministerial**, RBAC de **4 papéis** (`ADMIN_GLOBAL`, `ADMIN_LOCAL`, `LIDER_CELULA`, `MEMBRO`) + **2 designações locais** (`FINANCEIRO`, `ESTUDOS` em `igreja_designacoes`, mantendo `ADMIN_GLOBAL` bloqueado no módulo Financeiro), igrejas locais dinâmicas (sem teto fixo de "13 igrejas"), `cpf` opcional não-único, `usuarios.email_login VARCHAR(255)` com `UNIQUE LOWER(TRIM(email_login))`, WebAuthn/Passkeys com `versao_token`, tokens de uso único em `usuario_tokens_acesso`, rate-limit persistido em `auth_rate_limits` e trilha imutável em `audit_logs` com mascaramento LGPD.
 
 ---
 

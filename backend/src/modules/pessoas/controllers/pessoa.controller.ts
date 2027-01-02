@@ -188,23 +188,33 @@ export async function createCategoriaController(req: Request, res: Response): Pr
     );
   }
 
-  const created = await auxRepo.createCategoria({
-    escopo,
-    presbiterioId: req.presbiterioId ?? null,
-    igrejaId: req.tenantIgrejaId ?? null,
-    nome: input.nome,
-    descricao: input.descricao ?? null,
-  });
+  const created = await withTransaction(async (client) => {
+    const row = await auxRepo.createCategoria(
+      {
+        escopo,
+        presbiterioId: req.presbiterioId ?? null,
+        igrejaId: req.tenantIgrejaId ?? null,
+        nome: input.nome,
+        descricao: input.descricao ?? null,
+      },
+      client
+    );
 
-  await recordAuditLog({
-    usuario_id: req.user!.id,
-    presbiterio_id: created.presbiterio_id,
-    igreja_id: created.igreja_id,
-    entidade: 'pessoa_categorias',
-    entidade_id: created.id,
-    acao: 'CREATE',
-    dados_novos: created,
-    ip_address: req.ip ?? null,
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: row.presbiterio_id,
+        igreja_id: row.igreja_id,
+        entidade: 'pessoa_categorias',
+        entidade_id: row.id,
+        acao: 'CREATE',
+        dados_novos: row,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+
+    return row;
   });
 
   res.status(201).json({ data: created });
@@ -248,20 +258,30 @@ export async function updateCategoriaController(req: Request, res: Response): Pr
     }
   }
 
-  const updated = await auxRepo.updateCategoria(id, {
-    nome: input.nome,
-    descricao: input.descricao,
-  });
-  await recordAuditLog({
-    usuario_id: req.user!.id,
-    presbiterio_id: before.presbiterio_id,
-    igreja_id: before.igreja_id,
-    entidade: 'pessoa_categorias',
-    entidade_id: id,
-    acao: 'UPDATE',
-    dados_anteriores: before,
-    dados_novos: updated,
-    ip_address: req.ip ?? null,
+  const updated = await withTransaction(async (client) => {
+    const row = await auxRepo.updateCategoria(
+      id,
+      {
+        nome: input.nome,
+        descricao: input.descricao,
+      },
+      client
+    );
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: before.presbiterio_id,
+        igreja_id: before.igreja_id,
+        entidade: 'pessoa_categorias',
+        entidade_id: id,
+        acao: 'UPDATE',
+        dados_anteriores: before,
+        dados_novos: row,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+    return row;
   });
   res.status(200).json({ data: updated });
 }
@@ -327,11 +347,30 @@ export async function createCargoController(req: Request, res: Response): Promis
   if (escopo === 'LOCAL' && !req.tenantIgrejaId) {
     throw new AppError(400, 'Selecione uma igreja local para criar este registro.', 'VALIDATION_ERROR');
   }
-  const created = await auxRepo.createCargo({
-    escopo,
-    presbiterioId: req.presbiterioId ?? null,
-    igrejaId: req.tenantIgrejaId ?? null,
-    nome: input.nome,
+  const created = await withTransaction(async (client) => {
+    const row = await auxRepo.createCargo(
+      {
+        escopo,
+        presbiterioId: req.presbiterioId ?? null,
+        igrejaId: req.tenantIgrejaId ?? null,
+        nome: input.nome,
+      },
+      client
+    );
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: row.presbiterio_id,
+        igreja_id: row.igreja_id,
+        entidade: 'pessoa_cargos',
+        entidade_id: row.id,
+        acao: 'CREATE',
+        dados_novos: row,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+    return row;
   });
   res.status(201).json({ data: created });
 }
@@ -343,17 +382,23 @@ export async function updateCargoController(req: Request, res: Response): Promis
   assertTaxonomyScope(req, before);
 
   const input = req.body as UpdateCargoInput;
-  const updated = await auxRepo.updateCargo(id, { nome: input.nome });
-  await recordAuditLog({
-    usuario_id: req.user!.id,
-    presbiterio_id: before.presbiterio_id,
-    igreja_id: before.igreja_id,
-    entidade: 'pessoa_cargos',
-    entidade_id: id,
-    acao: 'UPDATE',
-    dados_anteriores: before,
-    dados_novos: updated,
-    ip_address: req.ip ?? null,
+  const updated = await withTransaction(async (client) => {
+    const row = await auxRepo.updateCargo(id, { nome: input.nome }, client);
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: before.presbiterio_id,
+        igreja_id: before.igreja_id,
+        entidade: 'pessoa_cargos',
+        entidade_id: id,
+        acao: 'UPDATE',
+        dados_anteriores: before,
+        dados_novos: row,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+    return row;
   });
   res.status(200).json({ data: updated });
 }
@@ -364,16 +409,21 @@ export async function deleteCargoController(req: Request, res: Response): Promis
   if (!before) throw new AppError(404, 'Cargo não encontrado.', 'NOT_FOUND');
   assertTaxonomyScope(req, before);
 
-  await auxRepo.softDeleteCargo(id);
-  await recordAuditLog({
-    usuario_id: req.user!.id,
-    presbiterio_id: before.presbiterio_id,
-    igreja_id: before.igreja_id,
-    entidade: 'pessoa_cargos',
-    entidade_id: id,
-    acao: 'DELETE',
-    dados_anteriores: before,
-    ip_address: req.ip ?? null,
+  await withTransaction(async (client) => {
+    await auxRepo.softDeleteCargo(id, client);
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: before.presbiterio_id,
+        igreja_id: before.igreja_id,
+        entidade: 'pessoa_cargos',
+        entidade_id: id,
+        acao: 'DELETE',
+        dados_anteriores: before,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
   });
   res.status(200).json({ deleted: true });
 }
@@ -397,13 +447,32 @@ export async function createCampoAdicionalController(req: Request, res: Response
   if (escopo === 'LOCAL' && !req.tenantIgrejaId) {
     throw new AppError(400, 'Selecione uma igreja local para criar este registro.', 'VALIDATION_ERROR');
   }
-  const created = await auxRepo.createCampoAdicional({
-    escopo,
-    presbiterioId: req.presbiterioId ?? null,
-    igrejaId: req.tenantIgrejaId ?? null,
-    rotulo: input.rotulo,
-    tipoCampo: input.tipo_campo,
-    opcoesJson: input.opcoes_json ?? null,
+  const created = await withTransaction(async (client) => {
+    const row = await auxRepo.createCampoAdicional(
+      {
+        escopo,
+        presbiterioId: req.presbiterioId ?? null,
+        igrejaId: req.tenantIgrejaId ?? null,
+        rotulo: input.rotulo,
+        tipoCampo: input.tipo_campo,
+        opcoesJson: input.opcoes_json ?? null,
+      },
+      client
+    );
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: row.presbiterio_id,
+        igreja_id: row.igreja_id,
+        entidade: 'pessoa_campos_adicionais',
+        entidade_id: row.id,
+        acao: 'CREATE',
+        dados_novos: row,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+    return row;
   });
   res.status(201).json({ data: created });
 }
@@ -415,21 +484,31 @@ export async function updateCampoAdicionalController(req: Request, res: Response
   assertTaxonomyScope(req, before);
 
   const input = req.body as UpdateCampoAdicionalInput;
-  const updated = await auxRepo.updateCampoAdicional(id, {
-    rotulo: input.rotulo,
-    tipo_campo: input.tipo_campo,
-    opcoes_json: input.opcoes_json,
-  });
-  await recordAuditLog({
-    usuario_id: req.user!.id,
-    presbiterio_id: before.presbiterio_id,
-    igreja_id: before.igreja_id,
-    entidade: 'pessoa_campos_adicionais',
-    entidade_id: id,
-    acao: 'UPDATE',
-    dados_anteriores: before,
-    dados_novos: updated,
-    ip_address: req.ip ?? null,
+  const updated = await withTransaction(async (client) => {
+    const row = await auxRepo.updateCampoAdicional(
+      id,
+      {
+        rotulo: input.rotulo,
+        tipo_campo: input.tipo_campo,
+        opcoes_json: input.opcoes_json,
+      },
+      client
+    );
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: before.presbiterio_id,
+        igreja_id: before.igreja_id,
+        entidade: 'pessoa_campos_adicionais',
+        entidade_id: id,
+        acao: 'UPDATE',
+        dados_anteriores: before,
+        dados_novos: row,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+    return row;
   });
   res.status(200).json({ data: updated });
 }
@@ -440,16 +519,21 @@ export async function deleteCampoAdicionalController(req: Request, res: Response
   if (!before) throw new AppError(404, 'Campo adicional não encontrado.', 'NOT_FOUND');
   assertTaxonomyScope(req, before);
 
-  await auxRepo.softDeleteCampoAdicional(id);
-  await recordAuditLog({
-    usuario_id: req.user!.id,
-    presbiterio_id: before.presbiterio_id,
-    igreja_id: before.igreja_id,
-    entidade: 'pessoa_campos_adicionais',
-    entidade_id: id,
-    acao: 'DELETE',
-    dados_anteriores: before,
-    ip_address: req.ip ?? null,
+  await withTransaction(async (client) => {
+    await auxRepo.softDeleteCampoAdicional(id, client);
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: before.presbiterio_id,
+        igreja_id: before.igreja_id,
+        entidade: 'pessoa_campos_adicionais',
+        entidade_id: id,
+        acao: 'DELETE',
+        dados_anteriores: before,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
   });
   res.status(200).json({ deleted: true });
 }
@@ -498,22 +582,48 @@ export async function createVinculoFamiliarController(req: Request, res: Respons
     );
   }
 
-  const created = await auxRepo.createVinculoFamiliar({
-    igrejaId: pessoa.igreja_id,
-    pessoaId,
-    pessoaRelacionadaId: input.pessoa_relacionada_id,
-    tipoVinculo: input.tipo_vinculo,
-  });
+  const created = await withTransaction(async (client) => {
+    const row = await auxRepo.createVinculoFamiliar(
+      {
+        igrejaId: pessoa.igreja_id!,
+        pessoaId,
+        pessoaRelacionadaId: input.pessoa_relacionada_id,
+        tipoVinculo: input.tipo_vinculo,
+      },
+      client
+    );
 
-  await recordAuditLog({
-    usuario_id: req.user!.id,
-    presbiterio_id: req.presbiterioId ?? null,
-    igreja_id: pessoa.igreja_id,
-    entidade: 'pessoa_vinculos_familiares',
-    entidade_id: created.id,
-    acao: 'CREATE',
-    dados_novos: created,
-    ip_address: req.ip ?? null,
+    if (input.tipo_vinculo === 'SPOUSE') {
+      await client.query(
+        `UPDATE pessoas
+         SET conjuge_pessoa_id = $2,
+             estado_civil = 'CASADO'::estado_civil_enum,
+             updated_at = NOW()
+         WHERE id = $1 AND deleted_at IS NULL`,
+        [pessoaId, input.pessoa_relacionada_id]
+      );
+      await auxRepo.syncConjugeVinculoFamiliar(client, {
+        igrejaId: pessoa.igreja_id!,
+        pessoaId,
+        conjugePessoaId: input.pessoa_relacionada_id,
+      });
+    }
+
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: req.presbiterioId ?? null,
+        igreja_id: pessoa.igreja_id,
+        entidade: 'pessoa_vinculos_familiares',
+        entidade_id: row.id,
+        acao: 'CREATE',
+        dados_novos: row,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
+
+    return row;
   });
 
   res.status(201).json({ data: created });
@@ -536,22 +646,45 @@ export async function deleteVinculoFamiliarController(req: Request, res: Respons
     throw new AppError(403, 'Acesso negado a vínculo familiar de outra igreja.', 'FORBIDDEN_TENANT');
   }
 
-  const deleted = await auxRepo.deleteVinculoFamiliar(
-    pessoaId,
-    vinculoId,
-    isGlobal ? null : (req.tenantIgrejaId ?? null)
-  );
-  if (!deleted) throw new AppError(404, 'Vínculo não encontrado.', 'NOT_FOUND');
+  await withTransaction(async (client) => {
+    const deleted = await auxRepo.deleteVinculoFamiliar(
+      pessoaId,
+      vinculoId,
+      isGlobal ? null : (req.tenantIgrejaId ?? null),
+      client
+    );
+    if (!deleted) throw new AppError(404, 'Vínculo não encontrado.', 'NOT_FOUND');
 
-  await recordAuditLog({
-    usuario_id: req.user!.id,
-    presbiterio_id: req.presbiterioId ?? null,
-    igreja_id: vinculo.igreja_id,
-    entidade: 'pessoa_vinculos_familiares',
-    entidade_id: vinculoId,
-    acao: 'DELETE',
-    dados_anteriores: vinculo,
-    ip_address: req.ip ?? null,
+    if (vinculo.tipo_vinculo === 'SPOUSE') {
+      await client.query(
+        `DELETE FROM pessoa_vinculos_familiares
+         WHERE tipo_vinculo = 'SPOUSE'
+           AND pessoa_id = $1
+           AND pessoa_relacionada_id = $2`,
+        [vinculo.pessoa_relacionada_id, pessoaId]
+      );
+      await client.query(
+        `UPDATE pessoas
+         SET conjuge_pessoa_id = NULL, updated_at = NOW()
+         WHERE (id = $1 AND conjuge_pessoa_id = $2)
+            OR (id = $2 AND conjuge_pessoa_id = $1)`,
+        [pessoaId, vinculo.pessoa_relacionada_id]
+      );
+    }
+
+    await recordAuditLog(
+      {
+        usuario_id: req.user!.id,
+        presbiterio_id: req.presbiterioId ?? null,
+        igreja_id: vinculo.igreja_id,
+        entidade: 'pessoa_vinculos_familiares',
+        entidade_id: vinculoId,
+        acao: 'DELETE',
+        dados_anteriores: vinculo,
+        ip_address: req.ip ?? null,
+      },
+      client
+    );
   });
 
   res.status(200).json({ deleted: true });

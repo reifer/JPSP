@@ -109,9 +109,6 @@ describe('PR-07 (P1) — Hardening Auth, Rate-Limit, Autocadastro sem PII, Reset
       await pool.query(`DELETE FROM usuario_tokens_acesso WHERE usuario_id = ANY($1::uuid[])`, [
         createdUserIds,
       ]);
-      await pool.query(`DELETE FROM audit_logs WHERE usuario_id = ANY($1::uuid[])`, [
-        createdUserIds,
-      ]);
       await pool.query(`DELETE FROM usuario_papeis WHERE usuario_id = ANY($1::uuid[])`, [
         createdUserIds,
       ]);

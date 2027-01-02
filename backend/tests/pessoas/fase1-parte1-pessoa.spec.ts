@@ -50,7 +50,6 @@ describe('Fase 1 — Parte 1: Pessoa (codigo auto-incremental, CPF não único e
 
   afterAll(async () => {
     if (createdUserIds.length > 0) {
-      await pool.query(`DELETE FROM audit_logs WHERE usuario_id = ANY($1::uuid[])`, [createdUserIds]);
       await pool.query(`DELETE FROM usuario_papeis WHERE usuario_id = ANY($1::uuid[])`, [createdUserIds]);
       await pool.query(`DELETE FROM usuarios WHERE id = ANY($1::uuid[])`, [createdUserIds]);
     }

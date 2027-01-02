@@ -1,3 +1,4 @@
+import { PoolClient } from 'pg';
 import { pool } from '../../../config/database';
 import {
   CreateEscolaInput,
@@ -38,12 +39,16 @@ export async function countActiveTurmasByEscola(escolaId: string): Promise<numbe
   return Number(res.rows[0]?.total ?? '0');
 }
 
-export async function createEscola(params: {
-  presbiterioId: string | null;
-  igrejaId: string | null;
-  input: CreateEscolaInput & { escopo: 'PRESBITERIO' | 'LOCAL' };
-}) {
-  const res = await pool.query(
+export async function createEscola(
+  params: {
+    presbiterioId: string | null;
+    igrejaId: string | null;
+    input: CreateEscolaInput & { escopo: 'PRESBITERIO' | 'LOCAL' };
+  },
+  client?: PoolClient
+) {
+  const db = client ?? pool;
+  const res = await db.query(
     `INSERT INTO ensino_escolas (escopo, presbiterio_id, igreja_id, nome, descricao)
      VALUES ($1::escopo_recurso_enum, $2, $3, $4, $5)
      RETURNING *`,
@@ -58,9 +63,10 @@ export async function createEscola(params: {
   return res.rows[0]!;
 }
 
-export async function updateEscola(id: string, input: UpdateEscolaInput) {
+export async function updateEscola(id: string, input: UpdateEscolaInput, client?: PoolClient) {
+  const db = client ?? pool;
   const hasDescricao = input.descricao !== undefined;
-  const res = await pool.query(
+  const res = await db.query(
     `UPDATE ensino_escolas
      SET nome = COALESCE($2, nome),
          descricao = CASE WHEN $3::boolean THEN $4 ELSE descricao END,
@@ -72,8 +78,9 @@ export async function updateEscola(id: string, input: UpdateEscolaInput) {
   return res.rows[0] ?? null;
 }
 
-export async function softDeleteEscola(id: string) {
-  const res = await pool.query(
+export async function softDeleteEscola(id: string, client?: PoolClient) {
+  const db = client ?? pool;
+  const res = await db.query(
     `UPDATE ensino_escolas SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL RETURNING id`,
     [id]
   );
@@ -138,12 +145,16 @@ export async function findTurmaById(id: string) {
   return res.rows[0] ?? null;
 }
 
-export async function createTurma(params: {
-  presbiterioId: string | null;
-  igrejaId: string | null;
-  input: CreateTurmaInput & { escopo: 'PRESBITERIO' | 'LOCAL' };
-}) {
-  const res = await pool.query(
+export async function createTurma(
+  params: {
+    presbiterioId: string | null;
+    igrejaId: string | null;
+    input: CreateTurmaInput & { escopo: 'PRESBITERIO' | 'LOCAL' };
+  },
+  client?: PoolClient
+) {
+  const db = client ?? pool;
+  const res = await db.query(
     `INSERT INTO ensino_turmas (escopo, presbiterio_id, igreja_id, escola_id, nome, turno, status, descricao)
      VALUES ($1::escopo_recurso_enum, $2, $3, $4, $5, $6::turno_enum, $7::status_turma_enum, $8)
      RETURNING *`,
@@ -161,9 +172,10 @@ export async function createTurma(params: {
   return res.rows[0]!;
 }
 
-export async function updateTurma(id: string, input: UpdateTurmaInput) {
+export async function updateTurma(id: string, input: UpdateTurmaInput, client?: PoolClient) {
+  const db = client ?? pool;
   const hasDescricao = input.descricao !== undefined;
-  const res = await pool.query(
+  const res = await db.query(
     `UPDATE ensino_turmas
      SET nome = COALESCE($2, nome),
          turno = COALESCE($3::turno_enum, turno),
@@ -184,8 +196,9 @@ export async function updateTurma(id: string, input: UpdateTurmaInput) {
   return res.rows[0] ?? null;
 }
 
-export async function softDeleteTurma(id: string) {
-  const res = await pool.query(
+export async function softDeleteTurma(id: string, client?: PoolClient) {
+  const db = client ?? pool;
+  const res = await db.query(
     `UPDATE ensino_turmas SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL RETURNING id`,
     [id]
   );
@@ -232,9 +245,11 @@ export async function listMatriculasByTurma(
 export async function createMatricula(
   turmaId: string,
   igrejaId: string,
-  input: CreateMatriculaInput
+  input: CreateMatriculaInput,
+  client?: PoolClient
 ) {
-  const res = await pool.query(
+  const db = client ?? pool;
+  const res = await db.query(
     `INSERT INTO ensino_turma_matriculas (turma_id, pessoa_id, igreja_id, papel, status_matricula)
      VALUES ($1, $2, $3, $4::papel_turma_enum, 'ATIVO')
      RETURNING *`,
@@ -261,9 +276,11 @@ export async function updateMatricula(
   turmaId: string,
   pessoaId: string,
   input: UpdateMatriculaInput,
-  tenantIgrejaId: string | null = null
+  tenantIgrejaId: string | null = null,
+  client?: PoolClient
 ) {
-  const res = await pool.query(
+  const db = client ?? pool;
+  const res = await db.query(
     `UPDATE ensino_turma_matriculas
      SET papel = COALESCE($3::papel_turma_enum, papel),
          status_matricula = COALESCE($4::status_matricula_enum, status_matricula)
@@ -277,9 +294,11 @@ export async function updateMatricula(
 export async function deleteMatricula(
   turmaId: string,
   pessoaId: string,
-  tenantIgrejaId: string | null = null
+  tenantIgrejaId: string | null = null,
+  client?: PoolClient
 ) {
-  const res = await pool.query(
+  const db = client ?? pool;
+  const res = await db.query(
     `DELETE FROM ensino_turma_matriculas
      WHERE turma_id = $1 AND pessoa_id = $2 AND ($3::uuid IS NULL OR igreja_id = $3)
      RETURNING turma_id`,

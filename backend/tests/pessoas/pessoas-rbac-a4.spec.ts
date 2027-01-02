@@ -84,7 +84,6 @@ describe('Fase A4 — Pessoas: Categoria, Igreja, Célula Obrigatória e Hierarq
       await pool.query(`DELETE FROM usuarios WHERE pessoa_id = ANY($1::uuid[])`, [createdPessoaIds]);
     }
     if (createdUserIds.length > 0) {
-      await pool.query(`DELETE FROM audit_logs WHERE usuario_id = ANY($1::uuid[])`, [createdUserIds]);
     }
     if (createdPessoaIds.length > 0) {
       await pool.query(`DELETE FROM pessoas WHERE id = ANY($1::uuid[])`, [createdPessoaIds]);

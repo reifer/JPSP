@@ -1,3 +1,4 @@
+import { PoolClient } from 'pg';
 import { pool } from '../../../config/database';
 import { AppError } from '../../../shared/errors/AppError';
 import { FinanceiroScope } from '../financeiro-scope';
@@ -87,8 +88,13 @@ export async function findContaByIdRaw(id: string) {
   return res.rows[0] ?? null;
 }
 
-export async function createConta(scope: FinanceiroScope, input: CreateContaInput) {
-  const res = await pool.query(
+export async function createConta(
+  scope: FinanceiroScope,
+  input: CreateContaInput,
+  client?: PoolClient
+) {
+  const db = client ?? pool;
+  const res = await db.query(
     `INSERT INTO financeiro_contas (escopo, presbiterio_id, igreja_id, nome, descricao, saldo_inicial)
      VALUES ($1, $2, $3, $4, $5, $6)
      RETURNING id, escopo, presbiterio_id, igreja_id, nome, descricao, saldo_inicial::text, created_at, updated_at`,
@@ -97,8 +103,13 @@ export async function createConta(scope: FinanceiroScope, input: CreateContaInpu
   return res.rows[0];
 }
 
-export async function updateConta(id: string, input: UpdateContaInput) {
-  const res = await pool.query(
+export async function updateConta(
+  id: string,
+  input: UpdateContaInput,
+  client?: PoolClient
+) {
+  const db = client ?? pool;
+  const res = await db.query(
     `UPDATE financeiro_contas
      SET nome = COALESCE($2, nome),
          descricao = CASE WHEN $3::boolean THEN $4 ELSE descricao END,
@@ -111,8 +122,9 @@ export async function updateConta(id: string, input: UpdateContaInput) {
   return res.rows[0] ?? null;
 }
 
-export async function softDeleteConta(id: string) {
-  await pool.query(`UPDATE financeiro_contas SET deleted_at = NOW(), updated_at = NOW() WHERE id = $1`, [id]);
+export async function softDeleteConta(id: string, client?: PoolClient) {
+  const db = client ?? pool;
+  await db.query(`UPDATE financeiro_contas SET deleted_at = NOW(), updated_at = NOW() WHERE id = $1`, [id]);
 }
 
 // --- Categorias ---
@@ -151,9 +163,14 @@ export async function findCategoriaByIdRaw(id: string) {
   return res.rows[0] ?? null;
 }
 
-export async function createCategoria(scope: FinanceiroScope, input: CreateCategoriaFinanceiraInput) {
+export async function createCategoria(
+  scope: FinanceiroScope,
+  input: CreateCategoriaFinanceiraInput,
+  client?: PoolClient
+) {
+  const db = client ?? pool;
   try {
-    const res = await pool.query(
+    const res = await db.query(
       `INSERT INTO financeiro_categorias (escopo, presbiterio_id, igreja_id, nome, descricao, tipo)
        VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING id, escopo, presbiterio_id, igreja_id, nome, descricao, tipo, created_at, updated_at`,
@@ -165,9 +182,14 @@ export async function createCategoria(scope: FinanceiroScope, input: CreateCateg
   }
 }
 
-export async function updateCategoria(id: string, input: UpdateCategoriaFinanceiraInput) {
+export async function updateCategoria(
+  id: string,
+  input: UpdateCategoriaFinanceiraInput,
+  client?: PoolClient
+) {
+  const db = client ?? pool;
   try {
-    const res = await pool.query(
+    const res = await db.query(
       `UPDATE financeiro_categorias
        SET nome = COALESCE($2, nome),
            descricao = CASE WHEN $3::boolean THEN $4 ELSE descricao END,
@@ -183,8 +205,9 @@ export async function updateCategoria(id: string, input: UpdateCategoriaFinancei
   }
 }
 
-export async function softDeleteCategoria(id: string) {
-  await pool.query(`UPDATE financeiro_categorias SET deleted_at = NOW(), updated_at = NOW() WHERE id = $1`, [id]);
+export async function softDeleteCategoria(id: string, client?: PoolClient) {
+  const db = client ?? pool;
+  await db.query(`UPDATE financeiro_categorias SET deleted_at = NOW(), updated_at = NOW() WHERE id = $1`, [id]);
 }
 
 // --- Centros de Custos ---
@@ -216,9 +239,14 @@ export async function findCentroCustoByIdRaw(id: string) {
   return res.rows[0] ?? null;
 }
 
-export async function createCentroCusto(scope: FinanceiroScope, input: CreateCentroCustoInput) {
+export async function createCentroCusto(
+  scope: FinanceiroScope,
+  input: CreateCentroCustoInput,
+  client?: PoolClient
+) {
+  const db = client ?? pool;
   try {
-    const res = await pool.query(
+    const res = await db.query(
       `INSERT INTO financeiro_centros_custos (escopo, presbiterio_id, igreja_id, nome, descricao)
        VALUES ($1, $2, $3, $4, $5)
        RETURNING id, escopo, presbiterio_id, igreja_id, nome, descricao, created_at, updated_at`,
@@ -230,9 +258,14 @@ export async function createCentroCusto(scope: FinanceiroScope, input: CreateCen
   }
 }
 
-export async function updateCentroCusto(id: string, input: UpdateCentroCustoInput) {
+export async function updateCentroCusto(
+  id: string,
+  input: UpdateCentroCustoInput,
+  client?: PoolClient
+) {
+  const db = client ?? pool;
   try {
-    const res = await pool.query(
+    const res = await db.query(
       `UPDATE financeiro_centros_custos
        SET nome = COALESCE($2, nome),
            descricao = CASE WHEN $3::boolean THEN $4 ELSE descricao END,
@@ -247,8 +280,9 @@ export async function updateCentroCusto(id: string, input: UpdateCentroCustoInpu
   }
 }
 
-export async function softDeleteCentroCusto(id: string) {
-  await pool.query(`UPDATE financeiro_centros_custos SET deleted_at = NOW(), updated_at = NOW() WHERE id = $1`, [id]);
+export async function softDeleteCentroCusto(id: string, client?: PoolClient) {
+  const db = client ?? pool;
+  await db.query(`UPDATE financeiro_centros_custos SET deleted_at = NOW(), updated_at = NOW() WHERE id = $1`, [id]);
 }
 
 // --- Contatos e Categorias de Contatos ---
@@ -279,8 +313,13 @@ export async function findContatoCategoriaByIdRaw(id: string) {
   return res.rows[0] ?? null;
 }
 
-export async function createContatoCategoria(scope: FinanceiroScope, input: CreateContatoCategoriaInput) {
-  const res = await pool.query(
+export async function createContatoCategoria(
+  scope: FinanceiroScope,
+  input: CreateContatoCategoriaInput,
+  client?: PoolClient
+) {
+  const db = client ?? pool;
+  const res = await db.query(
     `INSERT INTO financeiro_contato_categorias (escopo, presbiterio_id, igreja_id, nome)
      VALUES ($1, $2, $3, $4)
      RETURNING id, escopo, presbiterio_id, igreja_id, nome, created_at`,
@@ -326,8 +365,13 @@ export async function findContatoByIdRaw(id: string) {
   return res.rows[0] ?? null;
 }
 
-export async function createContato(scope: FinanceiroScope, input: CreateContatoInput) {
-  const res = await pool.query(
+export async function createContato(
+  scope: FinanceiroScope,
+  input: CreateContatoInput,
+  client?: PoolClient
+) {
+  const db = client ?? pool;
+  const res = await db.query(
     `INSERT INTO financeiro_contatos (
        escopo, presbiterio_id, igreja_id, categoria_id, tipo_pessoa,
        nome, email, telefone_1, telefone_2, anotacoes
@@ -349,8 +393,13 @@ export async function createContato(scope: FinanceiroScope, input: CreateContato
   return res.rows[0];
 }
 
-export async function updateContato(id: string, input: UpdateContatoInput) {
-  const res = await pool.query(
+export async function updateContato(
+  id: string,
+  input: UpdateContatoInput,
+  client?: PoolClient
+) {
+  const db = client ?? pool;
+  const res = await db.query(
     `UPDATE financeiro_contatos
      SET categoria_id = CASE WHEN $2::boolean THEN $3 ELSE categoria_id END,
          tipo_pessoa = COALESCE($4, tipo_pessoa),
@@ -381,6 +430,7 @@ export async function updateContato(id: string, input: UpdateContatoInput) {
   return res.rows[0] ?? null;
 }
 
-export async function softDeleteContato(id: string) {
-  await pool.query(`UPDATE financeiro_contatos SET deleted_at = NOW(), updated_at = NOW() WHERE id = $1`, [id]);
+export async function softDeleteContato(id: string, client?: PoolClient) {
+  const db = client ?? pool;
+  await db.query(`UPDATE financeiro_contatos SET deleted_at = NOW(), updated_at = NOW() WHERE id = $1`, [id]);
 }
